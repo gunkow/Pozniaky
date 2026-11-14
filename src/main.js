@@ -19,6 +19,7 @@ let paused = true, hasPlayed = false, ready = false, quality = 'high';
 let renderer, scene, camera, world, city, streets, hero, player, follow, life, sun, sky;
 let accumulator = 0, elapsed = 0, lastTime = 0, hudTime = 0, frame = 0;
 let startYaw = 0.6;
+let character = 'hero', characters;
 const timings = [];
 const metrics = { fps: 0, frameMs: 0, updateMs: 0, drawCalls: 0, triangles: 0 };
 
@@ -42,7 +43,18 @@ function reset() {
   if (!player) return;
   player.reset(); input.clear(); input.yaw = startYaw; input.pitch = -0.17;
   player.state.heading = startYaw; follow.reset();
-  hud.toast('Знову на даху. Коса готова до польоту.');
+  hud.toast(character === 'boxer' ? 'Знову на даху. Бинти заряджені.' : 'Знову на даху. Коса готова до польоту.');
+}
+
+function createPlayer() { return createTraversal({ world, RAPIER, camera, scene, city, input, character }); }
+
+function setCharacter(value) {
+  if (!ready || !characters[value] || value === character) return;
+  pause(); hero.setVisible(false); player.dispose();
+  character = value; hero = characters[value]; hero.setVisible(true);
+  player = createPlayer(); reset();
+  world.step(); player.afterStep(FIXED_STEP); hero.update(FIXED_STEP,player.state);
+  hud.character(value); setupDebug();
 }
 
 function setQuality(value) {
@@ -55,7 +67,7 @@ function setQuality(value) {
 }
 
 const input = createInput(canvas, pause);
-const hud = createHUD(host, { onStart: start, onReset: reset, onQuality: setQuality, onVolume: sound.volume });
+const hud = createHUD(host, { onStart: start, onReset: reset, onQuality: setQuality, onVolume: sound.volume, onCharacter: setCharacter });
 hud.paused(true, false);
 
 function resize() {
@@ -113,6 +125,7 @@ function render(now) {
   } else accumulator = 0;
   hero.update(dt, player.state);
   follow.update(dt, player);
+  player.state.landImpact = 0;
   city.update(dt, player.state.position);
   streets.update(dt, player.state.position);
   const p = player.state.position;
@@ -150,8 +163,9 @@ async function boot() {
     city = await createCity({ scene, world, RAPIER, quality });
     streets = createStreets({ scene, world, RAPIER, city });
     hud.loading('Заплітаємо косу…', 0.63);
-    hero = await createHero({ scene });
-    player = createTraversal({ world, RAPIER, camera, scene, city, input });
+    const [heroine, boxer] = await Promise.all([createHero({ scene }),createHero({ scene, character: 'boxer' })]);
+    characters = { hero: heroine, boxer }; boxer.setVisible(false); hero = heroine;
+    player = createPlayer();
     follow = createFollowCamera(camera, world, RAPIER, input);
     world.step();
     const aim = city.spawnTarget || city.anchorPoints.filter(p => p.y > city.spawn.y + 5 && p.distanceTo(city.spawn) > 15 && p.distanceTo(city.spawn) < 120)
@@ -180,7 +194,7 @@ async function boot() {
 function setupDebug() {
   window.__POZ__ = {
     scene, world, streets, city, hero, player, input, camera, renderer, life,
-    snapshot: () => ({ ready, paused, frame, quality, position: player.state.position.toArray(), velocity: player.state.velocity.toArray(), mode: player.state.mode,
+    snapshot: () => ({ ready, paused, frame, quality, character, position: player.state.position.toArray(), velocity: player.state.velocity.toArray(), mode: player.state.mode,
       grounded: player.state.grounded, anchor: player.state.anchor?.toArray() || null, candidate: player.state.candidateAnchor?.toArray() || null,
       ropeLength: player.state.ropeLength, buildings: city.buildings.length, ...metrics, life: life.metrics() }),
     run() { paused = false; hasPlayed = true; hud.paused(false, true); },
@@ -190,6 +204,7 @@ function setupDebug() {
     look(yaw, pitch = input.pitch) { input.yaw = yaw; input.pitch = pitch; follow.reset(); follow.update(1, player); },
     step(seconds) { for (let i = 0; i < Math.round(seconds / FIXED_STEP); i++) physicsStep(FIXED_STEP); hero.update(FIXED_STEP, player.state); follow.update(1, player); renderer.render(scene, camera); },
     setQuality,
+    setCharacter,
     timings: () => timings.slice(),
   };
 }

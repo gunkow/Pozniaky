@@ -45,3 +45,70 @@ test('camera leaves room for the near plane when the player is already against a
   assert.ok(camera.position.z>-.15,`camera needs clearance, got z=${camera.position.z}`);
   world.free();
 });
+
+test('a heavy boxer landing dips the camera briefly and recovers', () => {
+  const camera=new THREE.PerspectiveCamera(61,1.4,.12,1000), world=new RAPIER.World({x:0,y:0,z:0});
+  const follow=createFollowCamera(camera,world,RAPIER,{yaw:0,pitch:0,zoom:8});
+  const state={position:new THREE.Vector3(0,1.225,0),velocity:new THREE.Vector3(),speed:0,character:'boxer',landImpact:0};
+  follow.update(1/60,{state});const resting=camera.position.y;
+  state.landImpact=24;follow.update(1/60,{state});
+  assert.ok(camera.position.y<resting-.02);
+  state.landImpact=0;
+  for(let i=0;i<120;i++)follow.update(1/60,{state});
+  assert.ok(Math.abs(camera.position.y-resting)<.001);
+  world.free();
+});
+
+test('all near-plane corners clear the wall at speed on wide displays', () => {
+  for(const aspect of [16/9,3440/1440,32/9]) {
+    const world=new RAPIER.World({x:0,y:0,z:0});
+    const wall=world.createCollider(RAPIER.ColliderDesc.cuboid(.5,10,100).setTranslation(-.85,5,0));world.step();
+    const camera=new THREE.PerspectiveCamera(61,aspect,.12,1000);
+    const follow=createFollowCamera(camera,world,RAPIER,{yaw:0,pitch:0,zoom:8});
+    const state={position:new THREE.Vector3(0,1.05,0),velocity:new THREE.Vector3(0,0,87),speed:87};
+    for(let i=0;i<180;i++)follow.update(1/60,{state});camera.updateMatrixWorld();
+    for(const x of [-1,1]) for(const y of [-1,1]) {
+      const corner=new THREE.Vector3(x,y,-1).unproject(camera);
+      assert.equal(wall.containsPoint(corner),false,`aspect ${aspect}: ${corner.toArray()}`);
+    }
+    world.free();
+  }
+});
+
+test('wide camera can move away from an initially overlapping wall and still stops at the next wall', () => {
+  for (const withBlocker of [false, true]) {
+    const world=new RAPIER.World({x:0,y:0,z:0});
+    const touching=world.createCollider(RAPIER.ColliderDesc.cuboid(.5,10,100).setTranslation(.85,5,0));
+    const blocker=withBlocker && world.createCollider(RAPIER.ColliderDesc.cuboid(10,10,.5).setTranslation(0,5,-4));
+    const body=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0,1.05,0));
+    const collider=world.createCollider(RAPIER.ColliderDesc.capsule(.7,.35),body);
+    world.step();
+    const camera=new THREE.PerspectiveCamera(77,32/9,.12,1000);
+    const follow=createFollowCamera(camera,world,RAPIER,{yaw:Math.PI/6,pitch:0,zoom:8});
+    const state={position:new THREE.Vector3(0,1.05,0),velocity:new THREE.Vector3(0,0,100),speed:100};
+    follow.update(1/60,{state,body,collider});camera.updateMatrixWorld();
+    assert.ok(camera.position.x < -1, `camera should move away: ${camera.position.toArray()}`);
+    if (blocker) assert.ok(camera.position.z > -3.5, `camera crossed second wall: ${camera.position.z}`);
+    for(const x of [-1,1]) for(const y of [-1,1]) {
+      const corner=new THREE.Vector3(x,y,-1).unproject(camera);
+      assert.equal(touching.containsPoint(corner),false);
+      if (blocker) assert.equal(blocker.containsPoint(corner),false);
+    }
+    world.free();
+  }
+});
+
+test('an overlapping wall still blocks travel into it but allows the interpolated camera to leave', () => {
+  const world=new RAPIER.World({x:0,y:0,z:0});
+  world.createCollider(RAPIER.ColliderDesc.cuboid(.5,10,100).setTranslation(.85,5,0));world.step();
+  const state={position:new THREE.Vector3(0,1.05,0),velocity:new THREE.Vector3(0,0,100),speed:100};
+  const camera=new THREE.PerspectiveCamera(77,32/9,.12,1000);
+  const input={yaw:-Math.PI/2,pitch:0,zoom:8};
+  const follow=createFollowCamera(camera,world,RAPIER,input);
+  follow.update(1/60,{state});
+  assert.ok(camera.position.x < .01, `camera crossed touching wall: ${camera.position.x}`);
+  state.position.x=-5;input.yaw=Math.PI/6;follow.reset();follow.update(1/60,{state});
+  state.position.x=0;follow.update(1/60,{state});
+  assert.ok(camera.position.x < -1, `interpolated camera snapped to wall: ${camera.position.x}`);
+  world.free();
+});

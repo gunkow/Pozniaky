@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createCity, lonLatToWorld, wallOutsideNormal } from '../src/world/city.js';
 import { inRing } from '../src/life/routes.js';
+import { createTraversal } from '../src/player/traversal.js';
 
 const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
 await RAPIER.init();
@@ -97,6 +98,10 @@ test('courtyard holes remain open in the physical footprint', async () => {
     const ray = (x,z) => world.castRay(new RAPIER.Ray({x,y:25,z}, {x:0,y:-1,z:0}), 30, true);
     assert.ok(city.colliderBuildings.has(ray(7,0).collider.handle));
     assert.ok(!city.colliderBuildings.has(ray(0,0).collider.handle), 'courtyard must not collide with the roof');
+    assert.ok(Math.abs(25-ray(0,0).timeOfImpact)<.005,'the walkable courtyard is at ground level');
+    const ground=city.group.getObjectByName('courtyard ground');
+    ground.geometry.computeBoundingBox();
+    assert.ok(Math.abs(ground.geometry.boundingBox.min.y)<.005,'visible soil meets the physical ground');
     city.dispose();
   } finally { globalThis.fetch = oldFetch; world.free(); }
 });
@@ -113,6 +118,29 @@ test('a shallow wall penetration is pushed outside the solid building', async ()
     for(let i=0;i<30;i++)world.step();
     const p=body.translation();
     assert.equal(inRing([p.x,p.z],points),false,'contact recovery must push toward the exterior, not further inside');
+    city.dispose();
+  } finally {globalThis.fetch=oldFetch;world.free();}
+});
+
+test('fast courtyard-corner impacts keep both characters outside the building volume', async () => {
+  const world=new RAPIER.World({x:0,y:-22,z:0}),oldFetch=globalThis.fetch;
+  const points=[[-10,-10],[10,-10],[10,10],[-10,10]],hole=[[-4,-4],[-4,4],[4,4],[4,-4]];
+  const fixture={...data,roads:[],paths:[],water:[],green:[],trees:[],buildings:[{id:'ring',points,holes:[hole],height:20,priority:1}]};
+  globalThis.fetch=async()=>({ok:true,json:async()=>fixture});
+  try {
+    const city=await createCity({scene:new THREE.Scene(),world,RAPIER,quality:'low'});
+    city.spawn=new THREE.Vector3(2.9,10,-3.6);
+    for(const character of ['hero','boxer']) for(const speed of [20,40,80,120]) {
+      const input={keys:new Set(),pressed:new Set(),buttons:new Set(),yaw:Math.PI/2,pitch:0};
+      const player=createTraversal({world,RAPIER,city,input,character});
+      world.step();player.body.setLinvel({x:speed,y:0,z:0},true);
+      for(let i=0;i<180;i++) {
+        player.update(1/60);world.step();player.afterStep();
+        const p=player.state.position,solid=inRing([p.x,p.z],points)&&!inRing([p.x,p.z],hole);
+        assert.equal(solid,false,`${character}, ${speed}m/s, step ${i+1}: ${p.toArray()}`);
+      }
+      player.dispose();
+    }
     city.dispose();
   } finally {globalThis.fetch=oldFetch;world.free();}
 });

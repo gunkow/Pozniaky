@@ -1,0 +1,238 @@
+{
+  "before": {
+    "bytes": 583560,
+    "vertices": 14547,
+    "triangles": 25332,
+    "draws": 28,
+    "height": 2.450303903,
+    "width": 0.915560052
+  },
+  "after": {
+    "bytes": 2729504,
+    "sha256": "9c1227883a0d85c1609a392f3133e0375d5d2fa67cb2492ce6a3002abd4a3459",
+    "vertices": 54016,
+    "triangles": 91238,
+    "draws": 12,
+    "meshes": 12,
+    "coloredMeshes": 12,
+    "height": 2.4503040313720703,
+    "width": 0.9155599996447563,
+    "bounds": {
+      "min": {
+        "x": -0.45777999609708786,
+        "y": -1.7881393432617188e-7,
+        "z": -0.1815391182899475
+      },
+      "max": {
+        "x": 0.45778000354766846,
+        "y": 2.4503040313720703,
+        "z": 0.2243582010269165
+      }
+    },
+    "joints": {
+      "Torso": {
+        "parent": "Boxer",
+        "position": [
+          0,
+          1.1865599155426025,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "Head": {
+        "parent": "Torso",
+        "position": [
+          0,
+          0.8294401168823242,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ArmL": {
+        "parent": "Torso",
+        "position": [
+          -0.3102000057697296,
+          0.49536001682281494,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ArmR": {
+        "parent": "Torso",
+        "position": [
+          0.3102000057697296,
+          0.49536001682281494,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ForearmL": {
+        "parent": "ArmL",
+        "position": [
+          -0.042300015687942505,
+          -0.3456000089645386,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ForearmR": {
+        "parent": "ArmR",
+        "position": [
+          0.042300015687942505,
+          -0.3456000089645386,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "LegL": {
+        "parent": "Torso",
+        "position": [
+          -0.1362999975681305,
+          -0.17280006408691406,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "LegR": {
+        "parent": "Torso",
+        "position": [
+          0.1362999975681305,
+          -0.17280006408691406,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ShinL": {
+        "parent": "LegL",
+        "position": [
+          0,
+          -0.4147200584411621,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ShinR": {
+        "parent": "LegR",
+        "position": [
+          0,
+          -0.4147200584411621,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  "verification": {
+    "freshRebuildPreservesCountsBoundsAndRig": true,
+    "binaryIdentical": false,
+    "binaryNote": "Blender join/export accessor ordering and buffer deduplication can vary between fresh processes; the source deterministically defines the same surfaces and joint poses.",
+    "blendBytes": 1086001,
+    "passedTests": [
+      "exported boxer asset test",
+      "fallback model test",
+      "boxer bandage and guard test",
+      "boxer landing test"
+    ],
+    "renderSource": "Exported GLB imported into Blender; Euler rotation mode is set explicitly and pose movement is asserted."
+  }
+}

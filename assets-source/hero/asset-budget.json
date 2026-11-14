@@ -1,0 +1,254 @@
+{
+  "before": {
+    "bytes": 1561388,
+    "vertices": 36770,
+    "triangles": 63876,
+    "draws": 28,
+    "height": 2.285000205,
+    "width": 0.833243541
+  },
+  "after": {
+    "bytes": 2361056,
+    "sha256": "e3050885f691eb00c1991100ed1900aac39dcddae6e3f95d619ca2e33abee95a",
+    "vertices": 47643,
+    "triangles": 86556,
+    "draws": 20,
+    "meshes": 20,
+    "coloredMeshes": 20,
+    "height": 2.285000115633011,
+    "width": 0.8337382227182388,
+    "bounds": {
+      "min": {
+        "x": -0.4168691113591194,
+        "y": 5.960464477539063e-8,
+        "z": -0.17985166609287262
+      },
+      "max": {
+        "x": 0.4168691113591194,
+        "y": 2.285000115633011,
+        "z": 0.21321138739585876
+      }
+    },
+    "joints": {
+      "Torso": {
+        "parent": "Hero",
+        "position": [
+          0,
+          1.0800000429153442,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "Head": {
+        "parent": "Torso",
+        "position": [
+          0,
+          0.7900000810623169,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "Crown": {
+        "parent": "Head",
+        "position": [
+          0,
+          0.3250000476837158,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ArmL": {
+        "parent": "Torso",
+        "position": [
+          -0.27000001072883606,
+          0.4700000286102295,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ArmR": {
+        "parent": "Torso",
+        "position": [
+          0.27000001072883606,
+          0.4700000286102295,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ForearmL": {
+        "parent": "ArmL",
+        "position": [
+          -0.06499999761581421,
+          -0.3200000524520874,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ForearmR": {
+        "parent": "ArmR",
+        "position": [
+          0.06499999761581421,
+          -0.3200000524520874,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "LegL": {
+        "parent": "Torso",
+        "position": [
+          -0.12999999523162842,
+          -0.17000001668930054,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "LegR": {
+        "parent": "Torso",
+        "position": [
+          0.12999999523162842,
+          -0.17000001668930054,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ShinL": {
+        "parent": "LegL",
+        "position": [
+          -0.01000000536441803,
+          -0.34999996423721313,
+          0.004999999888241291
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ShinR": {
+        "parent": "LegR",
+        "position": [
+          0.01000000536441803,
+          -0.34999996423721313,
+          0.004999999888241291
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  "verification": {
+    "freshRebuildPreservesCountsBoundsAndRig": true,
+    "binaryIdentical": false,
+    "binaryNote": "Blender join/export accessor ordering and buffer deduplication can vary between fresh processes; the source deterministically defines the same surfaces and joint poses.",
+    "blendBytes": 1253746,
+    "passedTests": [
+      "exported heroine asset test"
+    ],
+    "renderSource": "Exported GLB imported into Blender; Euler rotation mode is set explicitly and pose movement is asserted."
+  }
+}

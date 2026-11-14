@@ -9,7 +9,7 @@ import { createTraversal } from '../src/player/traversal.js';
 await RAPIER.init();
 const dt = 1 / 60;
 
-function setup({ spawn = [0, 5, 0], building = true, blocker = false } = {}) {
+function setup({ spawn = [0, 5, 0], building = true, blocker = false, character = 'hero' } = {}) {
   const world = new RAPIER.World({ x: 0, y: -20, z: 0 });
   world.timestep = dt;
   const ground = world.createCollider(RAPIER.ColliderDesc.cuboid(100, 0.5, 100).setTranslation(0, -0.5, 0));
@@ -25,7 +25,7 @@ function setup({ spawn = [0, 5, 0], building = true, blocker = false } = {}) {
   camera.position.set(0, 5, 0);
   camera.lookAt(0, 15, -20);
   camera.updateMatrixWorld();
-  const traversal = createTraversal({ world, RAPIER, camera, scene: null, city, input });
+  const traversal = createTraversal({ world, RAPIER, camera, scene: null, city, input, character });
   world.step();
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) {
@@ -55,6 +55,65 @@ test('only visible building surfaces can be selected and attached', () => {
   assert.equal(open.traversal.state.mode, 'swing');
 });
 
+test('boxer stands, jumps and stops at walls with his larger capsule', () => {
+  const {world,traversal:t,input,step}=setup({character:'boxer',spawn:[0,1.05,-16]});
+  try {
+    step(90);
+    assert.equal(t.state.character,'boxer');
+    assert.equal(t.state.halfHeight,1.225);
+    assert.ok(Math.abs(t.state.position.y-1.225)<.02,'feet meet the floor');
+    input.keys.add('KeyW');step(120);
+    assert.ok(t.state.position.z>=-17.59,'larger radius stays in front of the wall');
+    input.pressed.add('Space');step(10);
+    assert.ok(t.state.position.y>2,'boxer still jumps');
+    t.reset();step(90);
+    assert.ok(Math.abs(t.state.position.y-1.225)<.02,'reset accounts for the different height');
+    input.keys.clear();input.buttons.add(0);step(30);
+    assert.ok(t.state.anchor && !t.state.grounded,'bandage attachment lifts the larger body');
+  } finally {world.free();}
+});
+
+test('a swept landing retains incoming impact speed for animation and sound', () => {
+  const {world,traversal:t,step}=setup({spawn:[0,1.08,0],building:false});
+  t.body.setLinvel({x:0,y:-35,z:0},true);step();
+  assert.ok(t.state.grounded);
+  assert.ok(t.state.landImpact>=35);
+  world.free();
+});
+
+test('ground contact cannot redirect a fast diagonal impact through a corner', () => {
+  for(const character of ['hero','boxer']) {
+    const {world,ground,traversal:t,step}=setup({spawn:[3.5,1.05,3.5],building:false,character});
+    try {
+      ground.setShape(new RAPIER.Cuboid(30,.5,30));
+      world.gravity.y=-22;
+      world.createCollider(RAPIER.ColliderDesc.cuboid(.5,10,10).setTranslation(4.5,10,0));
+      world.createCollider(RAPIER.ColliderDesc.cuboid(10,10,.5).setTranslation(0,10,4.5));
+      world.step();
+      t.body.setTranslation({x:3.5,y:t.state.halfHeight,z:3.5},true);
+      world.propagateModifiedBodyPositionsToColliders();
+      t.body.setLinvel({x:40,y:0,z:80},true);
+      step();
+      const limit=4-t.collider.shape.radius+.005;
+      assert.ok(t.state.position.x<=limit && t.state.position.z<=limit, `${character}: ${t.state.position.toArray()}`);
+      step(60);
+      assert.ok(t.state.position.x<=limit && t.state.position.z<=limit);
+    } finally {world.free();}
+  }
+});
+
+test('a fast angled wall impact preserves tangential travel', () => {
+  const {world,traversal:t,step}=setup({spawn:[3,1.05,0],building:false});
+  try {
+    world.createCollider(RAPIER.ColliderDesc.cuboid(.5,10,100).setTranslation(4.5,10,0));
+    world.step();t.body.setLinvel({x:40,y:0,z:60},true);step();
+    assert.ok(t.state.position.x<=3.655);
+    assert.ok(t.state.position.z>.9 && t.state.velocity.z>59,'the wall removes inward speed, leaving motion along it');
+    step(10);
+    assert.ok(t.state.position.x<=3.655 && t.state.position.z>9);
+  } finally {world.free();}
+});
+
 test('a held braid request catches an anchor that becomes visible after pressing', () => {
   const {traversal:t,input,step}=setup();
   input.yaw=0;input.buttons.add(0);step();
@@ -74,6 +133,96 @@ test('an obstructed braid can catch again while held after a short release inter
   assert.equal(t.state.anchor,null,'an obstruction must visibly release before the next throw');
   step(20);
   assert.ok(t.state.anchor,'a valid new throw should not require releasing the held button');
+});
+
+test('an automatic midair regrab keeps its initial length until pull is requested', () => {
+  const {world,traversal:t,input,step}=setup({spawn:[0,10,0]});
+  try {
+    world.gravity.y=0; input.pitch=.45; input.buttons.add(0); step();
+    const middle=t.state.position.clone().lerp(t.state.anchor,.5);
+    const blocker=world.createCollider(RAPIER.ColliderDesc.ball(1).setTranslation(middle.x,middle.y,middle.z));
+    world.step();step(); assert.equal(t.state.anchor,null);
+    world.removeCollider(blocker,true);world.step();
+    let attached=false;
+    for(let i=0;i<30 && !attached;i++) {
+      const p=new THREE.Vector3().copy(t.body.translation());
+      const before=new THREE.Vector3().copy(t.body.linvel());
+      t.update(dt);
+      if(t.state.anchor) {
+        attached=true;
+        assert.ok(Math.abs(t.state.ropeLength-p.distanceTo(t.state.anchor))<1e-5, 'regrab must not shorten the rope');
+        assert.ok(new THREE.Vector3().copy(t.body.linvel()).distanceTo(before)<1e-4, 'regrab must not inject speed');
+      }
+      world.step();t.afterStep();
+    }
+    assert.ok(attached,'held request reattaches after the cooldown');
+    const length=t.state.ropeLength; input.buttons.add(2); step();
+    assert.ok(t.state.ropeLength<length-.25,'explicit pull still reels in');
+  } finally {world.free();}
+});
+
+test('a clear rope cannot accumulate a pull gap when a pole blocks the capsule', () => {
+  const {world,traversal:t,input,step}=setup({spawn:[0,10,0]});
+  try {
+    world.gravity.y=0; input.pitch=.45; input.buttons.add(0); step();
+    const pole=world.createCollider(RAPIER.ColliderDesc.cuboid(.1,3,.1).setTranslation(.38,10,-.8));
+    world.step(); input.buttons.add(2);
+    let blocked=false;
+    for(let i=0;i<8;i++) {
+      const p=t.state.position.clone(),before=t.state.velocity.clone();
+      const ray=t.state.anchor.clone().sub(p),distance=ray.length();
+      const hit=world.castRay(new RAPIER.Ray(p,ray.normalize()),distance+.05,true,undefined,undefined,t.collider,t.body);
+      assert.notEqual(hit?.collider.handle,pole.handle,'the rope centre ray clears the pole');
+      const cast=world.castShape; let sweptPole=false;
+      world.castShape=function(...args) {const result=cast.apply(this,args); if(result?.collider.handle===pole.handle) sweptPole=true; return result;};
+      try {step();} finally {world.castShape=cast;}
+      assert.ok(t.state.anchor,'the clear rope stays attached');
+      const gap=t.state.position.distanceTo(t.state.anchor)-t.state.ropeLength;
+      if(sweptPole) {
+        blocked=true;
+        assert.ok(gap<.001, `blocked capsule must not accumulate rope gap: ${gap}, velocity ${before.toArray()} -> ${t.state.velocity.toArray()}`);
+        assert.ok(t.state.velocity.y>6,'the sweep preserves motion tangent to the pole');
+      }
+    }
+    assert.ok(blocked,'the capsule must actually meet the pole');
+  } finally {world.free();}
+});
+
+test('a blocked passive regrab does not start reeling on the next step', async () => {
+  const data=JSON.parse(await readFile(new URL('../public/data/poz.json',import.meta.url)));
+  const world=new RAPIER.World({x:0,y:-22,z:0}),scene=new THREE.Scene(),oldFetch=globalThis.fetch;
+  world.timestep=dt; globalThis.fetch=async()=>({ok:true,json:async()=>data});
+  try {
+    const city=await createCity({scene,world,RAPIER,quality:'low'});
+    const yaw=Math.atan2(city.spawnTarget.x-city.spawn.x,city.spawnTarget.z-city.spawn.z);
+    const input={keys:new Set(),pressed:new Set(),buttons:new Set([0]),yaw,pitch:-.17};
+    const t=createTraversal({world,RAPIER,city,input}); world.step();
+    t.reset(new THREE.Vector3(30.4427,6.7131,4.7794));
+    t.body.setLinvel({x:2.74,y:-18.503,z:7.1356},true);
+    t.update(dt); assert.ok(t.state.anchor);
+    const initial=t.state.ropeLength;
+    world.step(); t.afterStep();
+    const length=t.state.ropeLength;
+    assert.ok(length>initial+.01,'the wall sweep prevented the rope correction');
+    t.update(dt);
+    assert.equal(t.state.ropeLength,length,'a passive rope must not start reeling after obstruction');
+    t.dispose(); city.dispose();
+  } finally {globalThis.fetch=oldFetch;world.free();}
+});
+
+test('a wall sweep perpendicular to the rope does not lengthen it', () => {
+  const {world,traversal:t,input,step}=setup({spawn:[0,10,0]});
+  try {
+    world.gravity.y=0; input.pitch=.45; input.buttons.add(0); step();
+    const wall=world.createCollider(RAPIER.ColliderDesc.cuboid(.1,3,5).setTranslation(.5,10,0));
+    world.step(); t.state.ropeLength-=.5;
+    const length=t.state.ropeLength,cast=world.castShape; let sweptWall=false;
+    t.body.setLinvel({x:6,y:0,z:0},true);
+    world.castShape=function(...args) {const result=cast.apply(this,args); if(result?.collider.handle===wall.handle) sweptWall=true; return result;};
+    try {step();} finally {world.castShape=cast;}
+    assert.ok(sweptWall,'the capsule sweeps into the wall');
+    assert.equal(t.state.ropeLength,length,'unrelated wall contact does not change rope length');
+  } finally {world.free();}
 });
 
 test('landing with the braid held launches again instead of dragging along the ground', () => {

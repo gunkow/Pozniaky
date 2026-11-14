@@ -1,0 +1,45 @@
+{
+  "character": "Yulia Tymoshenko; playful authored likeness, not a scan",
+  "references": [
+    {
+      "local": "reference/yuliya-timoshenko-trebuet-otstavki-neprofessionalnogo-yacenyuka-i-ego-kabmina_181.jpg",
+      "source": "User-supplied reference",
+      "source_url": null,
+      "author": null,
+      "license": "Unverified; reference only, not redistributed or embedded",
+      "observed": "Swept blonde fringe, raised crown braid, brown eyes, narrower chin, rose mouth, pearl earrings and broad ivory floral collar."
+    },
+    {
+      "local": ".local/character-references/tymoshenko-zwez-2009.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:YuliaTymoshenkohead.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2e/YuliaTymoshenkohead.jpg",
+      "author": "Sebastian Zwez / Munich Security Conference",
+      "license": "CC BY 3.0 DE",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/de/",
+      "observed": "Side view of nose, jaw, ear, side-swept hair and the vertical slope of the braid."
+    }
+  ],
+  "build": "/Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/build-hero.py",
+  "review": "/Applications/Blender.app/Contents/MacOS/Blender --background --python assets-source/hero/render-check.py -- hero",
+  "asset_method": "All geometry and vertex colours are procedural and authored. Photos are viewed as proportion references only. No source photograph, sampled photo colour, projected photograph, or image texture is packaged in the GLB or blend.",
+  "shared_builder": "assets-source/hero/portrait.py",
+  "render_source": "Review renders import the exported GLB, including its actual vertex colours and materials; cameras, lights and review poses are never saved into the assets.",
+  "software": "Blender 5.3.0; no added dependencies or network access during generation/runtime.",
+  "final_renders": [
+    "assets-source/hero/face.png",
+    "assets-source/hero/three-quarter.png",
+    "assets-source/hero/profile.png",
+    "assets-source/hero/control.png",
+    "assets-source/hero/front.png",
+    "assets-source/hero/back.png",
+    "assets-source/hero/back-head.png",
+    "assets-source/hero/swing.png",
+    "assets-source/hero/mantle.png"
+  ],
+  "remaining_visual_limits": [
+    "Authored stylized likeness with fixed facial expression.",
+    "Rigid articulated joints remain visible at extreme bends.",
+    "Raised thigh intersects the rigid skirt in the deep mantle review pose."
+  ],
+  "old_render_backups": ".local/character-references/before/hero/"
+}

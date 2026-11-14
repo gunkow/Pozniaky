@@ -41,7 +41,7 @@ export function createSound() {
         if (stride > 1.9) { stride %= 1.9; tone(95, 0.08, 0.055, 'triangle', 45); }
       }
       if (!!state.anchor !== wasAttached) tone(state.anchor ? 490 : 250, state.anchor ? 0.18 : 0.28, 0.055, 'triangle', state.anchor ? 850 : 110);
-      if (!wasGrounded && state.grounded) tone(75, 0.24, Math.min(0.18, 0.04 + (state.landImpact || 0) / 140), 'triangle', 29);
+      if (!wasGrounded && state.grounded) tone(state.character==='boxer'?52:75, state.character==='boxer'?.4:.24, Math.min(0.18, 0.04 + (state.landImpact || 0) / 140), 'triangle', 29);
       wasAttached = !!state.anchor; wasGrounded = state.grounded;
       cityTimer += dt;
       if (cityTimer > 17 && state.position.y < 20) { cityTimer = 0; tone(290, 0.32, 0.015, 'sine', 225); }

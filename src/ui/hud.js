@@ -17,7 +17,7 @@ export function locationName(city, position) {
   return nearest;
 }
 
-export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
+export function createHUD(host, { onStart, onReset, onQuality, onVolume, onCharacter }) {
   host.innerHTML = `
     <div class="loading" role="status"><span class="loading-braid">∿</span><strong>Позняки прокидаються</strong><span id="loading-text">Збираємо район…</span><div class="loading-track"><i id="loading-progress"></i></div></div>
     <header class="place"><div class="place-mark">поз</div><div><strong id="place-name">Над Позняками</strong><span>Київ, лівий берег <i>✿</i> травень</span></div></header>
@@ -27,15 +27,17 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
     <div class="motion"><span id="motion-label">На своїх двох</span><div><strong id="speed">0</strong><small>км/год</small></div><div class="speed-track"><i id="speed-bar"></i></div></div>
     <div class="interaction" id="interaction"></div>
     <div class="toast" id="toast" role="status"></div>
-    <footer class="foot"><span class="keys"><kbd>WASD</kbd> рух <kbd>Space</kbd> стрибок <kbd>ЛКМ</kbd> коса <kbd>ПКМ</kbd> підтягнути <kbd>Esc</kbd> пауза</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></footer>
+    <footer class="foot"><span class="keys"><kbd>WASD</kbd> рух <kbd>Space</kbd> стрибок <kbd>ЛКМ</kbd> <span id="tether-key">коса</span> <kbd>ПКМ</kbd> підтягнути <kbd>Esc</kbd> пауза</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></footer>
     <div class="menu" id="menu"><section>
       <p class="chapter">Історії лівого берега</p>
       <h1>Коса над<br>Позняками</h1>
-      <p class="intro">Каштани цвітуть. Район живе.<br>У когось сьогодні дуже довга коса.</p>
+      <p class="intro" id="intro">Каштани цвітуть. Район живе.<br>У когось сьогодні дуже довга коса.</p>
+      <label class="character-choice">Герой <select id="character" disabled><option value="hero">Юлія · коса</option><option value="boxer">Віталій · бинти</option></select></label>
       <button class="start" id="start">Полетіли <span>↗</span></button>
       <p class="start-hint">Затисни ліву кнопку миші, щоб зачепитися.<br>Відпусти — і продовжуй політ.</p>
       <details class="settings"><summary>Керування та налаштування</summary>
-        <dl><dt>WASD / Shift</dt><dd>Ходити / бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd>Коса й розгойдування</dd><dt>ПКМ утримувати</dt><dd>Підтягнутися до зачепу</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>E / R</dt><dd>Взаємодія / повернення на дах</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
+        <dl><dt>WASD / Shift</dt><dd>Ходити / бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Коса й розгойдування</dd><dt>ПКМ утримувати</dt><dd>Підтягнутися до зачепу</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>E / R</dt><dd>Взаємодія / повернення на дах</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
+        <p class="character-hint">Зміна героя повертає на стартовий дах.</p>
         <label>Деталізація <select id="quality"><option value="high">Висока</option><option value="medium">Збалансована</option><option value="low">Легка</option></select></label>
         <label>Звук <input id="volume" type="range" min="0" max="1" step="0.05" value="0.45" aria-label="Гучність" /></label>
         <button class="reset" id="reset">Повернутися на стартовий дах</button>
@@ -47,8 +49,9 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
   $('reset').addEventListener('click', onReset);
   $('quality').addEventListener('change', (event) => onQuality(event.target.value));
   $('volume').addEventListener('input', (event) => onVolume(Number(event.target.value)));
+  $('character').addEventListener('change', (event) => onCharacter(event.target.value));
   const context = $('map').getContext('2d');
-  let toastUntil = 0, city, places = [], mapLast = 0;
+  let toastUntil = 0, city, places = [], mapLast = 0, character = 'hero';
 
   function map(position, heading) {
     if (!city) return;
@@ -86,7 +89,13 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
 
   return {
     loading(text, progress) { $('loading-text').textContent = text; $('loading-progress').style.width = `${progress * 100}%`; },
-    ready(value, localPlaces = []) { city = value; places = localPlaces; host.classList.add('ready'); },
+    ready(value, localPlaces = []) { city = value; places = localPlaces; host.classList.add('ready'); $('character').disabled=false; },
+    character(value) {
+      character=value; $('character').value=value;
+      $('tether-key').textContent=value==='boxer'?'бинт':'коса';
+      $('tether-control').textContent=value==='boxer'?'Бинти й розгойдування':'Коса й розгойдування';
+      $('intro').innerHTML=value==='boxer'?'Каштани цвітуть. Район живе.<br>Сьогодні у важкій вазі — весь лівий берег.':'Каштани цвітуть. Район живе.<br>У когось сьогодні дуже довга коса.';
+    },
     paused(value, hasPlayed) {
       host.classList.toggle('paused', value); host.classList.toggle('playing', !value);
       $('menu').hidden = !value;
@@ -97,7 +106,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
     update(state, now, interaction = '', camera) {
       const speed = Math.round((state.speed || 0) * 3.6);
       $('speed').textContent = speed; $('speed-bar').style.width = `${Math.min(100, speed / 1.8)}%`;
-      $('motion-label').textContent = modeNames[state.mode] || 'Позняки під ногами';
+      $('motion-label').textContent = character==='boxer' && state.mode==='swing' ? 'Бинти тримають' : modeNames[state.mode] || 'Позняки під ногами';
       host.classList.toggle('has-anchor', !!state.anchor);
       host.classList.toggle('has-candidate', !!state.candidateAnchor);
       const anchor = state.anchor || state.candidateAnchor;

@@ -147,9 +147,9 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const bounds = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
   const ground = new THREE.PlaneGeometry(bounds.maxX - bounds.minX + 400, bounds.maxZ - bounds.minZ + 400);
   ground.rotateX(-Math.PI / 2);
-  ground.translate((bounds.minX + bounds.maxX) / 2, -0.08, (bounds.minZ + bounds.maxZ) / 2);
+  ground.translate((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
   add(groundUV(ground), groundMaterials[0]).name='courtyard ground';
-  addCollider(RAPIER.ColliderDesc.cuboid((bounds.maxX-bounds.minX+400)/2, 0.1, (bounds.maxZ-bounds.minZ+400)/2).setTranslation((bounds.minX+bounds.maxX)/2, -0.2, (bounds.minZ+bounds.maxZ)/2));
+  addCollider(RAPIER.ColliderDesc.cuboid((bounds.maxX-bounds.minX+400)/2, 0.1, (bounds.maxZ-bounds.minZ+400)/2).setTranslation((bounds.minX+bounds.maxX)/2, -0.1, (bounds.minZ+bounds.maxZ)/2));
   function surfaces(items, mat, y) {
     const parts = items.map(item => surfaceGeometry(item, y));
     if (!parts.length) return;

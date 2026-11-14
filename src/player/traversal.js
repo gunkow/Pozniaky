@@ -1,27 +1,31 @@
 import * as THREE from 'three';
 
-const HEIGHT = 1.05;
 const REACH = 120;
 
-export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
+export function createTraversal({ world, RAPIER, camera, scene, city, input, character = 'hero' }) {
+  const HEIGHT = character === 'boxer' ? 1.225 : 1.05, radius = character === 'boxer' ? .43 : .35;
   const spawn = city.spawn.clone();
+  spawn.y += HEIGHT - 1.05;
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
     .setTranslation(spawn.x, spawn.y, spawn.z).setCcdEnabled(true)
     .lockRotations());
-  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(0.7, 0.35)
+  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(HEIGHT-radius, radius)
     .setFriction(0).setRestitution(0), body);
   const state = {
+    character, halfHeight: HEIGHT,
     position: spawn.clone(), velocity: new THREE.Vector3(), heading: 0, speed: 0,
     mode: 'air', grounded: false, anchor: null, candidateAnchor: null,
     ropeLength: 0, landImpact: 0, wallNormal: null, message: '',
   };
   let attachedCollider = null;
   let takeupLength = 0;
-  let regrabDelay = 0, regrabPending = false;
+  let regrabDelay = 0, sweepBlockedRope = false;
   let jumpHeld = false;
   let previousVertical = 0;
   let groundedBeforeStep = false;
   let wallTime = 0, wallUsed = false, wallNormal = null, mantle = null;
+  const rotation = { x: 0, y: 0, z: 0, w: 1 }, sweepVelocity = new THREE.Vector3();
+  const sweepShape = new RAPIER.Capsule(HEIGHT-radius, radius-.01);
 
   const raycast = (origin, direction, distance) => world.castRayAndGetNormal(
     new RAPIER.Ray(origin, direction), distance, true, undefined, undefined, collider, body,
@@ -83,6 +87,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
 
   function update(dt) {
     regrabDelay = Math.max(0,regrabDelay-dt);
+    sweepBlockedRope = false;
     groundedBeforeStep = state.grounded;
     const hadAnchor = !!state.anchor;
     const p = position();
@@ -93,20 +98,19 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
     const candidate = findCandidate(p);
     state.candidateAnchor = candidate?.point.clone() ?? null;
     const holding = input.buttons.has(0);
-    if (!holding) { if (state.anchor) detach(); regrabDelay = 0; regrabPending = false; }
+    if (!holding) { if (state.anchor) detach(); regrabDelay = 0; }
     if (holding && !state.anchor && candidate && regrabDelay === 0) {
       state.anchor = candidate.point.clone();
       attachedCollider = candidate.collider.handle;
       state.ropeLength = p.distanceTo(state.anchor);
       // shortcut: streets are flat at Y=0; sample terrain here when elevations are introduced.
-      takeupLength = grounded || regrabPending ? Math.min(state.ropeLength, Math.max(6, state.anchor.y - 6)) : state.ropeLength;
-      regrabPending = false;
+      takeupLength = grounded ? Math.min(state.ropeLength, Math.max(6, state.anchor.y - 6)) : state.ropeLength;
       if (grounded) {
         const launch = state.anchor.clone().sub(p).setY(0).normalize();
         v.addScaledVector(launch, 8);
       }
     }
-    if (state.anchor && !ropeClear(p)) { detach(); regrabDelay = 0.2; regrabPending = true; }
+    if (state.anchor && !ropeClear(p)) { detach(); regrabDelay = 0.2; }
     if (state.anchor && grounded) {
       v.y = Math.max(v.y, 8.5);
       state.grounded = false;
@@ -136,8 +140,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
     if (grounded) { wallUsed = false; wallTime = 0; wallNormal = null; }
     if (state.anchor) { mantle = null; wallNormal = null; }
     const forwardHeld = input.keys.has('KeyW');
-    const shape = new RAPIER.Capsule(0.68, 0.32);
-    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    const shape = new RAPIER.Capsule(HEIGHT-radius-.02, radius-.03);
     const clearPath = (from, delta) => !world.castShape(from, rotation, delta, shape, 0, 1, true, undefined, undefined, collider, body);
     if (!state.anchor && !mantle && jump && !jumpHeldBefore && !grounded && forwardHeld) {
       const wall = raycast(p, forward, 0.8);
@@ -231,12 +234,30 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
       }
       state.mode = state.grounded ? 'ground' : 'air';
     }
-    body.setLinvel(v, true);
     previousVertical = v.y;
+    // The 1 cm skin avoids ambiguous cast normals at an existing floor contact; CCD handles contact recovery.
+    for (let i=0;i<3;i++) {
+      sweepVelocity.copy(v).addScaledVector(world.gravity,dt);
+      const impact=world.castShape(p,rotation,sweepVelocity,sweepShape,0,dt,false,undefined,undefined,collider,body);
+      if (!impact) break;
+      const inward=-sweepVelocity.dot(impact.normal1);
+      if (inward<1e-5) break;
+      const allowed=Math.max(0,inward*impact.time_of_impact-.01)/dt;
+      if (state.anchor && Math.abs(impact.normal1.y)<.55 && inward>allowed &&
+          (state.anchor.x-p.x)*impact.normal1.x+(state.anchor.y-p.y)*impact.normal1.y+(state.anchor.z-p.z)*impact.normal1.z < -1e-5) sweepBlockedRope=true;
+      v.addScaledVector(impact.normal1,inward-allowed);
+    }
+    body.setLinvel(v, true);
   }
 
   function afterStep() {
     sync();
+    if (sweepBlockedRope && state.anchor) {
+      const length = Math.max(state.ropeLength, state.position.distanceTo(state.anchor));
+      if (takeupLength >= state.ropeLength) takeupLength = Math.max(takeupLength, length);
+      state.ropeLength = length;
+    }
+    sweepBlockedRope = false;
     state.wallNormal = wallNormal?.clone() ?? null;
     state.grounded = !!groundHit(state.position) && state.velocity.y <= 1;
     state.landImpact = !groundedBeforeStep && state.grounded ? Math.max(0, -previousVertical) : 0;
@@ -255,7 +276,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
     state.wallNormal = null;
     state.grounded = false;
     state.mode = 'air';
-    regrabDelay = 0; regrabPending = false;
+    regrabDelay = 0; sweepBlockedRope = false;
     jumpHeld = input.pressed.has('Space');
     sync();
   }
