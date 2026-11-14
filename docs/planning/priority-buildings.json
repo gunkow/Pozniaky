@@ -1,0 +1,4547 @@
+[
+  {
+    "osm_type": "relation",
+    "osm_id": "1976259",
+    "osm_url": "https://www.openstreetmap.org/relation/1976259",
+    "centre_lon_lat": [
+      30.61472295,
+      50.41280855
+    ],
+    "building": "kindergarten",
+    "levels": "2",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "3-Б/2",
+    "name": null
+  },
+  {
+    "osm_type": "relation",
+    "osm_id": "2029380",
+    "osm_url": "https://www.openstreetmap.org/relation/2029380",
+    "centre_lon_lat": [
+      30.61769195,
+      50.41356315
+    ],
+    "building": "school",
+    "levels": "3",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "7-Б",
+    "name": null
+  },
+  {
+    "osm_type": "relation",
+    "osm_id": "2175990",
+    "osm_url": "https://www.openstreetmap.org/relation/2175990",
+    "centre_lon_lat": [
+      30.633519200000002,
+      50.40610165
+    ],
+    "building": "school",
+    "levels": "3",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "21-Ж",
+    "name": "Ліцей №309"
+  },
+  {
+    "osm_type": "relation",
+    "osm_id": "21999356",
+    "osm_url": "https://www.openstreetmap.org/relation/21999356",
+    "centre_lon_lat": [
+      30.6320183,
+      50.41072335
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "16-В",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "27862283",
+    "osm_url": "https://www.openstreetmap.org/way/27862283",
+    "centre_lon_lat": [
+      30.6318724,
+      50.40727325
+    ],
+    "building": "apartments",
+    "levels": "10",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "19",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28042617",
+    "osm_url": "https://www.openstreetmap.org/way/28042617",
+    "centre_lon_lat": [
+      30.62826115,
+      50.4065722
+    ],
+    "building": "retail",
+    "levels": "2",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "26",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28042618",
+    "osm_url": "https://www.openstreetmap.org/way/28042618",
+    "centre_lon_lat": [
+      30.627777299999998,
+      50.407189450000004
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "24",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28082358",
+    "osm_url": "https://www.openstreetmap.org/way/28082358",
+    "centre_lon_lat": [
+      30.633112099999998,
+      50.4050816
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "25",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28082359",
+    "osm_url": "https://www.openstreetmap.org/way/28082359",
+    "centre_lon_lat": [
+      30.6325099,
+      50.4046995
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "27",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28082361",
+    "osm_url": "https://www.openstreetmap.org/way/28082361",
+    "centre_lon_lat": [
+      30.632466299999997,
+      50.40416465
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "29",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117286",
+    "osm_url": "https://www.openstreetmap.org/way/28117286",
+    "centre_lon_lat": [
+      30.6323917,
+      50.4068731
+    ],
+    "building": "kindergarten",
+    "levels": "3",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "21-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117328",
+    "osm_url": "https://www.openstreetmap.org/way/28117328",
+    "centre_lon_lat": [
+      30.6314913,
+      50.4081352
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "25",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117329",
+    "osm_url": "https://www.openstreetmap.org/way/28117329",
+    "centre_lon_lat": [
+      30.63149795,
+      50.4086204
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "23",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117330",
+    "osm_url": "https://www.openstreetmap.org/way/28117330",
+    "centre_lon_lat": [
+      30.63207315,
+      50.4089479
+    ],
+    "building": "apartments",
+    "levels": "18",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "21",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117331",
+    "osm_url": "https://www.openstreetmap.org/way/28117331",
+    "centre_lon_lat": [
+      30.632814850000003,
+      50.4089443
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "19",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117332",
+    "osm_url": "https://www.openstreetmap.org/way/28117332",
+    "centre_lon_lat": [
+      30.6333406,
+      50.4086053
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "17",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117333",
+    "osm_url": "https://www.openstreetmap.org/way/28117333",
+    "centre_lon_lat": [
+      30.630420700000002,
+      50.4083337
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "15/27",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117334",
+    "osm_url": "https://www.openstreetmap.org/way/28117334",
+    "centre_lon_lat": [
+      30.63335125,
+      50.40808415
+    ],
+    "building": "apartments",
+    "levels": "18",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "19-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "28117335",
+    "osm_url": "https://www.openstreetmap.org/way/28117335",
+    "centre_lon_lat": [
+      30.633832249999998,
+      50.40772375
+    ],
+    "building": "sports_centre",
+    "levels": "2",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "13-В",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "29713692",
+    "osm_url": "https://www.openstreetmap.org/way/29713692",
+    "centre_lon_lat": [
+      30.62906045,
+      50.41060935
+    ],
+    "building": "apartments",
+    "levels": "15",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "13",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "29713712",
+    "osm_url": "https://www.openstreetmap.org/way/29713712",
+    "centre_lon_lat": [
+      30.62999865,
+      50.41200265
+    ],
+    "building": "apartments",
+    "levels": "10",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "7-В",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "29713714",
+    "osm_url": "https://www.openstreetmap.org/way/29713714",
+    "centre_lon_lat": [
+      30.6305982,
+      50.4114861
+    ],
+    "building": "yes",
+    "levels": "3",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "16-Г",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "29713715",
+    "osm_url": "https://www.openstreetmap.org/way/29713715",
+    "centre_lon_lat": [
+      30.6273109,
+      50.413017499999995
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "5",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "29713717",
+    "osm_url": "https://www.openstreetmap.org/way/29713717",
+    "centre_lon_lat": [
+      30.62781455,
+      50.41351995
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "3-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "29713719",
+    "osm_url": "https://www.openstreetmap.org/way/29713719",
+    "centre_lon_lat": [
+      30.629368200000002,
+      50.4132727
+    ],
+    "building": "apartments",
+    "levels": "9",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "3-В",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "30005948",
+    "osm_url": "https://www.openstreetmap.org/way/30005948",
+    "centre_lon_lat": [
+      30.6284413,
+      50.40188905
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Срібнокільська вулиця",
+    "number": "1/2",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "30042377",
+    "osm_url": "https://www.openstreetmap.org/way/30042377",
+    "centre_lon_lat": [
+      30.62177245,
+      50.404637449999996
+    ],
+    "building": "apartments",
+    "levels": "10",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "5",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32253868",
+    "osm_url": "https://www.openstreetmap.org/way/32253868",
+    "centre_lon_lat": [
+      30.61536795,
+      50.414168149999995
+    ],
+    "building": "apartments",
+    "levels": "9",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "3-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32254388",
+    "osm_url": "https://www.openstreetmap.org/way/32254388",
+    "centre_lon_lat": [
+      30.61566845,
+      50.413507300000006
+    ],
+    "building": "apartments",
+    "levels": "9",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "3-В",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32256668",
+    "osm_url": "https://www.openstreetmap.org/way/32256668",
+    "centre_lon_lat": [
+      30.6176959,
+      50.414681099999996
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "7-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32256673",
+    "osm_url": "https://www.openstreetmap.org/way/32256673",
+    "centre_lon_lat": [
+      30.616625550000002,
+      50.4144848
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "5",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32256718",
+    "osm_url": "https://www.openstreetmap.org/way/32256718",
+    "centre_lon_lat": [
+      30.618333749999998,
+      50.415431999999996
+    ],
+    "building": "apartments",
+    "levels": "10",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "9",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32256724",
+    "osm_url": "https://www.openstreetmap.org/way/32256724",
+    "centre_lon_lat": [
+      30.6196806,
+      50.4153313
+    ],
+    "building": "apartments",
+    "levels": "21",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "11-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32256743",
+    "osm_url": "https://www.openstreetmap.org/way/32256743",
+    "centre_lon_lat": [
+      30.619519150000002,
+      50.414635950000005
+    ],
+    "building": "apartments",
+    "levels": "21",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "11-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32951000",
+    "osm_url": "https://www.openstreetmap.org/way/32951000",
+    "centre_lon_lat": [
+      30.628129350000002,
+      50.4117978
+    ],
+    "building": "apartments",
+    "levels": "15",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "9",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "32951007",
+    "osm_url": "https://www.openstreetmap.org/way/32951007",
+    "centre_lon_lat": [
+      30.62866865,
+      50.41223045
+    ],
+    "building": "apartments",
+    "levels": "15",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "7-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "33542955",
+    "osm_url": "https://www.openstreetmap.org/way/33542955",
+    "centre_lon_lat": [
+      30.6198406,
+      50.41596235
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "11",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34124818",
+    "osm_url": "https://www.openstreetmap.org/way/34124818",
+    "centre_lon_lat": [
+      30.6272181,
+      50.402894
+    ],
+    "building": "apartments",
+    "levels": "10",
+    "height": null,
+    "street": "вулиця Княжий Затон",
+    "number": "4",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34124856",
+    "osm_url": "https://www.openstreetmap.org/way/34124856",
+    "centre_lon_lat": [
+      30.62829855,
+      50.4033549
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Княжий Затон",
+    "number": "2-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34125434",
+    "osm_url": "https://www.openstreetmap.org/way/34125434",
+    "centre_lon_lat": [
+      30.628956100000003,
+      50.405543699999996
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "28",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34206617",
+    "osm_url": "https://www.openstreetmap.org/way/34206617",
+    "centre_lon_lat": [
+      30.6239378,
+      50.403186000000005
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "4",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34206803",
+    "osm_url": "https://www.openstreetmap.org/way/34206803",
+    "centre_lon_lat": [
+      30.6290552,
+      50.4029255
+    ],
+    "building": "retail",
+    "levels": "2",
+    "height": null,
+    "street": "вулиця Княжий Затон",
+    "number": "2",
+    "name": "АТБ-Маркет"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34206815",
+    "osm_url": "https://www.openstreetmap.org/way/34206815",
+    "centre_lon_lat": [
+      30.62999735,
+      50.403895750000004
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Княжий Затон",
+    "number": "2/30",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34370958",
+    "osm_url": "https://www.openstreetmap.org/way/34370958",
+    "centre_lon_lat": [
+      30.623621149999998,
+      50.403762
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "8",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34406628",
+    "osm_url": "https://www.openstreetmap.org/way/34406628",
+    "centre_lon_lat": [
+      30.621070850000002,
+      50.40524595
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "7",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34406631",
+    "osm_url": "https://www.openstreetmap.org/way/34406631",
+    "centre_lon_lat": [
+      30.6232403,
+      50.40435965
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "12",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "34407700",
+    "osm_url": "https://www.openstreetmap.org/way/34407700",
+    "centre_lon_lat": [
+      30.6304941,
+      50.402220650000004
+    ],
+    "building": "apartments",
+    "levels": "36",
+    "height": null,
+    "street": "Срібнокільська вулиця",
+    "number": "1",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "38666832",
+    "osm_url": "https://www.openstreetmap.org/way/38666832",
+    "centre_lon_lat": [
+      30.631819,
+      50.4053899
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "23",
+    "name": "Житловий комплекс «Абрикос»"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51964906",
+    "osm_url": "https://www.openstreetmap.org/way/51964906",
+    "centre_lon_lat": [
+      30.632276150000003,
+      50.41024135
+    ],
+    "building": "retail",
+    "levels": "2",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "16-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965082",
+    "osm_url": "https://www.openstreetmap.org/way/51965082",
+    "centre_lon_lat": [
+      30.631883350000003,
+      50.4117087
+    ],
+    "building": "apartments",
+    "levels": "18",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "16-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965288",
+    "osm_url": "https://www.openstreetmap.org/way/51965288",
+    "centre_lon_lat": [
+      30.630913,
+      50.40994975
+    ],
+    "building": "apartments",
+    "levels": "17",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "18",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965289",
+    "osm_url": "https://www.openstreetmap.org/way/51965289",
+    "centre_lon_lat": [
+      30.6296441,
+      50.409785299999996
+    ],
+    "building": "apartments",
+    "levels": "15",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "15",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965291",
+    "osm_url": "https://www.openstreetmap.org/way/51965291",
+    "centre_lon_lat": [
+      30.6305938,
+      50.41081005
+    ],
+    "building": "apartments",
+    "levels": "17",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "13-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965403",
+    "osm_url": "https://www.openstreetmap.org/way/51965403",
+    "centre_lon_lat": [
+      30.6263457,
+      50.40908785
+    ],
+    "building": "apartments",
+    "levels": "24",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "22/20",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965645",
+    "osm_url": "https://www.openstreetmap.org/way/51965645",
+    "centre_lon_lat": [
+      30.626258049999997,
+      50.41000525
+    ],
+    "building": "apartments",
+    "levels": "24",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "20",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965650",
+    "osm_url": "https://www.openstreetmap.org/way/51965650",
+    "centre_lon_lat": [
+      30.624988350000002,
+      50.4104909
+    ],
+    "building": "apartments",
+    "levels": "24",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "18-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965651",
+    "osm_url": "https://www.openstreetmap.org/way/51965651",
+    "centre_lon_lat": [
+      30.62508355,
+      50.411477250000004
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "16",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "51965653",
+    "osm_url": "https://www.openstreetmap.org/way/51965653",
+    "centre_lon_lat": [
+      30.62419725,
+      50.409745400000006
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "20-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "70828514",
+    "osm_url": "https://www.openstreetmap.org/way/70828514",
+    "centre_lon_lat": [
+      30.6284876,
+      50.41452485
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "1-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "70828519",
+    "osm_url": "https://www.openstreetmap.org/way/70828519",
+    "centre_lon_lat": [
+      30.62657555,
+      50.41445375
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "1",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "70870607",
+    "osm_url": "https://www.openstreetmap.org/way/70870607",
+    "centre_lon_lat": [
+      30.62865745,
+      50.41520475
+    ],
+    "building": "apartments",
+    "levels": "18",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "1-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "71001257",
+    "osm_url": "https://www.openstreetmap.org/way/71001257",
+    "centre_lon_lat": [
+      30.6191007,
+      50.40747025
+    ],
+    "building": "apartments",
+    "levels": "20",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "11/44",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "71001263",
+    "osm_url": "https://www.openstreetmap.org/way/71001263",
+    "centre_lon_lat": [
+      30.623403,
+      50.40954325
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "24",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "71001267",
+    "osm_url": "https://www.openstreetmap.org/way/71001267",
+    "centre_lon_lat": [
+      30.617668899999998,
+      50.4088389
+    ],
+    "building": "apartments",
+    "levels": "21",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "15",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "71001275",
+    "osm_url": "https://www.openstreetmap.org/way/71001275",
+    "centre_lon_lat": [
+      30.61675455,
+      50.4093323
+    ],
+    "building": "apartments",
+    "levels": "21",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "17",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "71001278",
+    "osm_url": "https://www.openstreetmap.org/way/71001278",
+    "centre_lon_lat": [
+      30.62257375,
+      50.4093438
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "28",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "71001279",
+    "osm_url": "https://www.openstreetmap.org/way/71001279",
+    "centre_lon_lat": [
+      30.61581945,
+      50.40995995
+    ],
+    "building": "apartments",
+    "levels": "21",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "19",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "98042834",
+    "osm_url": "https://www.openstreetmap.org/way/98042834",
+    "centre_lon_lat": [
+      30.618691400000003,
+      50.41437865
+    ],
+    "building": "apartments",
+    "levels": "21",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "9-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "98043653",
+    "osm_url": "https://www.openstreetmap.org/way/98043653",
+    "centre_lon_lat": [
+      30.6163229,
+      50.4140535
+    ],
+    "building": "yes",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "103180963",
+    "osm_url": "https://www.openstreetmap.org/way/103180963",
+    "centre_lon_lat": [
+      30.6299025,
+      50.4144386
+    ],
+    "building": "church",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "Храми Богоявленння та Жен Мироносиць"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "103180964",
+    "osm_url": "https://www.openstreetmap.org/way/103180964",
+    "centre_lon_lat": [
+      30.62916045,
+      50.4137052
+    ],
+    "building": "apartments",
+    "levels": "18",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "3-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "106420615",
+    "osm_url": "https://www.openstreetmap.org/way/106420615",
+    "centre_lon_lat": [
+      30.62845485,
+      50.4128052
+    ],
+    "building": "house",
+    "levels": "5",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "5-А",
+    "name": "АТБ-Маркет"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "106423149",
+    "osm_url": "https://www.openstreetmap.org/way/106423149",
+    "centre_lon_lat": [
+      30.62979365,
+      50.4124166
+    ],
+    "building": "apartments",
+    "levels": "18",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "7-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "106423150",
+    "osm_url": "https://www.openstreetmap.org/way/106423150",
+    "centre_lon_lat": [
+      30.63181325,
+      50.41225795
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "16-Г",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342932",
+    "osm_url": "https://www.openstreetmap.org/way/110342932",
+    "centre_lon_lat": [
+      30.625302400000002,
+      50.40624045
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "35-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342934",
+    "osm_url": "https://www.openstreetmap.org/way/110342934",
+    "centre_lon_lat": [
+      30.614510799999998,
+      50.41020255
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "21-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342935",
+    "osm_url": "https://www.openstreetmap.org/way/110342935",
+    "centre_lon_lat": [
+      30.6220212,
+      50.4061681
+    ],
+    "building": "apartments",
+    "levels": "23",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "16/37",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342936",
+    "osm_url": "https://www.openstreetmap.org/way/110342936",
+    "centre_lon_lat": [
+      30.6280721,
+      50.4050512
+    ],
+    "building": "apartments",
+    "levels": "22",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "28-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342937",
+    "osm_url": "https://www.openstreetmap.org/way/110342937",
+    "centre_lon_lat": [
+      30.6186351,
+      50.409581700000004
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "30",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342943",
+    "osm_url": "https://www.openstreetmap.org/way/110342943",
+    "centre_lon_lat": [
+      30.628710050000002,
+      50.40408255
+    ],
+    "building": "apartments",
+    "levels": "22",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "28-В",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342944",
+    "osm_url": "https://www.openstreetmap.org/way/110342944",
+    "centre_lon_lat": [
+      30.61491915,
+      50.41067875
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "21",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342955",
+    "osm_url": "https://www.openstreetmap.org/way/110342955",
+    "centre_lon_lat": [
+      30.624262899999998,
+      50.4060078
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "35-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342956",
+    "osm_url": "https://www.openstreetmap.org/way/110342956",
+    "centre_lon_lat": [
+      30.6268167,
+      50.4063953
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "26-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342960",
+    "osm_url": "https://www.openstreetmap.org/way/110342960",
+    "centre_lon_lat": [
+      30.6227024,
+      50.40492775
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "14",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342962",
+    "osm_url": "https://www.openstreetmap.org/way/110342962",
+    "centre_lon_lat": [
+      30.624483599999998,
+      50.4070134
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "35",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342963",
+    "osm_url": "https://www.openstreetmap.org/way/110342963",
+    "centre_lon_lat": [
+      30.622086000000003,
+      50.40564885
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "16",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342967",
+    "osm_url": "https://www.openstreetmap.org/way/110342967",
+    "centre_lon_lat": [
+      30.622647399999998,
+      50.406516350000004
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "37",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110342970",
+    "osm_url": "https://www.openstreetmap.org/way/110342970",
+    "centre_lon_lat": [
+      30.6284036,
+      50.40457175
+    ],
+    "building": "apartments",
+    "levels": "22",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "28-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110551456",
+    "osm_url": "https://www.openstreetmap.org/way/110551456",
+    "centre_lon_lat": [
+      30.61686595,
+      50.41072565
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "36",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "110551465",
+    "osm_url": "https://www.openstreetmap.org/way/110551465",
+    "centre_lon_lat": [
+      30.617766,
+      50.41016645
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "34",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "118760687",
+    "osm_url": "https://www.openstreetmap.org/way/118760687",
+    "centre_lon_lat": [
+      30.624695199999998,
+      50.4037822
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "8-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "118760689",
+    "osm_url": "https://www.openstreetmap.org/way/118760689",
+    "centre_lon_lat": [
+      30.62434825,
+      50.40434365
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "10-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "127124187",
+    "osm_url": "https://www.openstreetmap.org/way/127124187",
+    "centre_lon_lat": [
+      30.6168605,
+      50.40977865
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "133846450",
+    "osm_url": "https://www.openstreetmap.org/way/133846450",
+    "centre_lon_lat": [
+      30.61816925,
+      50.41303395
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "133848763",
+    "osm_url": "https://www.openstreetmap.org/way/133848763",
+    "centre_lon_lat": [
+      30.61453025,
+      50.4131019
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "133871680",
+    "osm_url": "https://www.openstreetmap.org/way/133871680",
+    "centre_lon_lat": [
+      30.6173315,
+      50.414329800000004
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "133884191",
+    "osm_url": "https://www.openstreetmap.org/way/133884191",
+    "centre_lon_lat": [
+      30.6161692,
+      50.4138298
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "133887298",
+    "osm_url": "https://www.openstreetmap.org/way/133887298",
+    "centre_lon_lat": [
+      30.62095085,
+      50.4148948
+    ],
+    "building": "construction",
+    "levels": "25",
+    "height": null,
+    "street": "Здолбунівська вулиця",
+    "number": "11-В",
+    "name": "ЖК «Приозерний»"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "136110025",
+    "osm_url": "https://www.openstreetmap.org/way/136110025",
+    "centre_lon_lat": [
+      30.62506165,
+      50.4031916
+    ],
+    "building": "apartments",
+    "levels": "18",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "4-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "141513938",
+    "osm_url": "https://www.openstreetmap.org/way/141513938",
+    "centre_lon_lat": [
+      30.62382765,
+      50.4052886
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": "Батуринська вулиця",
+    "number": "12",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "148568851",
+    "osm_url": "https://www.openstreetmap.org/way/148568851",
+    "centre_lon_lat": [
+      30.62259085,
+      50.4081829
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "30",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "148568852",
+    "osm_url": "https://www.openstreetmap.org/way/148568852",
+    "centre_lon_lat": [
+      30.6237204,
+      50.41059905
+    ],
+    "building": "kindergarten",
+    "levels": "3",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "20-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "148568855",
+    "osm_url": "https://www.openstreetmap.org/way/148568855",
+    "centre_lon_lat": [
+      30.625297,
+      50.4094056
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "148568858",
+    "osm_url": "https://www.openstreetmap.org/way/148568858",
+    "centre_lon_lat": [
+      30.62964955,
+      50.4102355
+    ],
+    "building": "yes",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "148568859",
+    "osm_url": "https://www.openstreetmap.org/way/148568859",
+    "centre_lon_lat": [
+      30.62486895,
+      50.40424195
+    ],
+    "building": "yes",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "148568860",
+    "osm_url": "https://www.openstreetmap.org/way/148568860",
+    "centre_lon_lat": [
+      30.62695995,
+      50.4033892
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Княжий Затон",
+    "number": "4-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "148568867",
+    "osm_url": "https://www.openstreetmap.org/way/148568867",
+    "centre_lon_lat": [
+      30.63006035,
+      50.410268450000004
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149100809",
+    "osm_url": "https://www.openstreetmap.org/way/149100809",
+    "centre_lon_lat": [
+      30.61900095,
+      50.410846750000005
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "34-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149100811",
+    "osm_url": "https://www.openstreetmap.org/way/149100811",
+    "centre_lon_lat": [
+      30.6211878,
+      50.4074693
+    ],
+    "building": "apartments",
+    "levels": "24",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "32/18",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149100812",
+    "osm_url": "https://www.openstreetmap.org/way/149100812",
+    "centre_lon_lat": [
+      30.6212108,
+      50.40804775
+    ],
+    "building": "apartments",
+    "levels": "24",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "34",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149100813",
+    "osm_url": "https://www.openstreetmap.org/way/149100813",
+    "centre_lon_lat": [
+      30.61670405,
+      50.4114665
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "38",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149100814",
+    "osm_url": "https://www.openstreetmap.org/way/149100814",
+    "centre_lon_lat": [
+      30.618612249999998,
+      50.411557099999996
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149115537",
+    "osm_url": "https://www.openstreetmap.org/way/149115537",
+    "centre_lon_lat": [
+      30.6222537,
+      50.405961500000004
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149118183",
+    "osm_url": "https://www.openstreetmap.org/way/149118183",
+    "centre_lon_lat": [
+      30.628243349999998,
+      50.40572625
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149118184",
+    "osm_url": "https://www.openstreetmap.org/way/149118184",
+    "centre_lon_lat": [
+      30.6280291,
+      50.40606775
+    ],
+    "building": "yes",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149400894",
+    "osm_url": "https://www.openstreetmap.org/way/149400894",
+    "centre_lon_lat": [
+      30.6312566,
+      50.40274525
+    ],
+    "building": "kiosk",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149405071",
+    "osm_url": "https://www.openstreetmap.org/way/149405071",
+    "centre_lon_lat": [
+      30.6317174,
+      50.40612025
+    ],
+    "building": "apartments",
+    "levels": "10",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "21",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149407285",
+    "osm_url": "https://www.openstreetmap.org/way/149407285",
+    "centre_lon_lat": [
+      30.632767549999997,
+      50.4082655
+    ],
+    "building": "garage",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149407288",
+    "osm_url": "https://www.openstreetmap.org/way/149407288",
+    "centre_lon_lat": [
+      30.632702549999998,
+      50.4080642
+    ],
+    "building": "retail",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "149407289",
+    "osm_url": "https://www.openstreetmap.org/way/149407289",
+    "centre_lon_lat": [
+      30.63248505,
+      50.40816965
+    ],
+    "building": "service",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "151482051",
+    "osm_url": "https://www.openstreetmap.org/way/151482051",
+    "centre_lon_lat": [
+      30.61744955,
+      50.4106465
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "151482052",
+    "osm_url": "https://www.openstreetmap.org/way/151482052",
+    "centre_lon_lat": [
+      30.616598099999997,
+      50.411295100000004
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "ТП-7365"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "151482056",
+    "osm_url": "https://www.openstreetmap.org/way/151482056",
+    "centre_lon_lat": [
+      30.6243189,
+      50.41199625
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "14",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "151482059",
+    "osm_url": "https://www.openstreetmap.org/way/151482059",
+    "centre_lon_lat": [
+      30.621796,
+      50.40866475
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "151482070",
+    "osm_url": "https://www.openstreetmap.org/way/151482070",
+    "centre_lon_lat": [
+      30.62152575,
+      50.40871025
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "152263732",
+    "osm_url": "https://www.openstreetmap.org/way/152263732",
+    "centre_lon_lat": [
+      30.61746905,
+      50.4084414
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "155023447",
+    "osm_url": "https://www.openstreetmap.org/way/155023447",
+    "centre_lon_lat": [
+      30.621387900000002,
+      50.406441349999994
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "155023448",
+    "osm_url": "https://www.openstreetmap.org/way/155023448",
+    "centre_lon_lat": [
+      30.620659850000003,
+      50.4063773
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "160944573",
+    "osm_url": "https://www.openstreetmap.org/way/160944573",
+    "centre_lon_lat": [
+      30.628369,
+      50.40712005
+    ],
+    "building": "kiosk",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "177596907",
+    "osm_url": "https://www.openstreetmap.org/way/177596907",
+    "centre_lon_lat": [
+      30.618193400000003,
+      50.40814485
+    ],
+    "building": "yes",
+    "levels": "5",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "13",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "232368491",
+    "osm_url": "https://www.openstreetmap.org/way/232368491",
+    "centre_lon_lat": [
+      30.61808955,
+      50.411920300000006
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "38-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "292744979",
+    "osm_url": "https://www.openstreetmap.org/way/292744979",
+    "centre_lon_lat": [
+      30.6300223,
+      50.4088139
+    ],
+    "building": "kiosk",
+    "levels": "1",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "23-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "310723144",
+    "osm_url": "https://www.openstreetmap.org/way/310723144",
+    "centre_lon_lat": [
+      30.62943275,
+      50.408103749999995
+    ],
+    "building": "roof",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "310723146",
+    "osm_url": "https://www.openstreetmap.org/way/310723146",
+    "centre_lon_lat": [
+      30.631450299999997,
+      50.4045438
+    ],
+    "building": "roof",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "310723151",
+    "osm_url": "https://www.openstreetmap.org/way/310723151",
+    "centre_lon_lat": [
+      30.63111895,
+      50.404778
+    ],
+    "building": "roof",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "310723154",
+    "osm_url": "https://www.openstreetmap.org/way/310723154",
+    "centre_lon_lat": [
+      30.62979115,
+      50.40910945
+    ],
+    "building": "roof",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "318318097",
+    "osm_url": "https://www.openstreetmap.org/way/318318097",
+    "centre_lon_lat": [
+      30.631383800000002,
+      50.40584185
+    ],
+    "building": "commercial",
+    "levels": "5",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "23-А",
+    "name": "Trinetix"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "333088370",
+    "osm_url": "https://www.openstreetmap.org/way/333088370",
+    "centre_lon_lat": [
+      30.6216907,
+      50.4091157
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "24",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "333089065",
+    "osm_url": "https://www.openstreetmap.org/way/333089065",
+    "centre_lon_lat": [
+      30.620880800000002,
+      50.408906
+    ],
+    "building": "yes",
+    "levels": "4",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "22",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "336648844",
+    "osm_url": "https://www.openstreetmap.org/way/336648844",
+    "centre_lon_lat": [
+      30.6234326,
+      50.41254015
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "12",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "336648912",
+    "osm_url": "https://www.openstreetmap.org/way/336648912",
+    "centre_lon_lat": [
+      30.62171895,
+      50.4112869
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "Дніпрова вулиця",
+    "number": "1",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "336649892",
+    "osm_url": "https://www.openstreetmap.org/way/336649892",
+    "centre_lon_lat": [
+      30.6152187,
+      50.41159695
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "40",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "336650156",
+    "osm_url": "https://www.openstreetmap.org/way/336650156",
+    "centre_lon_lat": [
+      30.620156,
+      50.40955925
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": "8",
+    "street": "Тальнівська вулиця",
+    "number": "2",
+    "name": "Novus"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "336650183",
+    "osm_url": "https://www.openstreetmap.org/way/336650183",
+    "centre_lon_lat": [
+      30.62453745,
+      50.4086635
+    ],
+    "building": "apartments",
+    "levels": "24",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "22",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "336650215",
+    "osm_url": "https://www.openstreetmap.org/way/336650215",
+    "centre_lon_lat": [
+      30.6257986,
+      50.4107639
+    ],
+    "building": "yes",
+    "levels": "2",
+    "height": "15",
+    "street": "проспект Петра Григоренка",
+    "number": "18",
+    "name": "Novus"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "348357336",
+    "osm_url": "https://www.openstreetmap.org/way/348357336",
+    "centre_lon_lat": [
+      30.629325350000002,
+      50.40229865
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "373091813",
+    "osm_url": "https://www.openstreetmap.org/way/373091813",
+    "centre_lon_lat": [
+      30.62211295,
+      50.409537549999996
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "374109100",
+    "osm_url": "https://www.openstreetmap.org/way/374109100",
+    "centre_lon_lat": [
+      30.623584100000002,
+      50.408234300000004
+    ],
+    "building": "house",
+    "levels": "1",
+    "height": null,
+    "street": "Батуринська вулиця",
+    "number": "3",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "374109101",
+    "osm_url": "https://www.openstreetmap.org/way/374109101",
+    "centre_lon_lat": [
+      30.6242896,
+      50.408428900000004
+    ],
+    "building": "house",
+    "levels": "1",
+    "height": null,
+    "street": "Батуринська вулиця",
+    "number": "5",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "375829440",
+    "osm_url": "https://www.openstreetmap.org/way/375829440",
+    "centre_lon_lat": [
+      30.6220042,
+      50.40819375
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "376666329",
+    "osm_url": "https://www.openstreetmap.org/way/376666329",
+    "centre_lon_lat": [
+      30.62437855,
+      50.410074050000006
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "ТП-6730"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "376744262",
+    "osm_url": "https://www.openstreetmap.org/way/376744262",
+    "centre_lon_lat": [
+      30.619221500000002,
+      50.40947425
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "377556445",
+    "osm_url": "https://www.openstreetmap.org/way/377556445",
+    "centre_lon_lat": [
+      30.62260175,
+      50.41282325
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "12-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "377603350",
+    "osm_url": "https://www.openstreetmap.org/way/377603350",
+    "centre_lon_lat": [
+      30.626834799999997,
+      50.40947585
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "377848118",
+    "osm_url": "https://www.openstreetmap.org/way/377848118",
+    "centre_lon_lat": [
+      30.61544235,
+      50.41024695
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "378081592",
+    "osm_url": "https://www.openstreetmap.org/way/378081592",
+    "centre_lon_lat": [
+      30.61730155,
+      50.4151672
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "378149054",
+    "osm_url": "https://www.openstreetmap.org/way/378149054",
+    "centre_lon_lat": [
+      30.6277142,
+      50.4079683
+    ],
+    "building": "kiosk",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "379556467",
+    "osm_url": "https://www.openstreetmap.org/way/379556467",
+    "centre_lon_lat": [
+      30.6270901,
+      50.407983200000004
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "A31 Cafe"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "380147923",
+    "osm_url": "https://www.openstreetmap.org/way/380147923",
+    "centre_lon_lat": [
+      30.62023195,
+      50.408337849999995
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "20",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390647006",
+    "osm_url": "https://www.openstreetmap.org/way/390647006",
+    "centre_lon_lat": [
+      30.62562405,
+      50.41207275
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390647421",
+    "osm_url": "https://www.openstreetmap.org/way/390647421",
+    "centre_lon_lat": [
+      30.625200800000002,
+      50.41256415
+    ],
+    "building": "kiosk",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390649373",
+    "osm_url": "https://www.openstreetmap.org/way/390649373",
+    "centre_lon_lat": [
+      30.6291686,
+      50.409338500000004
+    ],
+    "building": "kiosk",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390649549",
+    "osm_url": "https://www.openstreetmap.org/way/390649549",
+    "centre_lon_lat": [
+      30.6299117,
+      50.4087823
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390650222",
+    "osm_url": "https://www.openstreetmap.org/way/390650222",
+    "centre_lon_lat": [
+      30.62040695,
+      50.40697795
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390650223",
+    "osm_url": "https://www.openstreetmap.org/way/390650223",
+    "centre_lon_lat": [
+      30.6202692,
+      50.40727365
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390650224",
+    "osm_url": "https://www.openstreetmap.org/way/390650224",
+    "centre_lon_lat": [
+      30.620404399999998,
+      50.40710095
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390788942",
+    "osm_url": "https://www.openstreetmap.org/way/390788942",
+    "centre_lon_lat": [
+      30.62412405,
+      50.411233949999996
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390789943",
+    "osm_url": "https://www.openstreetmap.org/way/390789943",
+    "centre_lon_lat": [
+      30.62943415,
+      50.409254950000005
+    ],
+    "building": "kiosk",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390790217",
+    "osm_url": "https://www.openstreetmap.org/way/390790217",
+    "centre_lon_lat": [
+      30.629890449999998,
+      50.406575000000004
+    ],
+    "building": "guardhouse",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390790370",
+    "osm_url": "https://www.openstreetmap.org/way/390790370",
+    "centre_lon_lat": [
+      30.63062505,
+      50.405406049999996
+    ],
+    "building": "guardhouse",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390790656",
+    "osm_url": "https://www.openstreetmap.org/way/390790656",
+    "centre_lon_lat": [
+      30.63110235,
+      50.403733
+    ],
+    "building": "industrial",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390791234",
+    "osm_url": "https://www.openstreetmap.org/way/390791234",
+    "centre_lon_lat": [
+      30.628611,
+      50.407504
+    ],
+    "building": "yes",
+    "levels": "2",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390820459",
+    "osm_url": "https://www.openstreetmap.org/way/390820459",
+    "centre_lon_lat": [
+      30.633598499999998,
+      50.404966650000006
+    ],
+    "building": "yes",
+    "levels": "0",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390820461",
+    "osm_url": "https://www.openstreetmap.org/way/390820461",
+    "centre_lon_lat": [
+      30.63258845,
+      50.40366085
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390848861",
+    "osm_url": "https://www.openstreetmap.org/way/390848861",
+    "centre_lon_lat": [
+      30.62238275,
+      50.40463325
+    ],
+    "building": "shop",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390849236",
+    "osm_url": "https://www.openstreetmap.org/way/390849236",
+    "centre_lon_lat": [
+      30.62155585,
+      50.406642149999996
+    ],
+    "building": "shop",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390849536",
+    "osm_url": "https://www.openstreetmap.org/way/390849536",
+    "centre_lon_lat": [
+      30.62024805,
+      50.407940249999996
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "Клуб любителів кави"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390851750",
+    "osm_url": "https://www.openstreetmap.org/way/390851750",
+    "centre_lon_lat": [
+      30.61595925,
+      50.41079725
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "390902557",
+    "osm_url": "https://www.openstreetmap.org/way/390902557",
+    "centre_lon_lat": [
+      30.633151050000002,
+      50.4075609
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391227381",
+    "osm_url": "https://www.openstreetmap.org/way/391227381",
+    "centre_lon_lat": [
+      30.629587700000002,
+      50.403662
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391227742",
+    "osm_url": "https://www.openstreetmap.org/way/391227742",
+    "centre_lon_lat": [
+      30.629174499999998,
+      50.4043343
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391227795",
+    "osm_url": "https://www.openstreetmap.org/way/391227795",
+    "centre_lon_lat": [
+      30.628090999999998,
+      50.4037002
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391227997",
+    "osm_url": "https://www.openstreetmap.org/way/391227997",
+    "centre_lon_lat": [
+      30.6275098,
+      50.403444199999996
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "ТП-5834"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391229246",
+    "osm_url": "https://www.openstreetmap.org/way/391229246",
+    "centre_lon_lat": [
+      30.62732775,
+      50.40493455
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "ТП-6339"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391229248",
+    "osm_url": "https://www.openstreetmap.org/way/391229248",
+    "centre_lon_lat": [
+      30.62896305,
+      50.40319465
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391887934",
+    "osm_url": "https://www.openstreetmap.org/way/391887934",
+    "centre_lon_lat": [
+      30.621804750000003,
+      50.40889385
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391889501",
+    "osm_url": "https://www.openstreetmap.org/way/391889501",
+    "centre_lon_lat": [
+      30.625976899999998,
+      50.40842335
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": "1.5",
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391889502",
+    "osm_url": "https://www.openstreetmap.org/way/391889502",
+    "centre_lon_lat": [
+      30.623573399999998,
+      50.4090208
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391889503",
+    "osm_url": "https://www.openstreetmap.org/way/391889503",
+    "centre_lon_lat": [
+      30.62361635,
+      50.409373099999996
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391890201",
+    "osm_url": "https://www.openstreetmap.org/way/391890201",
+    "centre_lon_lat": [
+      30.625853999999997,
+      50.4099111
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "391890413",
+    "osm_url": "https://www.openstreetmap.org/way/391890413",
+    "centre_lon_lat": [
+      30.626764899999998,
+      50.4127611
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "395057966",
+    "osm_url": "https://www.openstreetmap.org/way/395057966",
+    "centre_lon_lat": [
+      30.6173851,
+      50.41529315
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "395670166",
+    "osm_url": "https://www.openstreetmap.org/way/395670166",
+    "centre_lon_lat": [
+      30.6273994,
+      50.412017950000006
+    ],
+    "building": "yes",
+    "levels": "2",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "7",
+    "name": "Pozniaky Sky"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "396543372",
+    "osm_url": "https://www.openstreetmap.org/way/396543372",
+    "centre_lon_lat": [
+      30.6252433,
+      50.41526625
+    ],
+    "building": "shop",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "401086048",
+    "osm_url": "https://www.openstreetmap.org/way/401086048",
+    "centre_lon_lat": [
+      30.62089905,
+      50.4083809
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": "6",
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "402059334",
+    "osm_url": "https://www.openstreetmap.org/way/402059334",
+    "centre_lon_lat": [
+      30.623928,
+      50.4140718
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "403141662",
+    "osm_url": "https://www.openstreetmap.org/way/403141662",
+    "centre_lon_lat": [
+      30.620670750000002,
+      50.41597625
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "403141663",
+    "osm_url": "https://www.openstreetmap.org/way/403141663",
+    "centre_lon_lat": [
+      30.62301825,
+      50.4150723
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "1-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "403141664",
+    "osm_url": "https://www.openstreetmap.org/way/403141664",
+    "centre_lon_lat": [
+      30.622363999999997,
+      50.41546255
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "2",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "403141666",
+    "osm_url": "https://www.openstreetmap.org/way/403141666",
+    "centre_lon_lat": [
+      30.62093775,
+      50.41602285
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "6",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "403141667",
+    "osm_url": "https://www.openstreetmap.org/way/403141667",
+    "centre_lon_lat": [
+      30.620698599999997,
+      50.416153
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "6-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "403141669",
+    "osm_url": "https://www.openstreetmap.org/way/403141669",
+    "centre_lon_lat": [
+      30.622467999999998,
+      50.41500695
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "403141670",
+    "osm_url": "https://www.openstreetmap.org/way/403141670",
+    "centre_lon_lat": [
+      30.622587850000002,
+      50.414891299999994
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "1",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "404717687",
+    "osm_url": "https://www.openstreetmap.org/way/404717687",
+    "centre_lon_lat": [
+      30.61944575,
+      50.4090524
+    ],
+    "building": "church",
+    "levels": "6",
+    "height": null,
+    "street": "Тальнівська вулиця",
+    "number": "4",
+    "name": "Храм Успіння Пресвятої Богородиці"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407484071",
+    "osm_url": "https://www.openstreetmap.org/way/407484071",
+    "centre_lon_lat": [
+      30.62283815,
+      50.41554775
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "2-В",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407484073",
+    "osm_url": "https://www.openstreetmap.org/way/407484073",
+    "centre_lon_lat": [
+      30.62279185,
+      50.4156579
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407492966",
+    "osm_url": "https://www.openstreetmap.org/way/407492966",
+    "centre_lon_lat": [
+      30.62815785,
+      50.413112299999995
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407493986",
+    "osm_url": "https://www.openstreetmap.org/way/407493986",
+    "centre_lon_lat": [
+      30.6237627,
+      50.40918255
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407494080",
+    "osm_url": "https://www.openstreetmap.org/way/407494080",
+    "centre_lon_lat": [
+      30.62392225,
+      50.408929799999996
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407495611",
+    "osm_url": "https://www.openstreetmap.org/way/407495611",
+    "centre_lon_lat": [
+      30.622134600000003,
+      50.41140925
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407495612",
+    "osm_url": "https://www.openstreetmap.org/way/407495612",
+    "centre_lon_lat": [
+      30.6225463,
+      50.4112315
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407495613",
+    "osm_url": "https://www.openstreetmap.org/way/407495613",
+    "centre_lon_lat": [
+      30.62178595,
+      50.41210194999999
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "Дніпрова вулиця",
+    "number": "2-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407495616",
+    "osm_url": "https://www.openstreetmap.org/way/407495616",
+    "centre_lon_lat": [
+      30.62108685,
+      50.4119453
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "Дніпрова вулиця",
+    "number": "3",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407495617",
+    "osm_url": "https://www.openstreetmap.org/way/407495617",
+    "centre_lon_lat": [
+      30.621781400000003,
+      50.4126723
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "Зовнішня вулиця",
+    "number": "1-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407495619",
+    "osm_url": "https://www.openstreetmap.org/way/407495619",
+    "centre_lon_lat": [
+      30.62213335,
+      50.41124755
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "Дніпрова вулиця",
+    "number": "4",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407690047",
+    "osm_url": "https://www.openstreetmap.org/way/407690047",
+    "centre_lon_lat": [
+      30.623897,
+      50.413953250000006
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407690048",
+    "osm_url": "https://www.openstreetmap.org/way/407690048",
+    "centre_lon_lat": [
+      30.6221922,
+      50.41463615
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "3",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407690049",
+    "osm_url": "https://www.openstreetmap.org/way/407690049",
+    "centre_lon_lat": [
+      30.62376055,
+      50.41411635
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407690050",
+    "osm_url": "https://www.openstreetmap.org/way/407690050",
+    "centre_lon_lat": [
+      30.62277135,
+      50.41463875
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "407690052",
+    "osm_url": "https://www.openstreetmap.org/way/407690052",
+    "centre_lon_lat": [
+      30.62214265,
+      50.4143224
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "5",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "408853273",
+    "osm_url": "https://www.openstreetmap.org/way/408853273",
+    "centre_lon_lat": [
+      30.615474149999997,
+      50.409741600000004
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "415287885",
+    "osm_url": "https://www.openstreetmap.org/way/415287885",
+    "centre_lon_lat": [
+      30.6193501,
+      50.4069281
+    ],
+    "building": "commercial",
+    "levels": "3",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "44-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421282035",
+    "osm_url": "https://www.openstreetmap.org/way/421282035",
+    "centre_lon_lat": [
+      30.62723365,
+      50.40434945
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421283058",
+    "osm_url": "https://www.openstreetmap.org/way/421283058",
+    "centre_lon_lat": [
+      30.6259938,
+      50.40687425
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "ТП-6043"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421487996",
+    "osm_url": "https://www.openstreetmap.org/way/421487996",
+    "centre_lon_lat": [
+      30.62340025,
+      50.405511450000006
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421487997",
+    "osm_url": "https://www.openstreetmap.org/way/421487997",
+    "centre_lon_lat": [
+      30.6272903,
+      50.4047968
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421487998",
+    "osm_url": "https://www.openstreetmap.org/way/421487998",
+    "centre_lon_lat": [
+      30.62389425,
+      50.40504695
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421487999",
+    "osm_url": "https://www.openstreetmap.org/way/421487999",
+    "centre_lon_lat": [
+      30.6236693,
+      50.4056588
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493887",
+    "osm_url": "https://www.openstreetmap.org/way/421493887",
+    "centre_lon_lat": [
+      30.6230423,
+      50.4148756
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493888",
+    "osm_url": "https://www.openstreetmap.org/way/421493888",
+    "centre_lon_lat": [
+      30.6222712,
+      50.414992749999996
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493889",
+    "osm_url": "https://www.openstreetmap.org/way/421493889",
+    "centre_lon_lat": [
+      30.622832250000002,
+      50.41486595
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493891",
+    "osm_url": "https://www.openstreetmap.org/way/421493891",
+    "centre_lon_lat": [
+      30.6224298,
+      50.41446685
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493892",
+    "osm_url": "https://www.openstreetmap.org/way/421493892",
+    "centre_lon_lat": [
+      30.62271725,
+      50.41536945
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493893",
+    "osm_url": "https://www.openstreetmap.org/way/421493893",
+    "centre_lon_lat": [
+      30.6216654,
+      50.41446905
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493894",
+    "osm_url": "https://www.openstreetmap.org/way/421493894",
+    "centre_lon_lat": [
+      30.62178375,
+      50.414678699999996
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493895",
+    "osm_url": "https://www.openstreetmap.org/way/421493895",
+    "centre_lon_lat": [
+      30.6222324,
+      50.41525525
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421493896",
+    "osm_url": "https://www.openstreetmap.org/way/421493896",
+    "centre_lon_lat": [
+      30.6220974,
+      50.41533415
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "2-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421494028",
+    "osm_url": "https://www.openstreetmap.org/way/421494028",
+    "centre_lon_lat": [
+      30.621358450000002,
+      50.4158013
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "вулиця Івана Бойка",
+    "number": "4",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421494029",
+    "osm_url": "https://www.openstreetmap.org/way/421494029",
+    "centre_lon_lat": [
+      30.6204781,
+      50.4161286
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421494030",
+    "osm_url": "https://www.openstreetmap.org/way/421494030",
+    "centre_lon_lat": [
+      30.62052615,
+      50.4160346
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "421494031",
+    "osm_url": "https://www.openstreetmap.org/way/421494031",
+    "centre_lon_lat": [
+      30.620895150000003,
+      50.415813650000004
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "433138812",
+    "osm_url": "https://www.openstreetmap.org/way/433138812",
+    "centre_lon_lat": [
+      30.6289862,
+      50.41410555
+    ],
+    "building": "service",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "ТП-5813"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "433173488",
+    "osm_url": "https://www.openstreetmap.org/way/433173488",
+    "centre_lon_lat": [
+      30.6266334,
+      50.41334305
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "433173494",
+    "osm_url": "https://www.openstreetmap.org/way/433173494",
+    "centre_lon_lat": [
+      30.62518945,
+      50.4154557
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "433173495",
+    "osm_url": "https://www.openstreetmap.org/way/433173495",
+    "centre_lon_lat": [
+      30.6254638,
+      50.4152517
+    ],
+    "building": "commercial",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "Ветеринарний Магазин"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "433333236",
+    "osm_url": "https://www.openstreetmap.org/way/433333236",
+    "centre_lon_lat": [
+      30.6229474,
+      50.40533345
+    ],
+    "building": "garage",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "441569400",
+    "osm_url": "https://www.openstreetmap.org/way/441569400",
+    "centre_lon_lat": [
+      30.63192755,
+      50.404870450000004
+    ],
+    "building": "commercial",
+    "levels": "1",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "27-Б",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016177",
+    "osm_url": "https://www.openstreetmap.org/way/443016177",
+    "centre_lon_lat": [
+      30.6207243,
+      50.41212255
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016178",
+    "osm_url": "https://www.openstreetmap.org/way/443016178",
+    "centre_lon_lat": [
+      30.620385849999998,
+      50.412246350000004
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016179",
+    "osm_url": "https://www.openstreetmap.org/way/443016179",
+    "centre_lon_lat": [
+      30.621693999999998,
+      50.4119739
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016180",
+    "osm_url": "https://www.openstreetmap.org/way/443016180",
+    "centre_lon_lat": [
+      30.622255799999998,
+      50.41250065
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "Зовнішня вулиця",
+    "number": "1",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016181",
+    "osm_url": "https://www.openstreetmap.org/way/443016181",
+    "centre_lon_lat": [
+      30.6214966,
+      50.41195565
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016182",
+    "osm_url": "https://www.openstreetmap.org/way/443016182",
+    "centre_lon_lat": [
+      30.6216024,
+      50.412392
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016183",
+    "osm_url": "https://www.openstreetmap.org/way/443016183",
+    "centre_lon_lat": [
+      30.6213252,
+      50.411455849999996
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "Дніпрова вулиця",
+    "number": "1/10",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016184",
+    "osm_url": "https://www.openstreetmap.org/way/443016184",
+    "centre_lon_lat": [
+      30.622294150000002,
+      50.4115124
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016185",
+    "osm_url": "https://www.openstreetmap.org/way/443016185",
+    "centre_lon_lat": [
+      30.62192845,
+      50.41144235
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016186",
+    "osm_url": "https://www.openstreetmap.org/way/443016186",
+    "centre_lon_lat": [
+      30.622331600000003,
+      50.4123374
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016187",
+    "osm_url": "https://www.openstreetmap.org/way/443016187",
+    "centre_lon_lat": [
+      30.62179725,
+      50.41170065
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016188",
+    "osm_url": "https://www.openstreetmap.org/way/443016188",
+    "centre_lon_lat": [
+      30.6206959,
+      50.4118431
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016189",
+    "osm_url": "https://www.openstreetmap.org/way/443016189",
+    "centre_lon_lat": [
+      30.6217464,
+      50.4128652
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016190",
+    "osm_url": "https://www.openstreetmap.org/way/443016190",
+    "centre_lon_lat": [
+      30.6214427,
+      50.41226405
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "443016191",
+    "osm_url": "https://www.openstreetmap.org/way/443016191",
+    "centre_lon_lat": [
+      30.6220596,
+      50.41163
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "456680902",
+    "osm_url": "https://www.openstreetmap.org/way/456680902",
+    "centre_lon_lat": [
+      30.62320015,
+      50.41086415
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "456680903",
+    "osm_url": "https://www.openstreetmap.org/way/456680903",
+    "centre_lon_lat": [
+      30.6228823,
+      50.41069625
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "461937211",
+    "osm_url": "https://www.openstreetmap.org/way/461937211",
+    "centre_lon_lat": [
+      30.625154799999997,
+      50.40284545
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "4",
+    "name": "Novus"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "485905724",
+    "osm_url": "https://www.openstreetmap.org/way/485905724",
+    "centre_lon_lat": [
+      30.6242288,
+      50.41016855
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "490487614",
+    "osm_url": "https://www.openstreetmap.org/way/490487614",
+    "centre_lon_lat": [
+      30.62377985,
+      50.4140251
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "495761603",
+    "osm_url": "https://www.openstreetmap.org/way/495761603",
+    "centre_lon_lat": [
+      30.62721935,
+      50.4080524
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "Я КВІТА"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "495761604",
+    "osm_url": "https://www.openstreetmap.org/way/495761604",
+    "centre_lon_lat": [
+      30.627417,
+      50.40812735
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "Манікюр"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "495968930",
+    "osm_url": "https://www.openstreetmap.org/way/495968930",
+    "centre_lon_lat": [
+      30.622269850000002,
+      50.40420385
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "КВІТЦ"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "495968933",
+    "osm_url": "https://www.openstreetmap.org/way/495968933",
+    "centre_lon_lat": [
+      30.62213395,
+      50.4044332
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "КАЛТІВСЬКИ"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "495968936",
+    "osm_url": "https://www.openstreetmap.org/way/495968936",
+    "centre_lon_lat": [
+      30.6210388,
+      50.406147950000005
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "Vodofone"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "495968938",
+    "osm_url": "https://www.openstreetmap.org/way/495968938",
+    "centre_lon_lat": [
+      30.6209873,
+      50.4062328
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "Ричард"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "584259776",
+    "osm_url": "https://www.openstreetmap.org/way/584259776",
+    "centre_lon_lat": [
+      30.6255139,
+      50.405366900000004
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "584259777",
+    "osm_url": "https://www.openstreetmap.org/way/584259777",
+    "centre_lon_lat": [
+      30.62553225,
+      50.4053087
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "584259778",
+    "osm_url": "https://www.openstreetmap.org/way/584259778",
+    "centre_lon_lat": [
+      30.6237426,
+      50.4055584
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "585467550",
+    "osm_url": "https://www.openstreetmap.org/way/585467550",
+    "centre_lon_lat": [
+      30.6243753,
+      50.406842299999994
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "606076614",
+    "osm_url": "https://www.openstreetmap.org/way/606076614",
+    "centre_lon_lat": [
+      30.623007800000003,
+      50.410508
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "606076615",
+    "osm_url": "https://www.openstreetmap.org/way/606076615",
+    "centre_lon_lat": [
+      30.623125,
+      50.41030815
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "606076616",
+    "osm_url": "https://www.openstreetmap.org/way/606076616",
+    "centre_lon_lat": [
+      30.623245349999998,
+      50.410122400000006
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "606076617",
+    "osm_url": "https://www.openstreetmap.org/way/606076617",
+    "centre_lon_lat": [
+      30.6233499,
+      50.4099327
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "614813588",
+    "osm_url": "https://www.openstreetmap.org/way/614813588",
+    "centre_lon_lat": [
+      30.6259669,
+      50.4073323
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "33",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "614813589",
+    "osm_url": "https://www.openstreetmap.org/way/614813589",
+    "centre_lon_lat": [
+      30.62692545,
+      50.40758315
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "вулиця Анни Ахматової",
+    "number": "31",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "731932284",
+    "osm_url": "https://www.openstreetmap.org/way/731932284",
+    "centre_lon_lat": [
+      30.62698395,
+      50.41496735
+    ],
+    "building": "apartments",
+    "levels": "16",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "1/7",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "782354718",
+    "osm_url": "https://www.openstreetmap.org/way/782354718",
+    "centre_lon_lat": [
+      30.62411865,
+      50.4035806
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "857001002",
+    "osm_url": "https://www.openstreetmap.org/way/857001002",
+    "centre_lon_lat": [
+      30.629651950000003,
+      50.41274955
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": "6",
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1073094869",
+    "osm_url": "https://www.openstreetmap.org/way/1073094869",
+    "centre_lon_lat": [
+      30.6292253,
+      50.41111155
+    ],
+    "building": "apartments",
+    "levels": "15",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "11-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1073094870",
+    "osm_url": "https://www.openstreetmap.org/way/1073094870",
+    "centre_lon_lat": [
+      30.6297113,
+      50.41121005
+    ],
+    "building": "apartments",
+    "levels": "15",
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "11",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1084634219",
+    "osm_url": "https://www.openstreetmap.org/way/1084634219",
+    "centre_lon_lat": [
+      30.6238637,
+      50.40843065
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1084634220",
+    "osm_url": "https://www.openstreetmap.org/way/1084634220",
+    "centre_lon_lat": [
+      30.6238771,
+      50.4086647
+    ],
+    "building": "yes",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1183623783",
+    "osm_url": "https://www.openstreetmap.org/way/1183623783",
+    "centre_lon_lat": [
+      30.62686385,
+      50.41380085
+    ],
+    "building": "retail",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1200969073",
+    "osm_url": "https://www.openstreetmap.org/way/1200969073",
+    "centre_lon_lat": [
+      30.629790149999998,
+      50.40873795
+    ],
+    "building": "kiosk",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1200969087",
+    "osm_url": "https://www.openstreetmap.org/way/1200969087",
+    "centre_lon_lat": [
+      30.63256625,
+      50.41103675
+    ],
+    "building": "service",
+    "levels": "1",
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "ТП-5555"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1200969092",
+    "osm_url": "https://www.openstreetmap.org/way/1200969092",
+    "centre_lon_lat": [
+      30.62968785,
+      50.408645050000004
+    ],
+    "building": "kiosk",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1200969096",
+    "osm_url": "https://www.openstreetmap.org/way/1200969096",
+    "centre_lon_lat": [
+      30.6300779,
+      50.4105065
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1210539614",
+    "osm_url": "https://www.openstreetmap.org/way/1210539614",
+    "centre_lon_lat": [
+      30.633140400000002,
+      50.41013785
+    ],
+    "building": "retail",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1373559951",
+    "osm_url": "https://www.openstreetmap.org/way/1373559951",
+    "centre_lon_lat": [
+      30.6259644,
+      50.41471425
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": "проспект Петра Григоренка",
+    "number": "1-Г",
+    "name": "McDonald's"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1381654179",
+    "osm_url": "https://www.openstreetmap.org/way/1381654179",
+    "centre_lon_lat": [
+      30.62047085,
+      50.4069928
+    ],
+    "building": "retail",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1381654180",
+    "osm_url": "https://www.openstreetmap.org/way/1381654180",
+    "centre_lon_lat": [
+      30.620259349999998,
+      50.4070028
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": "Київхліб"
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1465153462",
+    "osm_url": "https://www.openstreetmap.org/way/1465153462",
+    "centre_lon_lat": [
+      30.632490400000002,
+      50.41127015
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1537139105",
+    "osm_url": "https://www.openstreetmap.org/way/1537139105",
+    "centre_lon_lat": [
+      30.618509950000004,
+      50.41129205
+    ],
+    "building": "apartments",
+    "levels": "25",
+    "height": null,
+    "street": "Урлівська вулиця",
+    "number": "36-А",
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1545925996",
+    "osm_url": "https://www.openstreetmap.org/way/1545925996",
+    "centre_lon_lat": [
+      30.618931250000003,
+      50.4120063
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  },
+  {
+    "osm_type": "way",
+    "osm_id": "1545925997",
+    "osm_url": "https://www.openstreetmap.org/way/1545925997",
+    "centre_lon_lat": [
+      30.619028,
+      50.41191725
+    ],
+    "building": "yes",
+    "levels": null,
+    "height": null,
+    "street": null,
+    "number": null,
+    "name": null
+  }
+]

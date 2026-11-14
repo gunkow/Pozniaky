@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.local/
+.DS_Store
+*.blend1
+*.blend2
+data/raw/
+.env
+.env.*
+__pycache__/
+*.pyc
