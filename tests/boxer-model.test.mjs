@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BOXER_BANDAGE_ORIGIN, createBoxerModel } from '../src/characters/boxer-model.js';
+import { createHero } from '../src/characters/hero.js';
 
 const joint = (model,name) => model.getObjectByName(name) || model.getObjectByName(name.replace('.', ''));
 function checkModel(model) {
@@ -120,4 +121,54 @@ test('fallback has matching rig, finite geometry, and disposable resources', () 
   model.traverse(o => { if(o.isMesh) { geometries.add(o.geometry); (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m)); } });
   let disposed=0; for(const resource of [...geometries,...materials]) { resource.addEventListener('dispose',()=>disposed++); resource.dispose(); }
   assert.equal(disposed,geometries.size+materials.size);
+});
+
+test('continuous boxer skin blends shoulders, elbows and knees on the existing animation rig', async () => {
+  const data=await readFile(new URL('../public/assets/characters/boxer.glb',import.meta.url));
+  const loader=new GLTFLoader().register(()=>({name:'test-texture',loadTexture:()=>Promise.resolve(new THREE.Texture())}));
+  const model=(await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')).scene;
+  const skins=[]; model.traverse(o=>{ if(o.isSkinnedMesh) skins.push(o); });
+  assert.equal(skins.length,1,'the skin is one deformable surface rather than rigid limb pieces');
+  const skin=skins[0], {position,skinIndex,skinWeight}=skin.geometry.attributes;
+  model.updateMatrixWorld(true); skin.skeleton.update();
+  const blended=new Set(), rest=new THREE.Vector3(), posed=new THREE.Vector3();
+  for(let i=0;i<position.count;i++) {
+    const weights=Array.from({length:4},(_,j)=>skinWeight.getComponent(i,j));
+    assert.ok(weights.every(w=>Number.isFinite(w) && w>=0 && w<=1));
+    assert.ok(Math.abs(weights.reduce((a,b)=>a+b,0)-1)<1e-6,'skin weights sum to one');
+    const influences=weights.flatMap((weight,j)=>weight>.05 ? [skin.skeleton.bones[skinIndex.getComponent(i,j)]] : []);
+    for(const a of influences) for(const b of influences) if(b.parent===a) blended.add(`${a.name}/${b.name}`);
+    rest.fromBufferAttribute(position,i);
+    assert.ok(skin.getVertexPosition(i,posed).distanceTo(rest)<1e-5,'inverse binds preserve the authored silhouette at rest');
+  }
+  for(const [parent,child] of [['Torso','Arm.L'],['Torso','Arm.R'],['Arm.L','Forearm.L'],['Arm.R','Forearm.R'],['Leg.L','Shin.L'],['Leg.R','Shin.R']]) {
+    assert.ok(blended.has(`${joint(model,parent).name}/${joint(model,child).name}`),`${parent}/${child} has a soft joint transition`);
+  }
+  for(const [name,angle] of [['Arm.L',-1.2],['Arm.R',-1.15],['Forearm.L',-1.55],['Forearm.R',-1.55],['Leg.L',-.38],['Shin.L',.5]]) joint(model,name).rotation.x=angle;
+  model.updateMatrixWorld(true); skin.skeleton.update();
+  let moved=0;
+  const bounds=new THREE.Box3();
+  for(let i=0;i<position.count;i++) {
+    skin.getVertexPosition(i,posed); rest.fromBufferAttribute(position,i);
+    assert.ok(posed.toArray().every(Number.isFinite),'posed skin remains finite');
+    bounds.expandByPoint(posed);
+    if(posed.distanceTo(rest)>.1) moved++;
+  }
+  assert.ok(moved>position.count*.15,'the actual skin follows the boxing guard');
+  assert.ok(bounds.getSize(new THREE.Vector3()).length()<3,'no exploding vertices when the joints bend');
+});
+
+test('disposing the loaded boxer releases its allocated skeleton texture', async () => {
+  const data=await readFile(new URL('../public/assets/characters/boxer.glb',import.meta.url));
+  const loader=new GLTFLoader().register(()=>({name:'test-texture',loadTexture:()=>Promise.resolve(new THREE.Texture())}));
+  const model=(await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')).scene;
+  const scene=new THREE.Scene(), hero=await createHero({scene,character:'boxer'});
+  hero.root.add(model);
+  let skeleton; model.traverse(o=>{ if(o.isSkinnedMesh) skeleton=o.skeleton; });
+  skeleton.computeBoneTexture();
+  let disposed=0; skeleton.boneTexture.addEventListener('dispose',()=>disposed++);
+  hero.dispose();
+  assert.equal(disposed,1,'the GPU bone texture is disposed once');
+  assert.equal(skeleton.boneTexture,null);
+  assert.equal(scene.children.length,0);
 });

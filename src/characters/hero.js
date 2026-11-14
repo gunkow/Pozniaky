@@ -179,6 +179,8 @@ export async function createHero({ scene, character = 'hero' }) {
     for(const group of [root,braid]) group.traverse(o=>{ if(o.geometry) geometries.add(o.geometry); if(o.material) (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m)); });
     materials.forEach(m=>{ for(const value of Object.values(m)) if(value?.isTexture) textures.add(value); });
     geometries.forEach(g=>g.dispose()); materials.forEach(m=>m.dispose()); textures.forEach(t=>t.dispose());
+    const skeletons=new Set(); root.traverse(o=>{ if(o.skeleton) skeletons.add(o.skeleton); });
+    skeletons.forEach(s=>s.dispose());
   }
   braid.visible=false;
   return { root, update, getBraidOrigin, dispose,

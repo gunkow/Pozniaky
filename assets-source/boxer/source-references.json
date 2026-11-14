@@ -23,7 +23,7 @@
   ],
   "build": "/Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/build-boxer.py",
   "review": "/Applications/Blender.app/Contents/MacOS/Blender --background --python assets-source/hero/render-check.py -- boxer",
-  "asset_method": "The body, articulated pivots, wraps, boots and clothing remain procedural with vertex colors. The imported Klitschko head uses its supplied UV-mapped color texture; corrected authored normals preserve the low-poly geometry and smooth shading.",
+  "asset_method": "Procedurally sculpted heavyweight anatomy is remeshed into one continuous skin and weighted to the existing shoulder, elbow and knee pivots. Satin shorts, cotton wraps and leather boots use authored vertex colors and distinct roughness. The supplied Klitschko head keeps its original UV texture and repaired normals. The Blender source is reimported from the shipped GLB so it includes the same editable skin rig.",
   "shared_builder": "assets-source/hero/portrait.py (body palette and surface helpers only)",
   "render_source": "Review renders import the exported GLB, including its actual vertex colours and materials; cameras, lights and review poses are never saved into the assets.",
   "software": "Blender 5.3.0; no added dependencies or network access during generation/runtime.",
@@ -35,11 +35,12 @@
     "assets-source/boxer/front.png",
     "assets-source/boxer/back.png",
     "assets-source/boxer/back-head.png",
-    "assets-source/boxer/flight.png"
+    "assets-source/boxer/flight.png",
+    "assets-source/boxer/guard.png"
   ],
   "remaining_visual_limits": [
     "Fixed facial expression and supplied low-resolution hair texture.",
-    "Rigid articulated body joints remain visible at extreme bends."
+    "Stylized muscle deformation can compress at extreme bends; the shorts remain articulated with each leg."
   ],
   "old_render_backups": ".local/character-references/before/boxer/",
   "source_asset": "assets-source/boxer/klitschko-head.glb is the prepared authoring source; rebuilding the boxer needs no Downloads or generated files.",

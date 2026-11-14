@@ -1,33 +1,34 @@
 {
   "before": {
-    "bytes": 583560,
-    "vertices": 14547,
-    "triangles": 25332,
-    "draws": 28,
-    "height": 2.450303903,
-    "width": 0.915560052
+    "bytes": 2549964,
+    "vertices": 33302,
+    "triangles": 60412,
+    "draws": 10,
+    "height": 2.4503040313720703,
+    "width": 0.9155599996447563
   },
   "after": {
-    "bytes": 2729504,
-    "sha256": "9c1227883a0d85c1609a392f3133e0375d5d2fa67cb2492ce6a3002abd4a3459",
-    "vertices": 54016,
-    "triangles": 91238,
+    "bytes": 3624960,
+    "sha256": "3aa429a5531fb3b6a456bb171c91ab29ed32f2f10e9f7d6c89319574fa9410ab",
+    "vertices": 49202,
+    "triangles": 92360,
     "draws": 12,
     "meshes": 12,
-    "coloredMeshes": 12,
+    "coloredMeshes": 11,
+    "skinnedMeshes": 1,
     "height": 2.4503040313720703,
-    "width": 0.9155599996447563,
+    "width": 0.9155600517988205,
     "bounds": {
-      "min": {
-        "x": -0.45777999609708786,
-        "y": -1.7881393432617188e-7,
-        "z": -0.1815391182899475
-      },
-      "max": {
-        "x": 0.45778000354766846,
-        "y": 2.4503040313720703,
-        "z": 0.2243582010269165
-      }
+      "min": [
+        -0.45778001844882965,
+        -1.7881393432617188e-07,
+        -0.20323696732521057
+      ],
+      "max": [
+        0.45778003334999084,
+        2.4503040313720703,
+        0.29598905239254236
+      ]
     },
     "joints": {
       "Torso": {
@@ -223,16 +224,17 @@
     }
   },
   "verification": {
-    "freshRebuildPreservesCountsBoundsAndRig": true,
-    "binaryIdentical": false,
-    "binaryNote": "Blender join/export accessor ordering and buffer deduplication can vary between fresh processes; the source deterministically defines the same surfaces and joint poses.",
-    "blendBytes": 1086001,
+    "blendBytes": 3048872,
     "passedTests": [
-      "exported boxer asset test",
-      "fallback model test",
-      "boxer bandage and guard test",
-      "boxer landing test"
+      "exported model dimensions, joints, portrait and offline loading",
+      "fallback rig and resources",
+      "continuous skin weights, inverse binds and posed bounds",
+      "allocated skeleton texture disposal",
+      "boxer guard, bandage and landing",
+      "hero animation and wallrun integration"
     ],
-    "renderSource": "Exported GLB imported into Blender; Euler rotation mode is set explicitly and pose movement is asserted."
+    "fullSuite": "4 unrelated failures in ledge assist, pedestrian collision, landing roll and vaulting; all reproduced with the previous fallback model.",
+    "renderSource": "Exported GLB imported into Blender, with the skin skeleton posed and actual hand movement asserted; also inspected in the running game.",
+    "binaryNote": "Voxel meshing and Blender export ordering can vary; geometry, skin weights and rig behavior are checked rather than binary equality."
   }
 }

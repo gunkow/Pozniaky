@@ -2,7 +2,7 @@
 import bpy
 import sys
 from pathlib import Path
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 BASE=Path(__file__).resolve().parents[2]
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else ['hero']
@@ -47,24 +47,43 @@ if kind=='hero':
         'mantle':{'Arm.L':-2.5,'Arm.R':-2.7,'Forearm.L':-.9,'Forearm.R':-.9,'Leg.L':-1.1,'Leg.R':-.5,'Shin.L':1.45,'Shin.R':1.2,'Torso':.35},
     }
 else:
-    poses={'flight':{'Arm.L':-1.05,'Arm.R':-2.7,'Forearm.L':-1.55,'Forearm.R':-.2,'Leg.L':-.38,'Leg.R':.35,'Shin.L':.5,'Shin.R':.5}}
+    poses={
+        'guard':{'Arm.L':-1.2,'Arm.R':-1.15,'Forearm.L':-1.55,'Forearm.R':-1.55},
+        'flight':{'Arm.L':-1.05,'Arm.R':-2.7,'Forearm.L':-1.55,'Forearm.R':-.2,'Leg.L':-.38,'Leg.R':.35,'Shin.L':.5,'Shin.R':.5},
+    }
+armature=next((o for o in scene.objects if o.type=='ARMATURE'),None)
+rest_objects={o:o.matrix_basis.copy() for o in scene.objects if o.type=='EMPTY'}
+def hand_position():
+    if armature:
+        bone=armature.pose.bones['Forearm.R']
+        rest=bone.bone.matrix_local
+        return armature.matrix_world @ bone.matrix @ rest.inverted() @ (rest.translation+Vector((0,0,-.34)))
+    return bpy.data.objects['Forearm.R'].matrix_world @ Vector((0,0,-.34))
+
+def pose_joint(name,angle):
+    if armature and name in armature.pose.bones:
+        bone=armature.pose.bones[name]; rest=bone.bone.matrix_local
+        parent=bone.parent.matrix @ bone.parent.bone.matrix_local.inverted() if bone.parent else Matrix.Identity(4)
+        bone.matrix=parent @ Matrix.Translation(rest.translation) @ Matrix.Rotation(angle,4,'X') @ Matrix.Translation(-rest.translation) @ rest
+    else:
+        bpy.data.objects[name].rotation_euler.x=angle
+    bpy.context.view_layer.update()
+
 selected=args[1].split(',') if len(args)>1 else list(views)+list(poses)
 for name in selected:
-    for obj in scene.objects:
-        if obj.type=='EMPTY':
-            obj.rotation_mode='XYZ'
-            obj.rotation_euler=(0,0,0)
-            obj.scale=(1,1,1)
+    for obj,matrix in rest_objects.items():
+        obj.rotation_mode='XYZ'; obj.matrix_basis=matrix
+    if armature:
+        for bone in armature.pose.bones: bone.matrix_basis=Matrix.Identity(4)
     bpy.context.view_layer.update()
     if name=='unwound-head':
         bpy.data.objects['Crown'].scale=(.45,.45,.45)
         bpy.data.objects['Crown'].rotation_euler.z=1.3
-    hand=bpy.data.objects['Forearm.R']
-    rest_hand=hand.matrix_world @ Vector((0,0,-.34))
+    rest_hand=hand_position()
     if name in poses:
-        for joint,angle in poses[name].items(): bpy.data.objects[joint].rotation_euler.x=angle
+        for joint,angle in poses[name].items(): pose_joint(joint,angle)
         bpy.context.view_layer.update()
-        assert (hand.matrix_world @ Vector((0,0,-.34))-rest_hand).length>.25, 'Review pose must move the actual exported hand'
+        assert (hand_position()-rest_hand).length>.25, 'Review pose must move the actual exported hand'
         loc,target,scale=(3,-6,2.7),(0,0,body_z),3.3
     else:
         loc,target,scale=views[name]
