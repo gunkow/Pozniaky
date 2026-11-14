@@ -17,7 +17,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
   };
   let attachedCollider = null;
   let takeupLength = 0;
-  let wasHolding = false;
+  let regrabDelay = 0, regrabPending = false;
   let jumpHeld = false;
   let previousVertical = 0;
   let groundedBeforeStep = false;
@@ -82,6 +82,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
   };
 
   function update(dt) {
+    regrabDelay = Math.max(0,regrabDelay-dt);
     groundedBeforeStep = state.grounded;
     const hadAnchor = !!state.anchor;
     const p = position();
@@ -92,22 +93,25 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
     const candidate = findCandidate(p);
     state.candidateAnchor = candidate?.point.clone() ?? null;
     const holding = input.buttons.has(0);
-    if (!holding && state.anchor) detach();
-    if (holding && !wasHolding && candidate) {
+    if (!holding) { if (state.anchor) detach(); regrabDelay = 0; regrabPending = false; }
+    if (holding && !state.anchor && candidate && regrabDelay === 0) {
       state.anchor = candidate.point.clone();
       attachedCollider = candidate.collider.handle;
       state.ropeLength = p.distanceTo(state.anchor);
       // shortcut: streets are flat at Y=0; sample terrain here when elevations are introduced.
-      takeupLength = grounded ? Math.min(state.ropeLength, Math.max(6, state.anchor.y - 6)) : state.ropeLength;
+      takeupLength = grounded || regrabPending ? Math.min(state.ropeLength, Math.max(6, state.anchor.y - 6)) : state.ropeLength;
+      regrabPending = false;
       if (grounded) {
         const launch = state.anchor.clone().sub(p).setY(0).normalize();
         v.addScaledVector(launch, 8);
-        v.y = Math.max(v.y, 8.5);
-        state.grounded = false;
       }
     }
-    wasHolding = holding;
-    if (state.anchor && !ropeClear(p)) detach();
+    if (state.anchor && !ropeClear(p)) { detach(); regrabDelay = 0.2; regrabPending = true; }
+    if (state.anchor && grounded) {
+      v.y = Math.max(v.y, 8.5);
+      state.grounded = false;
+      takeupLength = Math.min(state.ropeLength, Math.max(6, state.anchor.y - 6));
+    }
 
     const yaw = input.yaw || 0;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -251,7 +255,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
     state.wallNormal = null;
     state.grounded = false;
     state.mode = 'air';
-    wasHolding = input.buttons.has(0);
+    regrabDelay = 0; regrabPending = false;
     jumpHeld = input.pressed.has('Space');
     sync();
   }

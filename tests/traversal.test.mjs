@@ -55,8 +55,43 @@ test('only visible building surfaces can be selected and attached', () => {
   assert.equal(open.traversal.state.mode, 'swing');
 });
 
+test('a held braid request catches an anchor that becomes visible after pressing', () => {
+  const {traversal:t,input,step}=setup();
+  input.yaw=0;input.buttons.add(0);step();
+  assert.equal(t.state.anchor,null);
+  input.yaw=Math.PI;step();
+  assert.ok(t.state.anchor,'holding the button should not require a second click after aiming at a building');
+});
+
+test('an obstructed braid can catch again while held after a short release interval', () => {
+  const {world,traversal:t,input,step}=setup();
+  input.buttons.add(0);step();
+  const middle=t.state.position.clone().lerp(t.state.anchor,.5);
+  const blocker=world.createCollider(RAPIER.ColliderDesc.ball(1).setTranslation(middle.x,middle.y,middle.z));
+  world.step();step();
+  assert.equal(t.state.anchor,null);
+  world.removeCollider(blocker,true);world.step();step();
+  assert.equal(t.state.anchor,null,'an obstruction must visibly release before the next throw');
+  step(20);
+  assert.ok(t.state.anchor,'a valid new throw should not require releasing the held button');
+});
+
+test('landing with the braid held launches again instead of dragging along the ground', () => {
+  const {world,traversal:t,input,step}=setup();
+  input.buttons.add(0);step();
+  const anchor=t.state.anchor.clone();
+  t.body.setTranslation({x:0,y:1.06,z:0},true);
+  t.body.setLinvel({x:3,y:-1,z:0},true);
+  world.step();t.afterStep(dt);step();
+  assert.ok(t.state.anchor?.distanceTo(anchor)<.01,'keep the existing visible anchor');
+  assert.ok(t.state.velocity.y>7 && !t.state.grounded,'held swing lifts away from the landing');
+  input.buttons.clear();step();
+  assert.equal(t.state.anchor,null,'releasing the button still exits the swing');
+});
+
 test('rope constrains the swing, pumping accelerates, release preserves momentum', () => {
   const { traversal: t, input, step } = setup();
+  input.pitch=Math.atan2(25,20); // Use the roof anchor so the free swing clears the ground.
   t.body.setLinvel({ x: 7, y: 0, z: 0 }, true);
   input.buttons.add(0);
   input.keys.add('KeyD');
