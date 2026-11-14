@@ -1,0 +1,250 @@
+import * as THREE from 'three';
+
+const HEIGHT = 1.05;
+const REACH = 120;
+
+export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
+  const spawn = city.spawn.clone();
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+    .setTranslation(spawn.x, spawn.y, spawn.z).setCcdEnabled(true)
+    .lockRotations());
+  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(0.7, 0.35)
+    .setFriction(0).setRestitution(0), body);
+  const state = {
+    position: spawn.clone(), velocity: new THREE.Vector3(), heading: 0, speed: 0,
+    mode: 'air', grounded: false, anchor: null, candidateAnchor: null,
+    ropeLength: 0, landImpact: 0, message: '',
+  };
+  let attachedCollider = null;
+  let wasHolding = false;
+  let jumpHeld = false;
+  let previousVertical = 0;
+  let groundedBeforeStep = false;
+  let wallTime = 0, wallUsed = false, wallNormal = null, mantle = null;
+
+  const raycast = (origin, direction, distance) => world.castRayAndGetNormal(
+    new RAPIER.Ray(origin, direction), distance, true, undefined, undefined, collider, body,
+  );
+  const position = () => new THREE.Vector3().copy(body.translation());
+  const isBuilding = hit => hit && city.colliderBuildings.has(hit.collider.handle);
+  const groundHit = p => {
+    const hit = raycast(p, new THREE.Vector3(0, -1, 0), HEIGHT + 0.16);
+    return hit && hit.normal.y > 0.55 ? hit : null;
+  };
+  const lookDirection = () => {
+    const yaw = input.yaw || 0, pitch = input.pitch || 0;
+    return new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  };
+  const findCandidate = p => {
+    const look = lookDirection();
+    let best = null, bestScore = -Infinity;
+    const direct = raycast(p, look, REACH);
+    if (isBuilding(direct) && direct.timeOfImpact > 3 && p.y + look.y * direct.timeOfImpact > p.y + 1) {
+      best = { point: p.clone().addScaledVector(look, direct.timeOfImpact), collider: direct.collider };
+      bestScore = 1.1;
+    }
+    for (const point of city.anchorPoints) {
+      const delta = new THREE.Vector3().subVectors(point, p);
+      const distance = delta.length();
+      if (distance < 3 || distance > REACH || point.y < p.y + 1) continue;
+      delta.multiplyScalar(1 / distance);
+      const alignment = delta.dot(look);
+      if (alignment < 0.35) continue;
+      const hit = raycast(p, delta, distance + 0.15);
+      // The first hit must be at the nominated surface, not another wall on its way.
+      if (!isBuilding(hit) || Math.abs(hit.timeOfImpact - distance) > 0.6) continue;
+      const score = alignment - distance / REACH * 0.2 + Math.max(0, delta.y) * 0.12;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { point: p.clone().addScaledVector(delta, hit.timeOfImpact), collider: hit.collider };
+      }
+    }
+    return best;
+  };
+  const detach = () => {
+    state.anchor = null;
+    state.ropeLength = 0;
+    attachedCollider = null;
+  };
+  const ropeClear = p => {
+    const delta = new THREE.Vector3().subVectors(state.anchor, p);
+    const distance = delta.length();
+    if (distance < 0.01) return true;
+    const hit = raycast(p, delta.multiplyScalar(1 / distance), distance + 0.05);
+    return !hit || (hit.collider.handle === attachedCollider && hit.timeOfImpact >= distance - 0.2);
+  };
+  const sync = () => {
+    state.position.copy(body.translation());
+    state.velocity.copy(body.linvel());
+    state.speed = state.velocity.length();
+  };
+
+  function update(dt) {
+    groundedBeforeStep = state.grounded;
+    const hadAnchor = !!state.anchor;
+    const p = position();
+    const v = new THREE.Vector3().copy(body.linvel());
+    const hit = groundHit(p);
+    const grounded = !!hit && v.y <= 1;
+    state.grounded = grounded;
+    const candidate = findCandidate(p);
+    state.candidateAnchor = candidate?.point.clone() ?? null;
+    const holding = input.buttons.has(0);
+    if (!holding && state.anchor) detach();
+    if (holding && !wasHolding && candidate) {
+      state.anchor = candidate.point.clone();
+      attachedCollider = candidate.collider.handle;
+      state.ropeLength = p.distanceTo(state.anchor);
+      if (grounded) {
+        const launch = state.anchor.clone().sub(p).setY(0).normalize();
+        v.addScaledVector(launch, 4);
+        v.y = Math.max(v.y, 5);
+        state.grounded = false;
+      }
+    }
+    wasHolding = holding;
+    if (state.anchor && !ropeClear(p)) detach();
+
+    const yaw = input.yaw || 0;
+    const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
+    const move = new THREE.Vector3();
+    if (input.keys.has('KeyW')) move.add(forward);
+    if (input.keys.has('KeyS')) move.sub(forward);
+    if (input.keys.has('KeyD')) move.add(right);
+    if (input.keys.has('KeyA')) move.sub(right);
+    if (move.lengthSq() > 0) {
+      move.normalize();
+      state.heading = Math.atan2(move.x, move.z);
+    }
+    const jump = input.pressed.has('Space');
+    const jumpHeldBefore = jumpHeld;
+    if (jump && !jumpHeld && grounded && !state.anchor) {
+      v.y = 8.5;
+      state.grounded = false;
+    }
+    jumpHeld = jump;
+
+    if (grounded) { wallUsed = false; wallTime = 0; wallNormal = null; }
+    if (state.anchor) { mantle = null; wallNormal = null; }
+    const forwardHeld = input.keys.has('KeyW');
+    const shape = new RAPIER.Capsule(0.68, 0.32);
+    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    const clearPath = (from, delta) => !world.castShape(from, rotation, delta, shape, 0, 1, true, undefined, undefined, collider, body);
+    if (!state.anchor && !mantle && jump && !jumpHeldBefore && !grounded && forwardHeld) {
+      const wall = raycast(p, forward, 0.8);
+      if (isBuilding(wall) && Math.abs(wall.normal.y) < 0.2) {
+        const landing = p.clone().addScaledVector(forward, wall.timeOfImpact + 0.55);
+        landing.y += 2.2;
+        const roof = raycast(landing, new THREE.Vector3(0, -1, 0), 2.4);
+        if (roof && roof.collider.handle === wall.collider.handle && roof.normal.y > 0.8) {
+          landing.y -= roof.timeOfImpact - HEIGHT - 0.05;
+          const rise = landing.y - p.y;
+          const top = p.clone().add(new THREE.Vector3(0, rise, 0));
+          const side = new THREE.Vector3(-forward.z, 0, forward.x).multiplyScalar(0.25);
+          const supported = [-1, 1].every(sign => {
+            const probe = landing.clone().addScaledVector(side, sign);
+            const hit = raycast(probe, new THREE.Vector3(0, -1, 0), HEIGHT + 0.2);
+            return hit && hit.collider.handle === roof.collider.handle && hit.normal.y > 0.8;
+          });
+          if (rise > 0.1 && rise < 2.2 && supported && clearPath(p, top.clone().sub(p)) && clearPath(top, landing.clone().sub(top))) {
+            mantle = { landing, height: landing.y, momentum: new THREE.Vector3(v.x, 0, v.z) };
+            wallNormal = null;
+          }
+        }
+      }
+    }
+    if (!state.anchor && !mantle && !grounded && forwardHeld && (!wallUsed || wallNormal)) {
+      const sides = [right, right.clone().negate()];
+      const wall = sides.map(side => raycast(p, side, 0.65)).find(hit => isBuilding(hit) && Math.abs(hit.normal.y) < 0.2 && Math.abs(move.dot(hit.normal)) < 0.65);
+      if (wall && wallTime < 1.2) {
+        wallNormal = new THREE.Vector3().copy(wall.normal);
+        wallUsed = true;
+        wallTime += dt;
+      } else wallNormal = null;
+    } else if (!mantle) wallNormal = null;
+
+    if (mantle) {
+      const target = p.y < mantle.height - 0.04 ? new THREE.Vector3(p.x, mantle.height, p.z) : mantle.landing;
+      const delta = target.clone().sub(p);
+      if (!forwardHeld || !clearPath(p, delta)) mantle = null;
+      else if (delta.length() < 0.08) {
+        v.x = mantle.momentum.x; v.z = mantle.momentum.z;
+        mantle = null;
+      } else {
+        const speed = Math.min(5, delta.length() / dt);
+        v.copy(delta.normalize().multiplyScalar(speed));
+        v.y -= world.gravity.y * dt;
+        state.mode = 'mantle';
+      }
+    }
+    if (mantle) {
+      // Mantling remains a dynamic body, so collisions still stop the movement.
+    } else if (wallNormal && jump && !jumpHeldBefore) {
+      v.addScaledVector(wallNormal, 5 - Math.min(0, v.dot(wallNormal)));
+      v.y = 8;
+      wallNormal = null;
+      state.mode = 'air';
+    } else if (wallNormal) {
+      const tangent = move.clone().addScaledVector(wallNormal, -move.dot(wallNormal)).normalize();
+      const along = v.dot(tangent);
+      v.addScaledVector(tangent, Math.max(0, Math.min(16 * dt, 7 - along)));
+      if (v.dot(wallNormal) <= 0) v.addScaledVector(wallNormal, Math.max(-6 * dt, -1 - v.dot(wallNormal)));
+      v.y -= world.gravity.y * dt * 0.8;
+      state.mode = 'wallrun';
+    } else if (state.anchor) {
+      const toward = new THREE.Vector3().subVectors(state.anchor, p);
+      const distance = toward.length();
+      toward.normalize();
+      const pulling = input.buttons.has(2);
+      if (pulling) state.ropeLength = Math.max(2, state.ropeLength - 12 * dt);
+      // Input pumps along the tangent; the rope never applies a force away from its anchor.
+      move.addScaledVector(toward, -move.dot(toward));
+      v.addScaledVector(move, 13 * dt);
+      const outward = -v.dot(toward);
+      const gravityOutward = -new THREE.Vector3().copy(world.gravity).dot(toward) * dt;
+      const allowedOutward = (state.ropeLength - distance) / dt;
+      const correction = outward + gravityOutward - allowedOutward;
+      if (correction > 0) v.addScaledVector(toward, correction);
+      state.mode = pulling ? 'pull' : 'swing';
+    } else {
+      const targetSpeed = input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') ? 9 : 5.5;
+      const acceleration = state.grounded ? 35 : 8;
+      const moving = move.lengthSq() > 0;
+      const target = move.multiplyScalar(targetSpeed);
+      const horizontalDelta = target.sub(new THREE.Vector3(v.x, 0, v.z));
+      // Coasting in the air and releasing the rope preserve existing momentum.
+      if ((!state.grounded && !moving) || hadAnchor) horizontalDelta.set(0, 0, 0);
+      horizontalDelta.clampLength(0, acceleration * dt);
+      v.add(horizontalDelta);
+      state.mode = state.grounded ? 'ground' : 'air';
+    }
+    body.setLinvel(v, true);
+    previousVertical = v.y;
+  }
+
+  function afterStep() {
+    sync();
+    state.grounded = !!groundHit(state.position) && state.velocity.y <= 1;
+    state.landImpact = !groundedBeforeStep && state.grounded ? Math.max(0, -previousVertical) : 0;
+    if (!state.anchor && !mantle && !wallNormal) state.mode = state.grounded ? 'ground' : 'air';
+  }
+
+  function reset(destination = spawn) {
+    detach();
+    mantle = null; wallNormal = null; wallTime = 0; wallUsed = false;
+    body.setTranslation(destination, true);
+    body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    world.propagateModifiedBodyPositionsToColliders();
+    state.candidateAnchor = null;
+    state.landImpact = 0;
+    state.grounded = false;
+    state.mode = 'air';
+    wasHolding = input.buttons.has(0);
+    jumpHeld = input.pressed.has('Space');
+    sync();
+  }
+  function dispose() { world.removeRigidBody(body); }
+  return { body, collider, state, update, afterStep, reset, dispose };
+}
