@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { treePositions, groundUV, chestnutFoliage } from './landscape.js';
 
 export function lonLatToWorld(lon, lat, origin) {
   return [(lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), (origin.lat - lat) * 111320];
@@ -127,24 +128,37 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
     const collider = world.createCollider(desc);
     colliders.push(collider); return collider;
   };
+  const groundMaterials = ['#78845c','#555a5b','#aaa79c'].map(color => material(color,{side:THREE.DoubleSide}));
+  if (typeof window !== 'undefined') await Promise.all(['leafy_grass','asphalt_02','concrete_pavement'].map(async (name,i) => {
+    try {
+      const [map,normalMap] = await Promise.all(['diff','nor_gl'].map(async channel => {
+        const texture=await new THREE.TextureLoader().loadAsync(`/assets/ground/${name}_${channel}_1k.jpg`);
+        texture.wrapS=texture.wrapT=THREE.RepeatWrapping; texture.anisotropy=4;
+        if (channel==='diff') texture.colorSpace=THREE.SRGBColorSpace;
+        textures.push(texture);return texture;
+      }));
+      Object.assign(groundMaterials[i],{map,normalMap,normalScale:new THREE.Vector2(.35,.35)});
+      groundMaterials[i].color.set(i===0?'#cfdfb6':'#ffffff');
+    } catch (error) { console.warn(`Ground texture ${name} unavailable; using solid colour.`,error); }
+  }));
   const xs = data.boundary.map(p => p[0]), zs = data.boundary.map(p => p[1]);
   const bounds = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
   const ground = new THREE.PlaneGeometry(bounds.maxX - bounds.minX + 400, bounds.maxZ - bounds.minZ + 400);
   ground.rotateX(-Math.PI / 2);
   ground.translate((bounds.minX + bounds.maxX) / 2, -0.08, (bounds.minZ + bounds.maxZ) / 2);
-  add(ground, material('#a5b994'));
+  add(groundUV(ground), groundMaterials[0]).name='courtyard ground';
   addCollider(RAPIER.ColliderDesc.cuboid((bounds.maxX-bounds.minX+400)/2, 0.1, (bounds.maxZ-bounds.minZ+400)/2).setTranslation((bounds.minX+bounds.maxX)/2, -0.2, (bounds.minZ+bounds.maxZ)/2));
-  function surfaces(items, color, y) {
+  function surfaces(items, mat, y) {
     const parts = items.map(item => surfaceGeometry(item, y));
     if (!parts.length) return;
     const merged = mergeGeometries(parts);
     parts.forEach(p => p.dispose());
-    add(merged, material(color, { side: THREE.DoubleSide }));
+    return add(groundUV(merged), mat);
   }
-  surfaces(data.green, '#789b6a', 0.005);
-  surfaces(data.water, '#6b9fa9', 0.015);
-  add(lineGeometry(data.roads, 7, 0.03), material('#737b7b', { side: THREE.DoubleSide }));
-  add(lineGeometry(data.paths, 2.1, 0.04), material('#c1b9a4', { side: THREE.DoubleSide }));
+  surfaces(data.green, groundMaterials[0], 0.005);
+  surfaces(data.water, material('#6b9fa9',{side:THREE.DoubleSide,roughness:.28}), 0.015);
+  add(groundUV(lineGeometry(data.roads, 7, 0.03)), groundMaterials[1]).name='asphalt roads';
+  add(groundUV(lineGeometry(data.paths, 2.1, 0.04)), groundMaterials[2]).name='paved paths';
   const palette = ['#d2c5b0', '#c3bbb0', '#c9b6a0', '#c6c4b6', '#d5c4ac', '#b9c1be'];
   const facadeMaterials = palette.map(c => material(c));
   const batches = palette.map(() => []);
@@ -309,6 +323,8 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       const tile = getTile(key);
       const mesh = new THREE.InstancedMesh(geometry, mat, items.length);
       mesh.name = name;
+      mesh.castShadow = name.startsWith('tree ');
+      mesh.receiveShadow = true;
       mesh.userData.buildingDetail = !name.startsWith('tree ') && !name.includes('chestnut');
       items.forEach(([x,y,z,angle,sx,sy,sz], i) => {
         dummy.position.set(x,y,z); dummy.rotation.set(0,angle,0); dummy.scale.set(sx,sy,sz);
@@ -376,41 +392,33 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       textures.push(texture);
     }
   }
-  const treePoints = data.trees.slice();
-  // Mapped green areas get a few representative trees where individual trees were not mapped.
-  if (quality !== 'low') for (let i = 0; i < data.green.length; i += 4) {
-    const f = data.green[i];
-    const shape = shapeFor(f), points = shape.getPoints();
-    const triangles = THREE.ShapeUtils.triangulateShape(points, shape.holes.map(h => h.getPoints()));
-    if (triangles.length) {
-      const vertices = points.concat(...shape.holes.map(h => h.getPoints()));
-      const p = triangles[0].map(j => vertices[j]);
-      treePoints.push([(p[0].x+p[1].x+p[2].x)/3, -(p[0].y+p[1].y+p[2].y)/3]);
-    }
-  }
-  const trunks = [], branches = [], crowns = [], flowersWhite = [], flowersPink = [];
+  const treePoints = treePositions(data);
+  const trunks = [], branches = [], crowns = [], foliage = [], flowersWhite = [], flowersPink = [];
   treePoints.forEach(([x,z],i) => {
     const scale = 0.85 + (i%5)*0.07, rotation = (i*2.399) % (Math.PI*2);
-    trunks.push([x,2*scale,z,0,scale,scale,scale]);
+    trunks.push([x,2*scale,z,rotation,scale,scale,scale]);
+    foliage.push([x,0,z,rotation,scale,scale,scale]);
+    addCollider(RAPIER.ColliderDesc.cylinder(2*scale,.34*scale).setTranslation(x,2*scale,z));
     for (let j=0;j<4;j++) {
       const angle = rotation+j*Math.PI/2, dx = Math.sin(angle), dz = Math.cos(angle);
       branches.push([x+dx*0.8*scale,4.1*scale,z+dz*0.8*scale,angle,scale,scale,scale]);
       crowns.push([x+dx*1.5*scale,(6.4+(j%2)*0.6)*scale,z+dz*1.5*scale,angle,scale,scale*(0.92+(j%2)*0.14),scale]);
     }
     crowns.push([x,7.4*scale,z,rotation,scale,scale,scale]);
-    if (quality !== 'low' && i%3 !== 0) for (let j=0;j<18;j++) {
+    if (i%3 !== 0) for (let j=0;j<18;j++) {
       const angle = rotation+j*2.399, radius = (1.1+(j%4)*0.53)*scale;
       const flower = [x+Math.sin(angle)*radius,(7.2+(j%5)*0.35)*scale,z+Math.cos(angle)*radius,angle,scale,scale,scale];
       (j%5 === 0 ? flowersPink : flowersWhite).push(flower);
     }
   });
-  const bark = material('#786552'), leaves = material('#628a56');
+  const bark = material('#786552'), leaves = material('#537342');
   detailInstances('tree trunks', new THREE.CylinderGeometry(0.25,0.38,4,6), bark, trunks, 1200);
   const branch = new THREE.CylinderGeometry(0.10,0.19,2.8,5); branch.rotateX(Math.PI/4);
   detailInstances('tree branches', branch, bark, branches, 900);
-  detailInstances('tree crowns', new THREE.IcosahedronGeometry(1.75,1), leaves, crowns, 1200);
-  detailInstances('white chestnut blossoms', new THREE.ConeGeometry(0.18,0.55,5), material('#f2eee3'), flowersWhite, 600);
-  detailInstances('pink chestnut blossoms', new THREE.ConeGeometry(0.16,0.48,5), material('#e9b7bd'), flowersPink, 600);
+  detailInstances('tree crowns', new THREE.IcosahedronGeometry(1.55,1), leaves, crowns, 1200);
+  detailInstances('tree foliage', chestnutFoliage(), material('#ffffff',{vertexColors:true,side:THREE.DoubleSide}), foliage, 120);
+  detailInstances('white chestnut blossoms', new THREE.ConeGeometry(0.12,0.38,6), material('#f2eee3'), flowersWhite, 350);
+  detailInstances('pink chestnut blossoms', new THREE.ConeGeometry(0.11,0.35,6), material('#e9b7bd'), flowersPink, 350);
   const spawn = spawnCandidate ? spawnCandidate.point.clone().add(new THREE.Vector3(0, 1.1, 0)) : new THREE.Vector3(0, 1.1, 0);
   const spawnTarget = selectedSpawn?.target.clone() || null;
   const waterAreas = data.water.map(({points,name}) => ({points,name}));
@@ -424,7 +432,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         const distance = Math.hypot(tile.x-playerPosition.x, tile.z-playerPosition.z);
         for (const [mesh, limit] of tile.distances) mesh.visible = mesh.userData.buildingDetail
           ? quality !== 'low' && distance < Math.min(limit, facadeDistance) + tileRadius
-          : distance < limit * (quality === 'high' ? 1 : .65) + tileRadius && (quality !== 'low' || !mesh.name.includes('blossoms'));
+          : distance < limit * (quality === 'high' ? 1 : .65) + tileRadius && (quality !== 'low' || !(mesh.name.includes('blossoms') || mesh.name==='tree foliage'));
         if (tile.facade) tile.facade.visible = quality === 'low' || distance >= facadeDistance + tileRadius;
       }
     },
