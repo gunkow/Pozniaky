@@ -72,14 +72,15 @@ export function createLandmarkFacades({ scene, buildings }) {
           for (let floor=Math.ceil(groundHeight/floorHeight);floor<floors;floor++) {
             const y=(floor+.5)*floorHeight;
             const balcony = stripe || core;
-            if (balcony) put(base,t,y-floorHeight*.25,.085,cell*.9,floorHeight*.35,.05,profile.accent);
+            if (balcony) put(base,t,y-floorHeight*.25,.28,cell*.9,floorHeight*.35,.42,profile.accent);
             const width=Math.min(cell*.78,balcony?2.35:1.65), height=Math.min(floorHeight*.55,1.7);
-            put(base,t,y+.08,.12,width,height,.035,core?'#4e5554':'#769098');
+            const glassOffset=balcony?.50:.12, frameOffset=glassOffset+.03;
+            put(base,t,y+.08,glassOffset,width,height,.035,core?'#4e5554':'#769098');
             const frame='#e3e1d7';
-            put(fine,t,y+.08+height/2,.15,width+.07,.07,.04,frame);
-            put(fine,t,y+.08-height/2,.15,width+.07,.07,.04,frame);
-            put(fine,t-width/(2*length),y+.08,.15,.07,height,.04,frame);
-            put(fine,t+width/(2*length),y+.08,.15,.07,height,.04,frame);
+            put(fine,t,y+.08+height/2,frameOffset,width+.07,.07,.04,frame);
+            put(fine,t,y+.08-height/2,frameOffset,width+.07,.07,.04,frame);
+            put(fine,t-width/(2*length),y+.08,frameOffset,.07,height,.04,frame);
+            put(fine,t+width/(2*length),y+.08,frameOffset,.07,height,.04,frame);
           }
         }
         continue;

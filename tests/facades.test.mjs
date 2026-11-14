@@ -31,7 +31,7 @@ test('selected OSM buildings receive bounded, batched facades', () => {
     for (let i=0;i<mesh.count;i++) {
       mesh.getMatrixAt(i,matrix); matrix.decompose(position,rotation,scale);
       const distance=Math.min(...ring.map((p,j)=>segmentDistance([position.x,position.z],p,ring[(j+1)%ring.length])));
-      assert.ok(distance<.36,`detail stays on an OSM wall: ${distance}`);
+      assert.ok(distance<.56,`detail stays on an OSM wall: ${distance}`);
       assert.ok(position.y-scale.y/2>=-1e-5 && position.y+scale.y/2<=building.height+1e-5,'facade stays within OSM height');
       const normal=new THREE.Vector3(0,0,1).applyQuaternion(rotation);
       assert.ok(!inRing([position.x+normal.x*.5,position.z+normal.z*.5],ring),'facade faces outside');
