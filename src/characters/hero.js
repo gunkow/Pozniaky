@@ -99,11 +99,11 @@ export async function createHero({ scene, character = 'hero' }) {
     const moving=state.grounded && (state.speed || 0)>.15, stride=Math.sin(time*(state.speed>4?11:7))*Math.min((state.speed||0)/4,1);
     const air=!state.grounded, swing=state.mode==='swing', pull=state.mode==='pull', wallrun=state.mode==='wallrun', mantle=state.mode==='mantle';
     landing=Math.max(landing*Math.exp(-dt*(boxer?3.8:9)),Math.min((state.landImpact||0)/24,boxer?.8:.45));
-    if (wallrun) wallRunPhase += dt * (6 + Math.min(state.speed || 0, 14) * .55);
+    if (wallrun) wallRunPhase += dt * 2 * (6 + Math.min(state.speed || 0, 14) * .55);
     const wallStride=Math.sin(wallRunPhase), wallPulse=Math.cos(wallRunPhase*2);
     const runStride=stride*.65;
     const guard=boxer && !mantle && !wallrun, settle=boxer && state.grounded && !moving;
-    const blend=1-Math.exp(-dt*12), pose=(name, axis, value)=>{ if(rig[name]) rig[name].rotation[axis]+=(value-rig[name].rotation[axis])*blend; };
+    const blend=1-Math.exp(-dt*(wallrun?24:12)), pose=(name, axis, value)=>{ if(rig[name]) rig[name].rotation[axis]+=(value-rig[name].rotation[axis])*blend; };
     const velocity=state.velocity, heading=state.heading || 0;
     const forward=velocity ? velocity.x*Math.sin(heading)+velocity.z*Math.cos(heading) : 0;
     const sideways=velocity ? velocity.x*Math.cos(heading)-velocity.z*Math.sin(heading) : 0;
