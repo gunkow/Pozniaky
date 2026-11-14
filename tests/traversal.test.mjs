@@ -443,7 +443,7 @@ test('street-level attachment ignores kiosks too low to support a swing',()=>{
 });
 
 
-test('actual city spawn selects a useful overhead anchor with the default downward pitch', async () => {
+test('street-level city spawn selects a useful overhead anchor with the default pitch', async () => {
   const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
   const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
   const scene = new THREE.Scene(), oldFetch = globalThis.fetch;
@@ -451,15 +451,20 @@ test('actual city spawn selects a useful overhead anchor with the default downwa
   try {
     const city = await createCity({ scene, world, RAPIER, quality: 'low' });
     const yaw = Math.atan2(city.spawnTarget.x-city.spawn.x,city.spawnTarget.z-city.spawn.z);
-    const input = { keys: new Set(), pressed: new Set(), buttons: new Set([0]), yaw, pitch: -0.17 };
-    const t = createTraversal({ world, RAPIER, camera: null, scene, city, input });
-    world.step(); t.update(dt);
-    assert.ok(t.state.anchor && t.state.anchor.y > city.spawn.y + 1, `spawn ${city.spawn.toArray()}, anchor ${t.state.anchor?.toArray()}`);
-    assert.ok(t.body.linvel().y > 4, 'attaching on the roof launches upward');
-    for(let i=0;i<120;i++) { world.step(); t.afterStep(dt); t.update(dt); }
-    assert.ok(t.state.position.distanceTo(city.spawn)>5 && !t.state.grounded, 'holding the braid alone must clear the starting roof');
-    assert.ok(t.state.position.y>3, 'the first swing should clear the street without mandatory reeling');
-    t.dispose(); city.dispose();
+    for (const character of ['hero','boxer']) {
+      const input = { keys: new Set(), pressed: new Set(), buttons: new Set(), yaw, pitch: -0.17 };
+      const t = createTraversal({ world, RAPIER, camera: null, scene, city, input, character });
+      world.step();
+      for(let i=0;i<18;i++) { t.update(dt);world.step();t.afterStep(dt); }
+      input.buttons.add(0);t.update(dt);
+      assert.ok(t.state.anchor && t.state.anchor.y > city.spawn.y + 1, `${character}: no anchor after settling on the ground`);
+      assert.ok(t.body.linvel().y > 4, `${character}: attaching from the ground launches upward`);
+      for(let i=0;i<120;i++) { world.step(); t.afterStep(dt); t.update(dt); }
+      assert.ok(t.state.position.distanceTo(city.spawn)>5 && !t.state.grounded, `${character}: holding the tether lifts the player`);
+      assert.ok(t.state.position.y>3, `${character}: first swing clears the street`);
+      t.dispose();
+    }
+    city.dispose();
   } finally { globalThis.fetch = oldFetch; world.free(); }
 });
 

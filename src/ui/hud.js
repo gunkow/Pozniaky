@@ -36,11 +36,11 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       <button class="start" id="start">Полетіли <span>↗</span></button>
       <p class="start-hint">Затисни ліву кнопку миші, щоб зачепитися.<br>Відпусти — і продовжуй політ.</p>
       <details class="settings"><summary>Керування та налаштування</summary>
-        <dl><dt>WASD / Shift</dt><dd>Ходити / бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Коса й розгойдування</dd><dt>ПКМ утримувати</dt><dd>Підтягнутися до зачепу</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>E / R</dt><dd>Взаємодія / повернення на дах</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
-        <p class="character-hint">Зміна героя повертає на стартовий дах.</p>
+        <dl><dt>WASD / Shift</dt><dd>Ходити / бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Коса й розгойдування</dd><dt>ПКМ утримувати</dt><dd>Підтягнутися до зачепу</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>E / R</dt><dd>Взаємодія / повернення на старт</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
+        <p class="character-hint">Зміна героя повертає на старт.</p>
         <label>Деталізація <select id="quality"><option value="high">Висока</option><option value="medium">Збалансована</option><option value="low">Легка</option></select></label>
         <label>Звук <input id="volume" type="range" min="0" max="1" step="0.05" value="0.45" aria-label="Гучність" /></label>
-        <button class="reset" id="reset">Повернутися на стартовий дах</button>
+        <button class="reset" id="reset">Повернутися на старт</button>
       </details>
     </section><span class="menu-note">Григоренка · Урлівська · Жандарка</span></div>
     <div class="fatal" id="fatal" hidden role="alert"></div>`;

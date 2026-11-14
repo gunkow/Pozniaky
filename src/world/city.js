@@ -166,7 +166,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const buildings = [], colliderBuildings = new Map(), anchorPoints = [];
   const farFacades = new Map();
   const windows = [], balconies = [], openBalconyCandidates = [], acCandidates = [], seams = [], bands = [], parapets = [], rooftopUnits = [], canopies = [], plaques = [], priorityRoofs = [];
-  let spawnCandidate = null;
+  let spawnCandidate = null, requestedSpawn = null;
   for (let n = 0; n < data.buildings.length; n++) {
     const f = data.buildings[n];
     if (f.points.length < 3 || !(f.height > 0)) continue;
@@ -246,7 +246,8 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         const at = (t,y,offset,sx,sy,sz) => [a[0]+(b[0]-a[0])*t+nx*offset, y, a[1]+(b[1]-a[1])*t+nz*offset, angle,sx,sy,sz];
         parapets.push(at(0.5, f.height+0.35, 0, length, 0.7, 0.18));
         if (!cols) continue;
-        if (ring === f.points && length > 8 && (!entrance || length > entrance.length)) entrance = {length, at};
+        // shortcut: first entrance is approximated on the avenue/lake side; replace with surveyed coordinates.
+        if (ring === f.points && length > 8 && (f.id === 'way/336648844' ? i === 13 : !entrance || length > entrance.length)) entrance = {length, at};
         if (hasLandmarkFacade(f.id)) continue;
         seams.push(at(0.015, f.height/2, 0.04, 0.075, f.height, 0.04));
         bands.push(at(0.5, Math.min(3.1, f.height-0.15), 0.05, length, 0.14, 0.06));
@@ -268,10 +269,14 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       if (entrance && f.address) {
         canopies.push(entrance.at(0.5, 3.15, 0.75, 3, 0.18, 1.5));
         plaques.push({ transform: entrance.at(0.5 + 1.9/entrance.length, 2.3, 0.12, 1, 1, 1), text: f.address });
+        if (f.id === 'way/336648844') {
+          const [x,,z] = entrance.at(.5, 0, 6, 1, 1, 1), [tx,,tz] = entrance.at(.5, 0, 0, 1, 1, 1);
+          requestedSpawn = {point:new THREE.Vector3(x,0,z), target:new THREE.Vector3(tx,10,tz)};
+        }
       }
     }
   }
-  const selectedSpawn = chooseSpawn(data.buildings);
+  const selectedSpawn = requestedSpawn || chooseSpawn(data.buildings);
   if (selectedSpawn) {
     spawnCandidate = selectedSpawn;
     anchorPoints.push(selectedSpawn.target.clone());
@@ -408,7 +413,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       textures.push(texture);
     }
   }
-  const treePoints = treePositions(data);
+  const treePoints = treePositions(data).filter(([x,z]) => !requestedSpawn || Math.hypot(x-requestedSpawn.point.x,z-requestedSpawn.point.z)>6);
   const trunks = [], branches = [], crowns = [], foliage = [], flowersWhite = [], flowersPink = [];
   treePoints.forEach(([x,z],i) => {
     const scale = 0.85 + (i%5)*0.07, rotation = (i*2.399) % (Math.PI*2);

@@ -23,7 +23,7 @@ test('OSM data covers the planned district and preserves height provenance', () 
   assert.ok(lonLatToWorld(data.origin.lon, data.origin.lat + 0.001, data.origin)[1] < -111);
 });
 
-test('city creates matching colliders and a supported roof spawn, then disposes', async () => {
+test('city creates matching colliders and a safe spawn near Hryhorenka 12, then disposes', async () => {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   const scene = new THREE.Scene();
   const oldFetch = globalThis.fetch;
@@ -33,7 +33,7 @@ test('city creates matching colliders and a supported roof spawn, then disposes'
     assert.equal(city.buildings.length, data.buildings.length);
     assert.equal(new Set(city.colliderBuildings.values()).size, city.buildings.length);
     assert.ok(city.anchorPoints.length > 1500);
-    assert.ok(city.spawn.y > 16);
+    assert.ok(Math.abs(city.spawn.y-1.1)<.001);
     let windowCount = 0, detailMeshes = [], facades = [];
     city.group.traverse(o => { if (o.name === 'distant facades') facades.push(o); if (o.isInstancedMesh) { detailMeshes.push(o); if (o.name === 'window glass') windowCount += o.count; } });
     assert.ok(windowCount > 1000, 'P1 facades use instanced windows');
@@ -62,23 +62,25 @@ test('city creates matching colliders and a supported roof spawn, then disposes'
     world.step();
     const ray = new RAPIER.Ray({ x: city.spawn.x, y: city.spawn.y, z: city.spawn.z }, { x: 0, y: -1, z: 0 });
     const hit = world.castRay(ray, 2, true);
-    assert.ok(hit && city.colliderBuildings.has(hit.collider.handle), 'spawn must be above a building roof');
+    assert.ok(hit && !city.colliderBuildings.has(hit.collider.handle), 'spawn must be above ground');
     assert.ok(Math.abs(hit.timeOfImpact - 1.1) < 0.05);
-    const roof = city.colliderBuildings.get(hit.collider.handle);
-    assert.ok(roof.priority === 1 && roof.height >= 15 && roof.height <= 40);
-    assert.ok(Math.hypot(city.spawn.x,city.spawn.z) < 700, 'spawn should be in the P1 interior');
-    assert.ok(city.spawnTarget && city.spawnTarget.y > roof.height + 10);
+    const building = city.buildings.find(b=>b.id==='way/336648844');
+    assert.ok(building && city.spawnTarget && city.spawnTarget.y > 8);
     const delta = city.spawnTarget.clone().sub(city.spawn), distance = delta.length();
     assert.ok(distance < 120);
     const targetHit = world.castRay(new RAPIER.Ray(city.spawn,delta.normalize()),distance+0.2,true);
     assert.ok(targetHit && Math.abs(targetHit.timeOfImpact-distance) < 0.1, 'higher neighbour must be visible from spawn');
-    assert.ok(city.colliderBuildings.get(targetHit.collider.handle)?.height >= roof.height+10);
-    const edgeDistance = Math.min(...roof.footprint.map((a,i) => {
-      const b = roof.footprint[(i+1)%roof.footprint.length], dx = b[0]-a[0], dz = b[1]-a[1];
+    assert.equal(city.colliderBuildings.get(targetHit.collider.handle)?.id,building.id);
+    const edgeDistance = Math.min(...building.footprint.map((a,i) => {
+      const b = building.footprint[(i+1)%building.footprint.length], dx = b[0]-a[0], dz = b[1]-a[1];
       const t = Math.max(0,Math.min(1,((city.spawn.x-a[0])*dx+(city.spawn.z-a[1])*dz)/(dx*dx+dz*dz || 1)));
       return Math.hypot(city.spawn.x-a[0]-t*dx,city.spawn.z-a[1]-t*dz);
     }));
-    assert.ok(edgeDistance >= 0.8 && edgeDistance < 5, 'spawn should be safe but near an edge');
+    assert.ok(edgeDistance >= 2 && edgeDistance < 7, 'spawn is near the building without touching its walls');
+    for (const [height,radius] of [[1.05,.35],[1.225,.43]]) {
+      const shape=new RAPIER.Capsule(height-radius,radius-.01);
+      assert.equal(world.intersectionWithShape({x:city.spawn.x,y:city.spawn.y+height-1.05,z:city.spawn.z},{x:0,y:0,z:0,w:1},shape),null,'both heroes have clear space');
+    }
     const handles = [...city.colliderBuildings.keys()];
     city.dispose();
     assert.equal(scene.children.length, 0);

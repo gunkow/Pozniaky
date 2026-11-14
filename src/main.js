@@ -43,7 +43,7 @@ function reset() {
   if (!player) return;
   player.reset(); life?.resetPlayer(); input.clear(); input.yaw = startYaw; input.pitch = -0.17;
   player.state.heading = startYaw; follow.reset();
-  hud.toast(character === 'boxer' ? 'Знову на даху. Бинти заряджені.' : 'Знову на даху. Коса готова до польоту.');
+  hud.toast(character === 'boxer' ? 'Повернулися на старт. Бинти заряджені.' : 'Повернулися на старт. Коса готова до польоту.');
 }
 
 function createPlayer() { return createTraversal({ world, RAPIER, camera, scene, city, input, character }); }

@@ -19,7 +19,7 @@ Blender + референс ──────► public/assets/characters ──
 `await createCity({ scene, world, RAPIER, quality = 'high' })` повертає:
 
 - `group`: Three.Group; `buildings`: масив `{ id, center: Vector3, height, footprint: [[x,z]], mesh, address?, priority? }`; центр на рівні землі.
-- `colliderBuildings`: Map від числового collider.handle до building; `anchorPoints`: Vector3[] на дахах/фасадах; `spawn`: Vector3 центра капсули, на доступному даху/майданчику.
+- `colliderBuildings`: Map від числового collider.handle до building; `anchorPoints`: Vector3[] на дахах/фасадах; `spawn`: Vector3 центра капсули біля входу до Григоренка 12.
 - `roads`: масив `{ points: [[x,z]], width, name?, type? }`; `paths`: масив `{ points: [[x,z]] }`; `waterAreas`: масив `{ points: [[x,z]], name? }`.
 - `bounds`: `{ minX, maxX, minZ, maxZ }`; `landmarks`: `{ label, position: Vector3 }[]`; `origin`: `{ lon, lat }`.
 - `update(dt, playerPosition)` та `dispose()`.
@@ -36,7 +36,7 @@ Blender + референс ──────► public/assets/characters ──
 
 `createTraversal({ world, RAPIER, camera, scene, city, input, character = 'hero' })` повертає `{ body, collider, state, update(dt), afterStep(dt), reset(position?), dispose() }`.
 
-`input = { keys: Set<string>, pressed: Set<string>, buttons: Set<number>, pointerLocked: boolean, yaw: number, pitch: number }`. Клавіші — DOM `event.code`; `pressed` очищається координатором ПІСЛЯ всіх фіксованих кроків кадру. `buttons` — 0 ліва, 2 права. Перший старт гри обробляє координатор. Камера налаштовується окремо; для напряму зачепу можна читати camera. `state` використовує поля, описані вище, та може додати `candidateAnchor`, `message` для HUD. Активний персонаж має одну капсулу з CCD: 2,1 м / радіус 0,35 м для героїні; 2,45 м / 0,43 м для боксера. Перед кроком перевіряється шлях капсули, зберігаючи рух уздовж поверхонь; `landImpact` зберігає швидкість падіння до обмеження зіткненням. Перемикання в `main.js` зупиняє гру, прибирає попереднє фізичне тіло й створює нове на стартовому даху. Інваріанти — одна фізика, інерція на відпусканні, відсутність зачепів через стіни, стабільність кроку.
+`input = { keys: Set<string>, pressed: Set<string>, buttons: Set<number>, pointerLocked: boolean, yaw: number, pitch: number }`. Клавіші — DOM `event.code`; `pressed` очищається координатором ПІСЛЯ всіх фіксованих кроків кадру. `buttons` — 0 ліва, 2 права. Перший старт гри обробляє координатор. Камера налаштовується окремо; для напряму зачепу можна читати camera. `state` використовує поля, описані вище, та може додати `candidateAnchor`, `message` для HUD. Активний персонаж має одну капсулу з CCD: 2,1 м / радіус 0,35 м для героїні; 2,45 м / 0,43 м для боксера. Перед кроком перевіряється шлях капсули, зберігаючи рух уздовж поверхонь; `landImpact` зберігає швидкість падіння до обмеження зіткненням. Перемикання в `main.js` зупиняє гру, прибирає попереднє фізичне тіло й створює нове на старті. Інваріанти — одна фізика, інерція на відпусканні, відсутність зачепів через стіни, стабільність кроку.
 
 ### Перехожі — `src/life/people.js`
 
