@@ -41,6 +41,7 @@ views={
     'back-head':((1.5,5,head_z+.14),(0,0,head_z),.75),
 }
 if kind=='hero':
+    views['unwound-head']=views['back-head']
     poses={
         'swing':{'Arm.L':-2.5,'Arm.R':-2.7,'Forearm.L':-.2,'Forearm.R':-.2,'Leg.L':-.35,'Leg.R':.45,'Shin.L':.55,'Shin.R':.75,'Torso':.18},
         'mantle':{'Arm.L':-2.5,'Arm.R':-2.7,'Forearm.L':-.9,'Forearm.R':-.9,'Leg.L':-1.1,'Leg.R':-.5,'Shin.L':1.45,'Shin.R':1.2,'Torso':.35},
@@ -53,7 +54,11 @@ for name in selected:
         if obj.type=='EMPTY':
             obj.rotation_mode='XYZ'
             obj.rotation_euler=(0,0,0)
+            obj.scale=(1,1,1)
     bpy.context.view_layer.update()
+    if name=='unwound-head':
+        bpy.data.objects['Crown'].scale=(.45,.45,.45)
+        bpy.data.objects['Crown'].rotation_euler.z=1.3
     hand=bpy.data.objects['Forearm.R']
     rest_hand=hand.matrix_world @ Vector((0,0,-.34))
     if name in poses:

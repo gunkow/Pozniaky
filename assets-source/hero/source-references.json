@@ -1,6 +1,16 @@
 {
-  "character": "Yulia Tymoshenko; playful authored likeness, not a scan",
+  "character": "Yulia Tymoshenko; supplied sculpted portrait on an articulated game body",
   "references": [
+    {
+      "local": "assets-source/hero/timoshe_v2.stl",
+      "source": "User-supplied STL bust",
+      "source_filename": "timoshe_v2.stl",
+      "sha256": "ee082479f6b10ac6cce31f83ed01bac79e5f368ee1dc4062b365743c33dff2ab",
+      "triangles": 500000,
+      "author": null,
+      "license": "Not specified with supplied file",
+      "used": "Head and braided hairstyle; bust clothing removed. Source is untextured and has no rig."
+    },
     {
       "local": "reference/yuliya-timoshenko-trebuet-otstavki-neprofessionalnogo-yacenyuka-i-ego-kabmina_181.jpg",
       "source": "User-supplied reference",
@@ -19,9 +29,9 @@
       "observed": "Side view of nose, jaw, ear, side-swept hair and the vertical slope of the braid."
     }
   ],
-  "build": "/Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/build-hero.py",
-  "review": "/Applications/Blender.app/Contents/MacOS/Blender --background --python assets-source/hero/render-check.py -- hero",
-  "asset_method": "All geometry and vertex colours are procedural and authored. Photos are viewed as proportion references only. No source photograph, sampled photo colour, projected photograph, or image texture is packaged in the GLB or blend.",
+  "build": "/Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python scripts/build-hero.py",
+  "review": "/Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python assets-source/hero/render-check.py -- hero",
+  "asset_method": "Head and braid geometry comes from the supplied STL. The offline builder trims the bust, decimates the surface, adds vertex colours and separates the crown over a recessed scalp for unwinding. The existing body and animation pivots are retained. No photographs or image textures are packaged in the GLB or blend.",
   "shared_builder": "assets-source/hero/portrait.py",
   "render_source": "Review renders import the exported GLB, including its actual vertex colours and materials; cameras, lights and review poses are never saved into the assets.",
   "software": "Blender 5.3.0; no added dependencies or network access during generation/runtime.",
@@ -34,12 +44,15 @@
     "assets-source/hero/back.png",
     "assets-source/hero/back-head.png",
     "assets-source/hero/swing.png",
-    "assets-source/hero/mantle.png"
+    "assets-source/hero/mantle.png",
+    "assets-source/hero/unwound-head.png"
   ],
   "remaining_visual_limits": [
-    "Authored stylized likeness with fixed facial expression.",
+    "Fixed sculpted expression with locally authored vertex colours; no facial animation or photographic texture.",
     "Rigid articulated joints remain visible at extreme bends.",
-    "Raised thigh intersects the rigid skirt in the deep mantle review pose."
+    "Raised thigh intersects the rigid skirt in the deep mantle review pose.",
+    "The retracting crown reveals a smoothed inset scalp with residual braid relief."
   ],
-  "old_render_backups": ".local/character-references/before/hero/"
+  "old_render_backups": ".local/stl-adaptation-before/",
+  "portrait_builder": "assets-source/hero/sculpt.py"
 }

@@ -1,32 +1,37 @@
 {
   "before": {
-    "bytes": 1561388,
-    "vertices": 36770,
-    "triangles": 63876,
-    "draws": 28,
-    "height": 2.285000205,
-    "width": 0.833243541
-  },
-  "after": {
     "bytes": 2361056,
-    "sha256": "e3050885f691eb00c1991100ed1900aac39dcddae6e3f95d619ca2e33abee95a",
     "vertices": 47643,
     "triangles": 86556,
     "draws": 20,
-    "meshes": 20,
-    "coloredMeshes": 20,
     "height": 2.285000115633011,
+    "width": 0.8337382227182388
+  },
+  "source": {
+    "file": "timoshe_v2.stl",
+    "bytes": 25000084,
+    "triangles": 500000
+  },
+  "after": {
+    "bytes": 2834520,
+    "sha256": "b71c7f72241c8e8df796918e15c70d45a27e5ae236d86f2edc23aaf5d750eac2",
+    "vertices": 57240,
+    "triangles": 107816,
+    "draws": 17,
+    "meshes": 17,
+    "coloredMeshes": 17,
+    "height": 2.284977048635483,
     "width": 0.8337382227182388,
     "bounds": {
       "min": {
         "x": -0.4168691113591194,
-        "y": 5.960464477539063e-8,
-        "z": -0.17985166609287262
+        "y": 5.960464477539063e-08,
+        "z": -0.2172040343284607
       },
       "max": {
         "x": 0.4168691113591194,
-        "y": 2.285000115633011,
-        "z": 0.21321138739585876
+        "y": 2.2849771082401276,
+        "z": 0.28263384103775024
       }
     },
     "joints": {
@@ -242,13 +247,23 @@
     }
   },
   "verification": {
-    "freshRebuildPreservesCountsBoundsAndRig": true,
-    "binaryIdentical": false,
-    "binaryNote": "Blender join/export accessor ordering and buffer deduplication can vary between fresh processes; the source deterministically defines the same surfaces and joint poses.",
-    "blendBytes": 1253746,
-    "passedTests": [
-      "exported heroine asset test"
+    "blendBytes": 2505635,
+    "nodeTestsPassed": 106,
+    "build": "npm run build passed",
+    "assetTests": [
+      "animated pivots, dimensions, colours and geometry budget",
+      "fixed portrait and closed scalp while the sculpted braid unwinds"
     ],
-    "renderSource": "Exported GLB imported into Blender; Euler rotation mode is set explicitly and pose movement is asserted."
+    "renderSource": "Exported GLB reimported into Blender; front, profile, rear, swing, mantle and unwound scalp reviewed.",
+    "runtime": {
+      "source": "timoshe_v2.stl",
+      "walkDistance": 1.8726422222815189,
+      "extendedCrownScale": 0.45,
+      "tetherTipError": 0,
+      "finiteTetherVertices": true,
+      "retracted": true,
+      "servedAndBuiltAssetMatch": true,
+      "humanPlaytest": false
+    }
   }
 }

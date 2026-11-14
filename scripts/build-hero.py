@@ -1,10 +1,10 @@
 import bpy, math, sys
-from mathutils import Vector
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE/'assets-source/hero'))
-from portrait import portrait, merge_palette, tube as detail_tube, mesh as detail_mesh, mix
+from portrait import merge_palette, mesh as detail_mesh
+from sculpt import sculpted_portrait
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 
 def mat(name, color, roughness=.65):
@@ -55,27 +55,10 @@ def folds(p,a):
     x,y,z=p; amount=max(0,min(1,(.05-z)/.3))*.006*math.cos(10*a)
     return (x+amount*math.cos(a),y+amount*math.sin(a),z)
 rings('draped fitted dress',dress,dark,torso,48,folds)
-rings('neck',[(.56,0,0,.095,.083),(.65,0,0,.088,.079),(.72,0,0,.09,.08)],skin,torso)
+rings('neck',[(.56,0,0,.095,.083),(.65,0,0,.088,.079),(.79,0,0,.09,.08)],skin,torso)
 head=empty('Head',(0,0,.79),torso)
-# Photo-guided portrait; the Crown stays independent for the runtime unwind animation.
-portrait_hair, portrait_skin, facefront = portrait(head, True)
-for s in (-1,1):
-    ball('pearl earring',(s*.188,-.016,.050),(.010,.009,.012),pearl,head,16,12)
 crown=empty('Crown',(0,0,.325),head)
-def braid_point(a, strand, filament=0):
-    phase=11*a+strand*2*math.pi/3
-    center=Vector((.182*math.sin(a),.024+.112*math.cos(a),.190-.181*math.cos(a)-.325))
-    outward=Vector((math.sin(a),.43*math.cos(a),-.90*math.cos(a))).normalized()
-    across=Vector((0,.85,.49))
-    # A flat three-lock plait alternates over/under the crown, instead of a rope torus.
-    return center+outward*(.025*math.cos(phase))+across*(.010*math.sin(2*phase)+filament)
-for strand in range(3):
-    pts=[braid_point(math.tau*i/264,strand) for i in range(265)]
-    obj=detail_tube('interlaced crown lock',pts,.0125,portrait_hair,crown,sides=10)
-    colors=obj.data.color_attributes.new(name='Tint',type='BYTE_COLOR',domain='POINT')
-    for i,item in enumerate(colors.data):
-        t=.3+.20*math.sin((i%10)*2.3)+.08*math.sin(i//10*.17+strand)
-        item.color=(*mix((.28,.135,.037),(.58,.36,.13),t),1)
+sculpted_portrait(head, crown)
 # Lay the lace onto the dress surface so it follows the shoulders instead of floating.
 def dress_front(x,z):
     for low,high in zip(dress,dress[1:]):
@@ -130,4 +113,4 @@ merge_palette()
 bpy.context.scene.render.engine='CYCLES'; bpy.context.scene.cycles.samples=32
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(BASE/'assets-source/hero/hero.blend'))
-bpy.ops.export_scene.gltf(filepath=str(BASE/'public/assets/characters/hero.glb'),export_format='GLB')
+bpy.ops.export_scene.gltf(filepath=str(BASE/'public/assets/characters/hero.glb'),export_format='GLB',export_extras=True)
