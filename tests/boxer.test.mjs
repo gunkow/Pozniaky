@@ -49,3 +49,16 @@ test('boxer compresses into a deliberate landing and settles back into his guard
   assert.ok(hero.root.getObjectByName('Forearm.L').rotation.x < -1.5);
   hero.dispose();
 });
+
+test('boxer disposes a shared texture once and removes its scene objects',async()=>{
+  const scene=new THREE.Scene(),hero=await createHero({scene,character:'boxer'}),texture=new THREE.Texture();
+  let mesh; hero.root.traverse(o=>{ if(o.isMesh && !mesh) mesh=o; });
+  mesh.material.map=texture; mesh.material.normalMap=texture;
+  let textures=0,materials=0,geometries=0;
+  texture.addEventListener('dispose',()=>textures++);
+  mesh.material.addEventListener('dispose',()=>materials++);
+  mesh.geometry.addEventListener('dispose',()=>geometries++);
+  hero.dispose();
+  assert.equal(textures,1); assert.equal(materials,1); assert.equal(geometries,1);
+  assert.equal(scene.children.length,0);
+});

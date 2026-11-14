@@ -168,9 +168,10 @@ export async function createHero({ scene, character = 'hero' }) {
     tip.position.copy(end);
   }
   function dispose() {
-    scene.remove(root,braid); const geometries=new Set(),materials=new Set();
+    scene.remove(root,braid); const geometries=new Set(),materials=new Set(),textures=new Set();
     for(const group of [root,braid]) group.traverse(o=>{ if(o.geometry) geometries.add(o.geometry); if(o.material) (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m)); });
-    geometries.forEach(g=>g.dispose()); materials.forEach(m=>m.dispose());
+    materials.forEach(m=>{ for(const value of Object.values(m)) if(value?.isTexture) textures.add(value); });
+    geometries.forEach(g=>g.dispose()); materials.forEach(m=>m.dispose()); textures.forEach(t=>t.dispose());
   }
   braid.visible=false;
   return { root, update, getBraidOrigin, dispose,

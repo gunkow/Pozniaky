@@ -1,9 +1,10 @@
 import bpy, math, sys
 from pathlib import Path
+from mathutils import Matrix
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE/'assets-source/hero'))
-from portrait import portrait, merge_palette, smooth_profiles, gauss, tube as detail_tube, mesh as detail_mesh
+from portrait import merge_palette, smooth_profiles, gauss, tube as detail_tube, mesh as detail_mesh
 OUT = BASE / 'assets-source/boxer'
 OUT.mkdir(parents=True, exist_ok=True)
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
@@ -12,7 +13,8 @@ def mat(name, rgb, rough=.75):
     m=bpy.data.materials.new(name); m.diffuse_color=(*rgb,1); m.use_nodes=True
     p=m.node_tree.nodes.get('Principled BSDF'); p.inputs['Base Color'].default_value=(*rgb,1); p.inputs['Roughness'].default_value=rough
     return m
-skin=mat('warm skin',(.51,.278,.181)); shade=mat('facial shadows',(.36,.18,.12)); blue=mat('deep Ukrainian blue',(.012,.14,.42)); yellow=mat('champion yellow',(.98,.64,.025)); white=mat('ivory boxing wraps',(.88,.87,.79)); seam=mat('wrap seams',(.60,.59,.53)); boot=mat('navy boxing boots',(.022,.038,.068))
+# Match the body's pigment to the imported lower-neck texture in linear RGB.
+skin=mat('warm skin',(.423,.184,.122)); shade=mat('facial shadows',(.30,.12,.075)); blue=mat('deep Ukrainian blue',(.012,.14,.42)); yellow=mat('champion yellow',(.98,.64,.025)); white=mat('ivory boxing wraps',(.88,.87,.79)); seam=mat('wrap seams',(.60,.59,.53)); boot=mat('navy boxing boots',(.022,.038,.068))
 
 def pivot(name,pos,parent=None):
     o=bpy.data.objects.new(name,None); bpy.context.collection.objects.link(o); o.parent=parent; o.location=pos; return o
@@ -52,14 +54,11 @@ def anatomy(p,a):
     chest+=.009*gauss(abs(x),z,.21,.23,.037,.13)
     rear=.012*gauss(abs(x),z,.17,.41,.09,.10)-.006*gauss(x,z,0,.33,.014,.20)
     return x,y-chest*front+rear*back,z
-profile('muscular torso',[(-.10,0,0,.24,.14),(.02,0,0,.245,.145),(.17,0,0,.27,.155),(.30,0,0,.32,.175),(.42,0,0,.36,.18),(.50,0,.005,.33,.15),(.56,0,.005,.22,.115),(.60,0,0,.105,.09)],skin,torso,72,anatomy)
-profile('neck',[(.55,0,0,.105,.09),(.60,0,0,.099,.09),(.66,0,.002,.099,.094),(.72,0,.003,.107,.096)],skin,torso)
+profile('muscular torso',[(-.10,0,0,.24,.14),(.02,0,0,.245,.145),(.17,0,0,.27,.155),(.30,0,0,.32,.175),(.42,0,0,.36,.18),(.50,0,.005,.33,.15),(.56,0,.005,.22,.115),(.60,0,0,.095,.09)],skin,torso,72,anatomy)
 for side in (-1,1):
-    detail_tube('neck tendon',[(side*(.078-.037*t),-.074-.017*t,.69-.12*t) for t in [i/20 for i in range(21)]],.003,skin,torso)
     ball('subtle chest areola',(side*.167,-.176,.355),(.012,.003,.009),shade,torso,16,8)
 ball('navel',(0,-.157,.12),(.006,.002,.009),shade,torso,12,8)
 head=pivot('Head',(0,0,.72),torso)
-portrait(head,False)
 # Shorts and wide gold waistband.
 profile('boxing shorts',[(-.15,0,0,.235,.145),(-.12,0,0,.26,.16),(.015,0,0,.25,.15),(.05,0,0,.245,.145)],blue,torso)
 profile('gold waistband',[(.015,0,0,.252,.153),(.075,0,0,.248,.15)],yellow,torso)
@@ -139,8 +138,18 @@ for obj in list(bpy.context.scene.objects):
         for vertex in obj.data.vertices: vertex.co.x *= .94; vertex.co.z *= 1.152
 # Bandage anchor in exported Three.js Forearm.L/R local space: (0, -0.39168, 0.012).
 merge_palette()
+# Import after palette merging and body proportion baking to preserve the portrait's UVs and normals.
+bpy.ops.import_scene.gltf(filepath=str(OUT/'klitschko-head.glb'))
+portrait=bpy.data.objects['Klitschko_Head']
+assert portrait.type=='MESH' and portrait.data.uv_layers.active
+portrait.parent=head; portrait.location=(0,.015,-.201)
+bpy.context.view_layer.update()
+scale=(2.450304-portrait.matrix_world.translation.z)/max(v.co.z for v in portrait.data.vertices)
+portrait.data.transform(Matrix.Scale(scale,4))
+portrait['portrait_source']='Politics Pack Caricature / Klishko_low_face_1_0'
+assert abs(max((portrait.matrix_world @ v.co).z for v in portrait.data.vertices)-2.450304)<1e-5
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'boxer.blend'))
-bpy.ops.export_scene.gltf(filepath=str(BASE/'public/assets/characters/boxer.glb'),export_format='GLB')
+bpy.ops.export_scene.gltf(filepath=str(BASE/'public/assets/characters/boxer.glb'),export_format='GLB',export_extras=True)
 
 # Review separately: Blender --background --python assets-source/hero/render-check.py -- boxer

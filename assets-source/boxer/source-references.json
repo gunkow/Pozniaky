@@ -1,5 +1,5 @@
 {
-  "character": "Vitali Klitschko; playful authored likeness, not a scan",
+  "character": "Vitali Klitschko; supplied low-poly caricature head on the authored boxer body",
   "references": [
     {
       "local": ".local/character-references/klitschko-teschke-2014.jpg",
@@ -9,12 +9,22 @@
       "license": "CC BY-SA 3.0 DE",
       "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/",
       "observed": "Broad squared jaw, straight broad nose, low heavy brows, hooded brown eyes, firm horizontal mouth, forehead folds and short dark hair with lighter temples."
+    },
+    {
+      "local": "assets-source/boxer/klitschko-head.glb",
+      "source_file": "c9e18ff74aad4a4fbf2d94b28595581b.glb",
+      "source_sha256": "44dbdf59564ff1aa6da1837630d9a93b58f9bb4bf4a7e90e100e6a37b9485080",
+      "title": "Politics Pack Caricature - Lowpoly 3D Model",
+      "source_mesh": "Klishko_low_face_1_0",
+      "provided_by": "user",
+      "license_note": "The supplied description permits using these models in projects; an author and a named license were not supplied.",
+      "preparation": "Extracted the head and neck, normalized its neck-base origin and forward axis, corrected the source normal coordinate frame, and repaired the mouth artifact. Original UV color texture stays embedded."
     }
   ],
   "build": "/Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/build-boxer.py",
   "review": "/Applications/Blender.app/Contents/MacOS/Blender --background --python assets-source/hero/render-check.py -- boxer",
-  "asset_method": "All geometry and vertex colours are procedural and authored. Photos are viewed as proportion references only. No source photograph, sampled photo colour, projected photograph, or image texture is packaged in the GLB or blend.",
-  "shared_builder": "assets-source/hero/portrait.py",
+  "asset_method": "The body, articulated pivots, wraps, boots and clothing remain procedural with vertex colors. The imported Klitschko head uses its supplied UV-mapped color texture; corrected authored normals preserve the low-poly geometry and smooth shading.",
+  "shared_builder": "assets-source/hero/portrait.py (body palette and surface helpers only)",
   "render_source": "Review renders import the exported GLB, including its actual vertex colours and materials; cameras, lights and review poses are never saved into the assets.",
   "software": "Blender 5.3.0; no added dependencies or network access during generation/runtime.",
   "final_renders": [
@@ -28,8 +38,14 @@
     "assets-source/boxer/flight.png"
   ],
   "remaining_visual_limits": [
-    "Authored stylized likeness with fixed facial expression.",
-    "Rigid articulated joints remain visible at extreme bends."
+    "Fixed facial expression and supplied low-resolution hair texture.",
+    "Rigid articulated body joints remain visible at extreme bends."
   ],
-  "old_render_backups": ".local/character-references/before/boxer/"
+  "old_render_backups": ".local/character-references/before/boxer/",
+  "source_asset": "assets-source/boxer/klitschko-head.glb is the prepared authoring source; rebuilding the boxer needs no Downloads or generated files.",
+  "head_repairs": {
+    "normal_frame": "Extracted Blender normals (x, y, z) -> (-x, -z, -y).",
+    "mouth": "One folded triangle: vertex 2351 reflected across edge 2051-2341 by 3.9 mm. UVs and texture unchanged.",
+    "topology": "4185 vertices, 7480 triangles; no subdivision."
+  }
 }

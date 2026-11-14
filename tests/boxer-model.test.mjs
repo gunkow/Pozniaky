@@ -35,7 +35,8 @@ function checkModel(model) {
 
 test('GLB has grounded 2.45m boxer and articulated matching joints', async () => {
   const data=await readFile(new URL('../public/assets/characters/boxer.glb',import.meta.url));
-  const model=(await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')).scene;
+  const loader=new GLTFLoader().register(()=>({name:'test-texture',loadTexture:()=>Promise.resolve(new THREE.Texture())}));
+  const model=(await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')).scene;
   checkModel(model);
   const bounds=new THREE.Box3().setFromObject(model);
   assert.ok(Math.abs(bounds.max.y-2.450304)<.00001,'existing boxer height is unchanged');
@@ -46,21 +47,66 @@ test('GLB has grounded 2.45m boxer and articulated matching joints', async () =>
     assert.ok(part.quaternion.angleTo(new THREE.Quaternion())<1e-6, `${name} exports at rest`);
     assert.deepEqual(part.scale.toArray(),[1,1,1], `${name} has baked proportions`);
   }
+  const head=joint(model,'Head'), portrait=model.getObjectByName('Klitschko_Head');
+  assert.ok(portrait?.isMesh, 'imported portrait head exists');
+  assert.equal(portrait.parent,head, 'portrait is attached to the head pivot');
+  assert.equal(portrait.userData.portrait_source,'Politics Pack Caricature / Klishko_low_face_1_0');
+  assert.ok(head.position.distanceTo(new THREE.Vector3(0,.8294401168823242,0))<1e-6, 'head pivot position is unchanged');
+  const headMeshes=[]; head.traverse(o=>{ if(o.isMesh) headMeshes.push(o); });
+  assert.deepEqual(headMeshes,[portrait], 'old procedural face, hair and eyes are removed');
+  assert.ok(portrait.material.map?.isTexture, 'portrait uses a texture');
   let triangles=0;
   model.traverse(o=>{
     if(!o.isMesh) return;
     triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
-    assert.equal(o.geometry.attributes.color.count,o.geometry.attributes.position.count,'authored colour survives export');
-    for(const key of ['normal','color']) assert.ok(o.geometry.attributes[key].array.every(Number.isFinite),key);
+    const attributes=o.geometry.attributes;
+    for(const key of o===portrait?['normal','uv']:['normal','color']) {
+      assert.equal(attributes[key]?.count,attributes.position.count,`${o.name}: ${key} covers every vertex`);
+      assert.ok(attributes[key].array.every(Number.isFinite),`${o.name}: finite ${key}`);
+    }
+    if(attributes.uv) assert.ok(attributes.uv.array.every(Number.isFinite),`${o.name}: finite uv`);
+    if(o!==portrait) assert.ok((Array.isArray(o.material)?o.material:[o.material]).every(m=>m.vertexColors),`${o.name}: body uses vertex colors`);
   });
   assert.ok(triangles<120000,`boxer triangle budget: ${triangles}`);
+  const geometry=portrait.geometry, position=geometry.attributes.position, normal=geometry.attributes.normal, index=geometry.index;
+  let matching=0, faces=0;
+  const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), face=new THREE.Vector3(), average=new THREE.Vector3(), vertexNormal=new THREE.Vector3();
+  for(let i=0;i<(index?.count??position.count);i+=3) {
+    const x=index?index.getX(i):i, y=index?index.getX(i+1):i+1, z=index?index.getX(i+2):i+2;
+    a.fromBufferAttribute(position,x); b.fromBufferAttribute(position,y); c.fromBufferAttribute(position,z);
+    face.subVectors(b,a).cross(c.sub(a));
+    if(face.lengthSq()<1e-20) continue;
+    average.fromBufferAttribute(normal,x).add(vertexNormal.fromBufferAttribute(normal,y)).add(vertexNormal.fromBufferAttribute(normal,z));
+    faces++; if(face.dot(average)>0) matching++;
+  }
+  assert.ok(faces>0 && matching/faces>.95, `portrait normals match outward faces: ${matching}/${faces}`);
+  const pivot=head.getWorldPosition(new THREE.Vector3());
+  let point, distance=0;
+  for(let i=0;i<position.count;i++) {
+    const candidate=portrait.localToWorld(new THREE.Vector3().fromBufferAttribute(position,i));
+    if(candidate.distanceToSquared(pivot)>distance) { point=candidate; distance=candidate.distanceToSquared(pivot); }
+  }
+  const localPoint=portrait.worldToLocal(point.clone()), pitch=.35;
+  const expected=head.localToWorld(head.worldToLocal(point.clone()).applyAxisAngle(new THREE.Vector3(1,0,0),pitch));
+  head.rotation.x=pitch; model.updateMatrixWorld(true);
+  const pitched=portrait.localToWorld(localPoint);
+  assert.ok(pitched.distanceTo(point)>.02, 'head pitch moves the portrait');
+  assert.ok(pitched.distanceTo(expected)<1e-6, 'portrait follows the head pivot rotation');
+  head.rotation.x=0; model.updateMatrixWorld(true);
   const fore=joint(model,'Forearm.R'), origin=fore.localToWorld(new THREE.Vector3(...BOXER_BANDAGE_ORIGIN));
   joint(model,'Arm.R').rotation.x=-1; fore.rotation.x=-1.55; model.updateMatrixWorld(true);
   const moved=fore.localToWorld(new THREE.Vector3(...BOXER_BANDAGE_ORIGIN));
   assert.ok(origin.distanceTo(moved)>.2,'exported bandage anchor follows the articulated arm');
   assert.ok(new THREE.Box3().setFromObject(fore).containsPoint(moved));
   const json=JSON.parse(data.subarray(20,20+data.readUInt32LE(12)).toString());
-  assert.equal((json.images||[]).length,0,'no source photograph is embedded');
+  assert.equal(json.images?.length,1,'one portrait image is embedded');
+  const image=json.images[0], view=json.bufferViews[image.bufferView];
+  assert.equal(image.mimeType,'image/png');
+  assert.equal(image.uri,undefined,'portrait image has no external URI');
+  assert.ok(view && view.buffer===0 && view.byteLength>8, 'portrait image has an embedded buffer view');
+  assert.ok((view.byteOffset||0)+view.byteLength<=json.buffers[0].byteLength, 'portrait image fits in the embedded buffer');
+  const binOffset=20+data.readUInt32LE(12)+8+(view.byteOffset||0);
+  assert.deepEqual([...data.subarray(binOffset,binOffset+8)],[137,80,78,71,13,10,26,10], 'embedded image has a PNG signature');
   assert.ok((json.buffers||[]).every(buffer=>!buffer.uri),'asset loads entirely offline');
 });
 
