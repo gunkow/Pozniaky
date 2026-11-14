@@ -24,18 +24,19 @@ function clearLine(a,b,obstacles,margin) {
 // A bounded local detour is only needed after a fall; ordinary walkers use the existing safe route.
 export function findReturnPath(start,route,obstacles,margin) {
   const progress=projection(start,route), target=sampleSegment(route.a,route.b,progress);
+  const detour=24;
   const local=obstacles.filter(o=>{
     const ring=o.footprint||o.points;if(!ring?.length) return false;
     const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
-    return Math.max(...xs)>=Math.min(start[0],target[0])-16 && Math.min(...xs)<=Math.max(start[0],target[0])+16 &&
-      Math.max(...zs)>=Math.min(start[1],target[1])-16 && Math.min(...zs)<=Math.max(start[1],target[1])+16;
+    return Math.max(...xs)>=Math.min(start[0],target[0])-detour-margin && Math.min(...xs)<=Math.max(start[0],target[0])+detour+margin &&
+      Math.max(...zs)>=Math.min(start[1],target[1])-detour-margin && Math.min(...zs)<=Math.max(start[1],target[1])+detour+margin;
   });
   if(clearLine(start,target,local,margin)) return {points:[target],progress};
   if(!groundClear(start,local,margin)||Math.hypot(target[0]-start[0],target[1]-start[1])>64) return null;
   const open=[{x:0,z:0,point:start,cost:0,score:0,parent:null}], best=new Map([['0,0',0]]);
-  // shortcut: detours beyond 12 m may remain unrecovered; use a navigation mesh for long walls.
-  const minX=Math.min(0,target[0]-start[0])-12,maxX=Math.max(0,target[0]-start[0])+12;
-  const minZ=Math.min(0,target[1]-start[1])-12,maxZ=Math.max(0,target[1]-start[1])+12;
+  // shortcut: detours beyond 24 m may remain unrecovered; expand the bounded search if longer walls are common.
+  const minX=Math.min(0,target[0]-start[0])-detour,maxX=Math.max(0,target[0]-start[0])+detour;
+  const minZ=Math.min(0,target[1]-start[1])-detour,maxZ=Math.max(0,target[1]-start[1])+detour;
   for(let visited=0;open.length && visited<1200;visited++) {
     let at=0;for(let i=1;i<open.length;i++) if(open[i].score<open[at].score) at=i;
     const current=open.splice(at,1)[0];

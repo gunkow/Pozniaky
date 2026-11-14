@@ -137,6 +137,67 @@ test('return routes detour around walls rather than crossing footprints',()=>{
   assert.deepEqual(before,[0,0]);
 });
 
+test('return routes reach around a 40 m wall without crossing it',()=>{
+  const wall={footprint:[[1,-20],[3,-20],[3,20],[1,20]]};
+  const start=[4,0],path=findReturnPath(start,{a:[0,-10],b:[0,10],length:20},[wall],.35);
+  assert.ok(path,'a route exists around either end of the wall');
+  let before=start;
+  for(const next of path.points) {
+    for(let i=0;i<=20;i++) assert.ok(groundClear(before.map((v,j)=>v+(next[j]-v)*i/20),[wall],.34));
+    before=next;
+  }
+  assert.deepEqual(before,[0,0]);
+});
+
+test('long detours avoid water beyond the old search area and fail safely inside an enclosed courtyard',()=>{
+  const wall={footprint:[[1,-20],[3,-20],[3,20],[1,20]]};
+  const water={points:[[-2,20],[6,20],[6,26],[-2,26]]};
+  const start=[4,0],route={a:[0,-10],b:[0,10],length:20},obstacles=[wall,water];
+  const path=findReturnPath(start,route,obstacles,.35);
+  assert.ok(path);let before=start;
+  for(const next of path.points) {
+    for(let i=0;i<=20;i++) assert.ok(groundClear(before.map((v,j)=>v+(next[j]-v)*i/20),obstacles,.34));
+    before=next;
+  }
+  assert.ok(path.points.some(p=>p[1]<-20),'the return route uses the dry end');
+  const courtyard={footprint:[[-6,-6],[6,-6],[6,6],[-6,6]],holes:[[[-4,-4],[4,-4],[4,4],[-4,4]]]};
+  assert.equal(findReturnPath([0,0],{a:[10,-1],b:[10,1],length:2},[courtyard],.35),null);
+});
+
+test('return routes respect concave building footprints',()=>{
+  const building={footprint:[[1,-4],[3,-4],[3,2],[5,2],[5,4],[1,4]]};
+  const start=[6,0],path=findReturnPath(start,{a:[0,-10],b:[0,10],length:20},[building],.35);
+  assert.ok(path);let before=start;
+  for(const next of path.points) {
+    for(let i=0;i<=20;i++) assert.ok(groundClear(before.map((v,j)=>v+(next[j]-v)*i/20),[building],.34));
+    before=next;
+  }
+  assert.deepEqual(before,[0,0]);
+});
+
+test('a fallen person beyond a long building gets up and returns without crossing it',()=>{
+  const wall={footprint:[[1,-20],[3,-20],[3,20],[1,20]]};
+  const f=setup({obstacles:[wall]});
+  try {
+    f.world.createCollider(RAPIER.ColliderDesc.cuboid(1,5,20).setTranslation(2,5,0));
+    f.player.body.setLinvel({x:0,y:0,z:0},true);f.world.step();f.player.body.setLinvel({x:300,y:0,z:0},true);
+    f.step();assert.equal(f.people.metrics().npcHits,1);
+    const body=f.world.getRigidBody(f.people.snapshot()[0].bodyHandle);
+    body.setTranslation({x:4.5,y:2,z:0},true);body.setLinvel({x:0,y:0,z:0},true);body.setAngvel({x:0,y:0,z:0},true);
+    f.people.afterStep(dt,f.player);f.player.reset(new THREE.Vector3(-20,1.05,0));f.people.resetPlayer();
+    let previous=f.people.snapshot()[0].position,getup=false,returning=false;
+    for(let i=0;i<4200;i++) {
+      f.step();const p=f.people.snapshot()[0];
+      assert.ok(Math.hypot(...p.position.map((v,j)=>v-previous[j]))<.6,'recovery does not teleport');
+      if(p.mode==='return') assert.ok(groundClear([p.position[0],p.position[2]],[wall],p.radius+.03));
+      getup ||= p.mode==='getup';returning ||= p.mode==='return';previous=p.position;
+      if(returning && p.mode==='walk') break;
+    }
+    assert.ok(getup && returning);assert.equal(f.people.snapshot()[0].mode,'walk');
+    assert.equal(f.people.metrics().npcBodies,0);
+  } finally {f.dispose();}
+});
+
 test('a person knocked against a courtyard wall escapes inward and recovers',()=>{
   const courtyard={footprint:[[-5,-5],[5,-5],[5,5],[-5,5]],holes:[[[-3,-3],[3,-3],[3,3],[-3,3]]]};
   const f=setup({speed:120,obstacles:[courtyard]});
