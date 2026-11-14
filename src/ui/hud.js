@@ -1,4 +1,21 @@
+import { inRing, segmentDistance } from '../life/routes.js';
+
 const modeNames = { ground: 'На своїх двох', air: 'Вільний політ', swing: 'Тримайся коси', pull: 'До самого даху', wallrun: 'По стіні', mantle: 'На дах' };
+
+export function locationName(city, position) {
+  const point = [position.x, position.z];
+  for (const lake of city.waterAreas || []) {
+    if (lake.name && (inRing(point, lake.points) || lake.points.some((a,i) => segmentDistance(point,a,lake.points[(i+1)%lake.points.length]) < 25))) return lake.name;
+  }
+  let nearest = 'Над Позняками', distance = 110;
+  for (const road of city.roads || []) if (road.name) {
+    for (let i=1;i<road.points.length;i++) {
+      const d=segmentDistance(point,road.points[i-1],road.points[i]);
+      if (d<distance) { nearest=road.name; distance=d; }
+    }
+  }
+  return nearest;
+}
 
 export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
   host.innerHTML = `
@@ -18,7 +35,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
       <button class="start" id="start">Полетіли <span>↗</span></button>
       <p class="start-hint">Затисни ліву кнопку миші, щоб зачепитися.<br>Відпусти — і продовжуй політ.</p>
       <details class="settings"><summary>Керування та налаштування</summary>
-        <dl><dt>WASD / Shift</dt><dd>Ходити / бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd>Коса й розгойдування</dd><dt>ПКМ утримувати</dt><dd>Підтягнутися до зачепу</dd><dt>E / R</dt><dd>Взаємодія / повернення на дах</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
+        <dl><dt>WASD / Shift</dt><dd>Ходити / бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd>Коса й розгойдування</dd><dt>ПКМ утримувати</dt><dd>Підтягнутися до зачепу</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>E / R</dt><dd>Взаємодія / повернення на дах</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
         <label>Деталізація <select id="quality"><option value="high">Висока</option><option value="medium">Збалансована</option><option value="low">Легка</option></select></label>
         <label>Звук <input id="volume" type="range" min="0" max="1" step="0.05" value="0.45" aria-label="Гучність" /></label>
         <button class="reset" id="reset">Повернутися на стартовий дах</button>
@@ -31,7 +48,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
   $('quality').addEventListener('change', (event) => onQuality(event.target.value));
   $('volume').addEventListener('input', (event) => onVolume(Number(event.target.value)));
   const context = $('map').getContext('2d');
-  let toastUntil = 0, city, mapLast = 0;
+  let toastUntil = 0, city, places = [], mapLast = 0;
 
   function map(position, heading) {
     if (!city) return;
@@ -53,6 +70,14 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
       if (Math.abs(building.center.x - position.x) > 350 || Math.abs(building.center.z - position.z) > 350) continue;
       drawPath(building.footprint, true); ctx.fill();
     }
+    for (const place of places) {
+      const [x,z]=place.point;
+      ctx.fillStyle=place.kind==='pigeons' ? '#b77b35' : '#715d88';
+      ctx.strokeStyle='#fff8e1'; ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(x,z,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#244353';ctx.font='bold 14px sans-serif';ctx.textAlign='left';
+      ctx.fillText(place.label,x+11,z+5);
+    }
     ctx.restore(); ctx.save(); ctx.translate(160, 160); ctx.rotate(-heading);
     ctx.fillStyle = '#244e63'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(0, 13); ctx.lineTo(-8, -8); ctx.lineTo(0, -3); ctx.lineTo(8, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -61,7 +86,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
 
   return {
     loading(text, progress) { $('loading-text').textContent = text; $('loading-progress').style.width = `${progress * 100}%`; },
-    ready(value) { city = value; host.classList.add('ready'); },
+    ready(value, localPlaces = []) { city = value; places = localPlaces; host.classList.add('ready'); },
     paused(value, hasPlayed) {
       host.classList.toggle('paused', value); host.classList.toggle('playing', !value);
       $('menu').hidden = !value;
@@ -86,14 +111,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume }) {
       }
       $('interaction').textContent = interaction; $('interaction').classList.toggle('show', !!interaction);
       if (now > toastUntil) $('toast').classList.remove('show');
-      if (city?.landmarks?.length) {
-        let closest, distance = Infinity;
-        for (const landmark of city.landmarks) {
-          const d = Math.hypot(landmark.position.x - state.position.x, landmark.position.z - state.position.z);
-          if (d < distance) { closest = landmark; distance = d; }
-        }
-        $('place-name').textContent = closest && distance < 650 ? closest.label : 'Над Позняками';
-      }
+      if (city) $('place-name').textContent = locationName(city,state.position);
       if (now - mapLast > 180) { map(state.position, state.heading || 0); mapLast = now; }
     },
   };

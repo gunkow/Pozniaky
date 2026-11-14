@@ -149,6 +149,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const facadeMaterials = palette.map(c => material(c));
   const batches = palette.map(() => []);
   const buildings = [], colliderBuildings = new Map(), anchorPoints = [];
+  const farFacades = new Map();
   const windows = [], balconies = [], openBalconyCandidates = [], acCandidates = [], seams = [], bands = [], parapets = [], rooftopUnits = [], canopies = [], plaques = [], priorityRoofs = [];
   let spawnCandidate = null;
   for (let n = 0; n < data.buildings.length; n++) {
@@ -192,7 +193,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       }
       if (f.priority === 1 && f.height > 15 && largest.area > 100 && (!spawnCandidate || largest.area > spawnCandidate.area)) spawnCandidate = largest;
     }
-    if (f.priority === 1 && quality !== 'low' && f.height >= 6) {
+    if (f.height >= 6) {
       let entrance = null;
       for (const ring of [f.points, ...(f.holes || [])]) for (let i = 0; i < ring.length; i++) {
         const a = ring[i], b = ring[(i+1)%ring.length];
@@ -200,6 +201,19 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         const normal = wallOutsideNormal(f, a, b);
         if (!normal || length < 1) continue;
         const [nx,nz] = normal, angle = Math.atan2(nx, nz);
+        if (cols) {
+          const wall = new THREE.PlaneGeometry(length, f.height);
+          const color = new THREE.Color(palette[bucket]);
+          wall.setAttribute('color',new THREE.Float32BufferAttribute(Array.from({length:4},()=>color.toArray()).flat(),3));
+          const uv = wall.getAttribute('uv');
+          for (let j=0; j<uv.count; j++) uv.setXY(j, uv.getX(j)*length/3.4, uv.getY(j)*f.height/3.1);
+          wall.rotateY(angle);
+          wall.translate((a[0]+b[0])/2+nx*0.025, f.height/2, (a[1]+b[1])/2+nz*0.025);
+          const key = `${Math.floor((a[0]+b[0])/400)},${Math.floor((a[1]+b[1])/400)}`;
+          if (!farFacades.has(key)) farFacades.set(key, { near: [], distant: [] });
+          farFacades.get(key)[f.priority === 1 ? 'near' : 'distant'].push(wall);
+        }
+        if (f.priority !== 1) continue;
         const at = (t,y,offset,sx,sy,sz) => [a[0]+(b[0]-a[0])*t+nx*offset, y, a[1]+(b[1]-a[1])*t+nz*offset, angle,sx,sy,sz];
         parapets.push(at(0.5, f.height+0.35, 0, length, 0.7, 0.18));
         if (!cols) continue;
@@ -249,25 +263,53 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
     add(roofGeometry, material('#a59f91', { side: THREE.DoubleSide }));
   }
   // Details are grouped spatially so both frustum culling and distance LOD remain effective.
-  const detailTiles = new Map();
-  function detailInstances(name, geometry, mat, entries, distance = 750) {
+  const detailTiles = new Map(), tileSize = 200, tileRadius = Math.SQRT2 * tileSize / 2;
+  function getTile(key) {
+    if (!detailTiles.has(key)) {
+      const [x,z] = key.split(',').map(Number);
+      const tile = { group: new THREE.Group(), x: (x+0.5)*tileSize, z: (z+0.5)*tileSize, distances: [], facade: null };
+      detailTiles.set(key, tile); group.add(tile.group);
+    }
+    return detailTiles.get(key);
+  }
+  if (farFacades.size) {
+    const pixels = new Uint8Array(64*64*4);
+    for (let y=0; y<64; y++) for (let x=0; x<64; x++) {
+      const frame = x >= 14 && x < 50 && y >= 13 && y < 52;
+      const glass = x >= 17 && x < 47 && y >= 16 && y < 49 && (x < 31 || x > 33);
+      const color = glass ? [118,150,157] : frame ? [245,243,235] : y < 2 ? [215,211,203] : [255,255,255];
+      pixels.set([...color,255], (y*64+x)*4);
+    }
+    const texture = new THREE.DataTexture(pixels,64,64);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = THREE.SRGBColorSpace; texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.needsUpdate = true;
+    textures.push(texture);
+    const facadeMaterial = material('#ffffff', { map: texture, vertexColors: true, side: THREE.DoubleSide });
+    for (const [key, layers] of farFacades) for (const [layer, parts] of Object.entries(layers)) {
+      if (!parts.length) continue;
+      const geometry = mergeGeometries(parts); parts.forEach(g => g.dispose());
+      geometries.push(geometry);
+      const mesh = new THREE.Mesh(geometry, facadeMaterial); mesh.name = layer === 'near' ? 'distant facades' : 'district facades'; mesh.receiveShadow = true;
+      const tile = getTile(key);
+      if (layer === 'near') tile.facade = mesh;
+      tile.group.add(mesh);
+    }
+  }
+  function detailInstances(name, geometry, mat, entries, distance = 300) {
     geometries.push(geometry);
     const tiles = new Map();
     for (const e of entries) {
-      const key = `${Math.floor(e[0]/500)},${Math.floor(e[2]/500)}`;
+      const key = `${Math.floor(e[0]/tileSize)},${Math.floor(e[2]/tileSize)}`;
       if (!tiles.has(key)) tiles.set(key, []);
       tiles.get(key).push(e);
     }
     const dummy = new THREE.Object3D();
     for (const [key, items] of tiles) {
-      let tile = detailTiles.get(key);
-      if (!tile) {
-        const [x,z] = key.split(',').map(Number);
-        tile = { group: new THREE.Group(), x: (x+0.5)*500, z: (z+0.5)*500, distances: [] };
-        detailTiles.set(key, tile); group.add(tile.group);
-      }
+      const tile = getTile(key);
       const mesh = new THREE.InstancedMesh(geometry, mat, items.length);
       mesh.name = name;
+      mesh.userData.buildingDetail = !name.startsWith('tree ') && !name.includes('chestnut');
       items.forEach(([x,y,z,angle,sx,sy,sz], i) => {
         dummy.position.set(x,y,z); dummy.rotation.set(0,angle,0); dummy.scale.set(sx,sy,sz);
         dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
@@ -374,11 +416,16 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const waterAreas = data.water.map(({points,name}) => ({points,name}));
   const landmarks = data.water.filter(w => w.name).map(w => ({ label: w.name, position: new THREE.Vector3(w.points[0][0], 0, w.points[0][1]) }));
   return { group, buildings, colliderBuildings, anchorPoints, spawn, spawnTarget, roads: data.roads, paths: data.paths, waterAreas, bounds, landmarks, origin: data.origin,
+    setQuality(value) { quality = value; },
     update(dt, playerPosition) {
       if (!playerPosition) return;
+      const facadeDistance = quality === 'high' ? 300 : 160;
       for (const tile of detailTiles.values()) {
         const distance = Math.hypot(tile.x-playerPosition.x, tile.z-playerPosition.z);
-        for (const [mesh, limit] of tile.distances) mesh.visible = distance < limit + 355;
+        for (const [mesh, limit] of tile.distances) mesh.visible = mesh.userData.buildingDetail
+          ? quality !== 'low' && distance < Math.min(limit, facadeDistance) + tileRadius
+          : distance < limit * (quality === 'high' ? 1 : .65) + tileRadius && (quality !== 'low' || !mesh.name.includes('blossoms'));
+        if (tile.facade) tile.facade.visible = quality === 'low' || distance >= facadeDistance + tileRadius;
       }
     },
     dispose() { for (const collider of colliders) world.removeCollider(collider, true); group.removeFromParent(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); }

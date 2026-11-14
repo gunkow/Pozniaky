@@ -82,24 +82,31 @@ export async function createHero({ scene }) {
     const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:colors[s],roughness:.65})); mesh.frustumCulled=false; braid.add(mesh); geometries.push(geometry);
   }
   const tip=new THREE.Mesh(new THREE.SphereGeometry(.065,12,8),new THREE.MeshStandardMaterial({color:0xc69546,roughness:.7})); tip.name='BraidTip'; braid.add(tip);
-  let time=0, extension=0, lastAnchor=new THREE.Vector3(), hasAnchor=false;
+  let time=0, extension=0, lastAnchor=new THREE.Vector3(), hasAnchor=false, landing=0;
   const origin=new THREE.Vector3(), end=new THREE.Vector3(), dir=new THREE.Vector3(), u=new THREE.Vector3(1,0,0), v=new THREE.Vector3(), reference=new THREE.Vector3(), point=new THREE.Vector3();
   function getBraidOrigin(target) { root.updateWorldMatrix(true,true); return rig.Head.localToWorld(target.set(0,.30,0)); }
   function update(dt,state) {
     dt=Math.max(0,Math.min(dt,.1)); time+=dt;
     root.position.set(state.position.x,state.position.y-1.05,state.position.z); root.rotation.y=state.heading || 0;
     const moving=state.grounded && (state.speed || 0)>.15, stride=Math.sin(time*(state.speed>4?11:7))*Math.min((state.speed||0)/4,1);
-    const air=!state.grounded, swing=state.mode==='swing', pull=state.mode==='pull';
+    const air=!state.grounded, swing=state.mode==='swing', pull=state.mode==='pull', wallrun=state.mode==='wallrun', mantle=state.mode==='mantle';
+    landing=Math.max(landing*Math.exp(-dt*9),Math.min((state.landImpact||0)/24,.45));
+    const runStride=wallrun ? Math.sin(time*13)*.8 : stride*.65;
     const blend=1-Math.exp(-dt*12), pose=(name, axis, value)=>{ if(rig[name]) rig[name].rotation[axis]+=(value-rig[name].rotation[axis])*blend; };
-    pose('Leg.L','x',air ? -.35 : stride*.65); pose('Leg.R','x',air ? .45 : -stride*.65);
-    pose('Shin.L','x',air ? .55 : Math.max(0,-stride)*.7); pose('Shin.R','x',air ? .75 : Math.max(0,stride)*.7);
-    pose('Arm.L','x',swing||pull ? -2.5 : air ? -1.0 : -stride*.55); pose('Arm.R','x',swing||pull ? -2.7 : air ? -.75 : stride*.55);
-    pose('Forearm.L','x',pull ? -.9 : -.2); pose('Forearm.R','x',pull ? -.9 : -.2);
+    pose('Leg.L','x',mantle ? -1.1 : wallrun || !air ? runStride : -.35);
+    pose('Leg.R','x',mantle ? -.5 : wallrun || !air ? -runStride : .45);
+    pose('Shin.L','x',mantle ? 1.45 : air ? .55 : Math.max(0,-stride)*.7+landing);
+    pose('Shin.R','x',mantle ? 1.2 : air ? .75 : Math.max(0,stride)*.7+landing);
+    pose('Arm.L','x',swing||pull||mantle ? -2.5 : wallrun ? -runStride*.8-.4 : air ? -1.0 : -stride*.55);
+    pose('Arm.R','x',swing||pull||mantle ? -2.7 : wallrun ? runStride*.8-.4 : air ? -.75 : stride*.55);
+    pose('Forearm.L','x',pull||mantle ? -.9 : -.2); pose('Forearm.R','x',pull||mantle ? -.9 : -.2);
     const velocity=state.velocity, heading=state.heading || 0;
     const forward=velocity ? velocity.x*Math.sin(heading)+velocity.z*Math.cos(heading) : 0;
     const sideways=velocity ? velocity.x*Math.cos(heading)-velocity.z*Math.sin(heading) : 0;
-    pose('Torso','x',pull ? -.22 : swing ? .18+THREE.MathUtils.clamp(forward*.012,-.2,.2) : Math.min(state.landImpact||0,4)*.12);
-    pose('Torso','z',swing || pull ? THREE.MathUtils.clamp(-sideways*.012,-.2,.2) : 0);
+    const wallSide=state.wallNormal ? -(state.wallNormal.x*Math.cos(heading)-state.wallNormal.z*Math.sin(heading)) : 0;
+    pose('Torso','x',mantle ? .35 : wallrun ? .17 : pull ? -.22 : swing ? .18+THREE.MathUtils.clamp(forward*.012,-.2,.2) : landing);
+    pose('Torso','z',wallrun ? -wallSide*.23 : swing || pull ? THREE.MathUtils.clamp(-sideways*.012,-.2,.2) : 0);
+    pose('Arm.L','z',wallrun && wallSide<0 ? -.55 : 0); pose('Arm.R','z',wallrun && wallSide>0 ? .55 : 0);
     pose('Head','z',moving ? Math.sin(time*3)*.025 : 0);
     getBraidOrigin(origin);
     if (state.anchor) { lastAnchor.copy(state.anchor); hasAnchor=true; }

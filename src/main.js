@@ -2,6 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createCity } from './world/city.js';
+import { createStreets } from './world/streets.js';
 import { createHero } from './characters/hero.js';
 import { createTraversal } from './player/traversal.js';
 import { createLife } from './life/index.js';
@@ -15,7 +16,7 @@ const canvas = document.querySelector('#game');
 const host = document.querySelector('#interface');
 const sound = createSound();
 let paused = true, hasPlayed = false, ready = false, quality = 'high';
-let renderer, scene, camera, world, city, hero, player, follow, life, sun, sky;
+let renderer, scene, camera, world, city, streets, hero, player, follow, life, sun, sky;
 let accumulator = 0, elapsed = 0, lastTime = 0, hudTime = 0, frame = 0;
 let startYaw = 0.6;
 const timings = [];
@@ -113,6 +114,7 @@ function render(now) {
   hero.update(dt, player.state);
   follow.update(dt, player);
   city.update(dt, player.state.position);
+  streets.update(dt, player.state.position);
   const p = player.state.position;
   sun.position.set(p.x - 180, p.y + 250, p.z - 110); sun.target.position.set(p.x, p.y - 5, p.z);
   sky.position.copy(camera.position);
@@ -146,6 +148,7 @@ async function boot() {
     world = new RAPIER.World({ x: 0, y: -22, z: 0 }); world.timestep = FIXED_STEP;
     hud.loading('Розставляємо справжні будинки…', 0.3);
     city = await createCity({ scene, world, RAPIER, quality });
+    streets = createStreets({ scene, world, RAPIER, city });
     hud.loading('Заплітаємо косу…', 0.63);
     hero = await createHero({ scene });
     player = createTraversal({ world, RAPIER, camera, scene, city, input });
@@ -165,7 +168,7 @@ async function boot() {
     life = createLife({ scene, city, onMessage: text => { hud.toast(text, 5); sound.coo(); } });
     life.update(0.016, player.state, 0);
     world.step(); player.afterStep(FIXED_STEP); hero.update(FIXED_STEP, player.state);
-    ready = true; hud.ready(city); hud.paused(true, false); hud.loading('Можна летіти', 1);
+    ready = true; hud.ready(city, life.places); hud.paused(true, false); hud.loading('Можна летіти', 1);
     setupDebug();
     requestAnimationFrame(render);
   } catch (error) {
@@ -176,7 +179,7 @@ async function boot() {
 
 function setupDebug() {
   window.__POZ__ = {
-    scene, world, city, hero, player, input, camera, renderer, life,
+    scene, world, streets, city, hero, player, input, camera, renderer, life,
     snapshot: () => ({ ready, paused, frame, quality, position: player.state.position.toArray(), velocity: player.state.velocity.toArray(), mode: player.state.mode,
       grounded: player.state.grounded, anchor: player.state.anchor?.toArray() || null, candidate: player.state.candidateAnchor?.toArray() || null,
       ropeLength: player.state.ropeLength, buildings: city.buildings.length, ...metrics, life: life.metrics() }),

@@ -79,3 +79,21 @@ test('long braid has bounded twist, slack only when available, and a responsive 
   assert.equal(hero.root.getObjectByName('Crown').rotation.y,0);
   hero.dispose();
 });
+
+test('parkour poses use the wall side, tuck for mantling, and recover on landing', async () => {
+  const hero=await createHero({scene:new THREE.Scene()});
+  const state={position:new THREE.Vector3(0,5,0),heading:0,velocity:new THREE.Vector3(0,0,7),speed:7,grounded:false,mode:'wallrun',wallNormal:new THREE.Vector3(1,0,0),anchor:null};
+  for(let i=0;i<5;i++) hero.update(.1,state);
+  assert.ok(hero.root.getObjectByName('Arm.L').rotation.z < -.4);
+  assert.ok(hero.root.getObjectByName('Torso').rotation.z > .15);
+  state.mode='mantle';state.wallNormal=null;
+  for(let i=0;i<5;i++) hero.update(.1,state);
+  assert.ok(hero.root.getObjectByName('Leg.L').rotation.x < -.9);
+  assert.ok(hero.root.getObjectByName('Arm.L').rotation.x < -2.3);
+  state.mode='ground';state.grounded=true;state.speed=0;state.landImpact=12;
+  hero.update(.1,state);state.landImpact=0;
+  for(let i=0;i<20;i++) hero.update(.1,state);
+  assert.ok(Math.abs(hero.root.getObjectByName('Arm.L').rotation.z)<.001);
+  assert.ok(Math.abs(hero.root.getObjectByName('Torso').rotation.z)<.001);
+  hero.dispose();
+});

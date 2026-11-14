@@ -36,6 +36,11 @@ test('life populates a real local city, offers grain only at ground level, and d
   assert.ok(m.pedestrians>0 && m.pigeons>0 && m.cars>0 && m.grandma && m.feeder);
   const group=scene.getObjectByName('Ambient life');
   assert.ok(group.children.some(o=>o.isInstancedMesh && o.name==='Pigeon wings'));
+  const instances=group.children.filter(o=>o.isInstancedMesh);
+  assert.ok(instances.length<40,'crowds and pigeons remain batched');
+  for(const [name,count] of [['Pedestrian heads',m.pedestrians],['Walking legs',m.pedestrians*2],['Pedestrian eyes',m.pedestrians*2],['Pigeon bodies',m.pigeons],['Pigeon wings',m.pigeons*2]]) {
+    assert.equal(group.getObjectByName(name).count,count,name);
+  }
   const feeder=group.getObjectByName('Pigeon feeder'), balcony=group.getObjectByName('Grandma balcony');
   assert.ok(feeder && balcony);
   assert.ok(Math.hypot(feeder.position.x-spawn.x,feeder.position.z-spawn.z)<60);
@@ -52,6 +57,10 @@ test('life populates a real local city, offers grain only at ground level, and d
   const wings=group.getObjectByName('Pigeon wings'); const matrix=new THREE.Matrix4(); wings.getMatrixAt(0,matrix);
   life.update(.1,state,1.1); const after=new THREE.Matrix4(); wings.getMatrixAt(0,after);
   assert.notDeepEqual(matrix.elements,after.elements,'nearby player makes pigeons animate');
+  for(const mesh of instances) for(let i=0;i<mesh.count;i++) {
+    mesh.getMatrixAt(i,matrix);
+    assert.ok(matrix.elements.every(Number.isFinite),`${mesh.name} instance ${i} has a finite transform`);
+  }
   life.dispose(); assert.equal(scene.children.length,0);
 });
 

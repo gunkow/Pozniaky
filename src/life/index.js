@@ -11,7 +11,7 @@ export function createLife({scene, city, onMessage = () => {}}) {
   const skin=mat('#d7a17d'), dark=mat('#343b40'), white=mat('#e9e3d4'), grey=mat('#7a8388'), wing=mat('#535e67'), glass=mat('#83a6ad'), metal=mat('#bbb7a8');
   const clothing=['#55766d','#b26d59','#4d6179','#bd9c69','#8b7485','#7e8760'].map(mat);
   const carColors=['#c2c9c4','#aa6551','#547489','#d5c8a6'].map(mat);
-  const sphere=new THREE.SphereGeometry(1,10,7), box=new THREE.BoxGeometry(1,1,1), cone=new THREE.ConeGeometry(1,1,6); geometries.push(sphere,box,cone);
+  const sphere=new THREE.SphereGeometry(1,10,7), box=new THREE.BoxGeometry(1,1,1), cone=new THREE.ConeGeometry(1,1,6), limb=new THREE.CylinderGeometry(.65,1,1,7); geometries.push(sphere,box,cone,limb);
   const dummy=new THREE.Object3D();
   function batch(geo,material,count,name) {
     if(!count) return null;
@@ -67,8 +67,9 @@ export function createLife({scene, city, onMessage = () => {}}) {
     const x=feeder[0]+Math.cos(angle)*radius,z=feeder[1]+Math.sin(angle)*radius;
     if(groundClear([x,z],localObstacles,.4)) birds.push({x,z,phase:random()*6.28,angle:random()*6.28, flight:0});
   }
-  const personBody=clothing.map((m,i)=>batch(sphere,m,pedestrians.filter(p=>p.color===i).length,'Pedestrian clothing'));
-  const personHead=batch(sphere,skin,pedestrians.length,'Pedestrian heads'), personLeg=batch(sphere,dark,pedestrians.length*2,'Walking legs'), personArm=batch(sphere,skin,pedestrians.length*2,'Walking arms'), personShoes=batch(sphere,dark,pedestrians.length*2,'Shoes'), personDetails=batch(box,white,pedestrians.length,'Collars');
+  const personBody=clothing.map((m,i)=>batch(limb,m,pedestrians.filter(p=>p.color===i).length,'Pedestrian clothing'));
+  const personHead=batch(sphere,skin,pedestrians.length,'Pedestrian heads'), personLeg=batch(limb,dark,pedestrians.length*2,'Walking legs'), personArm=batch(limb,skin,pedestrians.length*2,'Walking arms'), personShoes=batch(sphere,dark,pedestrians.length*2,'Shoes'), personDetails=batch(box,white,pedestrians.length,'Collars');
+  const personHair=batch(sphere,dark,pedestrians.length,'Pedestrian hair'), personEyes=batch(sphere,dark,pedestrians.length*2,'Pedestrian eyes');
   const grainMesh=batch(sphere,mat('#d5b96f'),birds.length*2,'Scattered grain');
   const birdBody=batch(sphere,grey,birds.length,'Pigeon bodies'), birdHead=batch(sphere,grey,birds.length,'Pigeon heads'), birdWings=batch(sphere,wing,birds.length*2,'Pigeon wings'), birdTail=batch(cone,wing,birds.length,'Pigeon tails'), birdBeak=batch(cone,dark,birds.length,'Pigeon beaks');
   const cars=[];
@@ -87,12 +88,23 @@ export function createLife({scene, city, onMessage = () => {}}) {
   }));
   const feederGroup=new THREE.Group(); feederGroup.name='Pigeon feeder'; group.add(feederGroup);
   function part(parent,geo,material,pos,scale,rot=0) { const m=new THREE.Mesh(geo,material); m.position.set(...pos);m.scale.set(...scale);m.rotation.y=rot; m.castShadow=true;parent.add(m);return m; }
+  let feedingArm=null;
   if(feeder) {
     feederGroup.position.set(feeder[0],0,feeder[1]);
-    part(feederGroup,sphere,clothing[1],[0,1.18,0],[.28,.39,.18]); part(feederGroup,sphere,skin,[0,1.69,0],[.17,.21,.16]);
-    part(feederGroup,sphere,white,[0,1.84,-.03],[.18,.09,.16]);
-    for(const s of [-1,1]) {part(feederGroup,sphere,dark,[s*.13,.44,0],[.105,.44,.11]);part(feederGroup,sphere,clothing[1],[s*.32,1.13,.12],[.08,.27,.08],s*.3);}
-    part(feederGroup,box,white,[.42,.85,.24],[.23,.3,.1]);
+    part(feederGroup,limb,clothing[1],[0,1.17,0],[.31,.7,.2]); part(feederGroup,sphere,skin,[0,1.66,0],[.16,.2,.15]);
+    part(feederGroup,sphere,white,[0,1.81,-.04],[.17,.09,.15]);
+    for(const s of [-1,1]) {
+      part(feederGroup,limb,dark,[s*.12,.46,0],[.1,.82,.1]);
+      part(feederGroup,sphere,dark,[s*.12,.07,.055],[.1,.07,.16]);
+      part(feederGroup,sphere,dark,[s*.055,1.68,.14],[.018,.022,.014]);
+    }
+    const bagArm=part(feederGroup,limb,clothing[1],[-.29,1.14,.02],[.075,.5,.075]); bagArm.rotation.z=-.16;
+    part(feederGroup,sphere,skin,[-.33,.87,.04],[.065,.075,.065]);
+    part(feederGroup,box,white,[-.36,.68,.08],[.26,.32,.14]);
+    part(feederGroup,box,dark,[-.36,.86,.08],[.14,.035,.04]);
+    feedingArm=new THREE.Group(); feedingArm.position.set(.25,1.42,.02); feederGroup.add(feedingArm);
+    const sleeve=part(feedingArm,limb,clothing[1],[.08,-.2,.12],[.075,.46,.075]); sleeve.rotation.set(-.5,0,.35);
+    part(feedingArm,sphere,skin,[.16,-.39,.23],[.075,.07,.08]);
   }
   let balcony=null;
   const buildings=(city.buildings||[]).filter(b=>b.priority===1 && b.height>=9 && b.footprint?.length>=3).sort((a,b)=>Math.hypot(a.center.x-spawn.x,a.center.z-spawn.z)-Math.hypot(b.center.x-spawn.x,b.center.z-spawn.z));
@@ -108,7 +120,7 @@ export function createLife({scene, city, onMessage = () => {}}) {
     }
     if(best && (!balcony || best.dist<balcony.dist)) balcony={...best,y:Math.min(b.height-2.4,Math.max(3.1,Math.round((spawn.y-1.05)/3.1)*3.1-3.1))};
   }
-  let grandma=null;
+  let grandma=null, wavingArm=null;
   if(balcony) {
     const g=new THREE.Group(); g.name='Grandma balcony'; group.add(g); g.position.set(balcony.mid[0],balcony.y,balcony.mid[1]);
     g.rotation.y=Math.atan2(balcony.outside[0]-balcony.mid[0],balcony.outside[1]-balcony.mid[1]);
@@ -116,9 +128,19 @@ export function createLife({scene, city, onMessage = () => {}}) {
     for(const x of [-1.45,-.72,0,.72,1.45]) part(g,box,metal,[x,.45,1.35],[.045,.9,.045]);
     for(const x of [-1.45,1.45]) part(g,box,metal,[x,.9,.65],[.05,.05,1.4]);
     grandma=new THREE.Group(); g.add(grandma); grandma.position.set(-.35,0,.75);
-    part(grandma,sphere,clothing[4],[0,1.13,0],[.26,.36,.16]); part(grandma,sphere,clothing[4],[0,.65,0],[.31,.34,.2]); part(grandma,sphere,skin,[0,1.61,0],[.16,.2,.15]);
-    part(grandma,sphere,white,[0,1.74,-.03],[.17,.105,.15]);
-    for(const s of [-1,1]) {part(grandma,sphere,dark,[s*.11,.22,0],[.075,.22,.085]);part(grandma,sphere,clothing[4],[s*.27,1.17,.06],[.07,.25,.07]);}
+    part(grandma,limb,clothing[4],[0,1.12,0],[.29,.65,.18]); part(grandma,limb,clothing[4],[0,.63,0],[.34,.5,.22]);
+    part(grandma,box,white,[0,.72,.2],[.36,.48,.025]);
+    part(grandma,sphere,white,[0,1.62,-.035],[.19,.23,.16]); part(grandma,sphere,skin,[0,1.61,.08],[.14,.17,.11]);
+    for(const s of [-1,1]) {
+      part(grandma,sphere,dark,[s*.05,1.64,.181],[.016,.02,.012]);
+      part(grandma,limb,dark,[s*.11,.2,0],[.075,.4,.085]);
+      const shawl=part(grandma,limb,white,[s*.15,1.29,.13],[.07,.44,.035]); shawl.rotation.z=s*.55;
+    }
+    part(grandma,limb,clothing[4],[-.27,1.1,.03],[.07,.48,.07]);
+    part(grandma,sphere,skin,[-.27,.85,.03],[.06,.065,.06]);
+    wavingArm=new THREE.Group(); wavingArm.position.set(.25,1.37,0); grandma.add(wavingArm);
+    const sleeve=part(wavingArm,limb,clothing[4],[.16,.11,.04],[.07,.4,.07]); sleeve.rotation.z=-1;
+    part(wavingArm,sphere,skin,[.32,.22,.08],[.07,.08,.06]);
     part(g,box,white,[.75,1.75,.35],[.8,.65,.025],0);part(g,box,clothing[2],[1.24,1.68,.35],[.25,.48,.025]);
   }
   const lines=['Ой, а я думала, то знову пакет полетів!', 'Ви там обережно, білизна ще мокра!', 'Таксі дорожчає, а люди знаходять вихід.', 'Передайте голубам: борг за насіння записаний!'];
@@ -131,7 +153,9 @@ export function createLife({scene, city, onMessage = () => {}}) {
       const close=Math.hypot(dx,dy,dz)<13 && dx*(balcony.outside[0]-balcony.mid[0])+dz*(balcony.outside[1]-balcony.mid[1])>0;
       if(close && !lastClose && cooldown<=0) {onMessage(lines[Math.floor(random()*lines.length)]);cooldown=18;}
       lastClose=close; grandma.rotation.z=close?.12*Math.sin(time*4):.02*Math.sin(time*1.5);
+      wavingArm.rotation.z=close?.45*Math.sin(time*5):-.35;
     }
+    if(feedingArm) feedingArm.rotation.x=grain>0?-.45+.35*Math.sin(time*5):.12*Math.sin(time*1.5);
     const counters=clothing.map(()=>0), pedestrianPositions=[];
     pedestrians.forEach((p,i)=>{
       p.progress+=p.direction*p.speed*dt/p.route.length;
@@ -139,11 +163,12 @@ export function createLife({scene, city, onMessage = () => {}}) {
       const [x,z]=sampleSegment(p.route.a,p.route.b,p.progress); pedestrianPositions.push([x,z]);
       const angle=Math.atan2((p.route.b[0]-p.route.a[0])*p.direction,(p.route.b[1]-p.route.a[1])*p.direction), swing=Math.sin(time*7+p.phase);
       const c=Math.cos(angle),s=Math.sin(angle), at=(lx,lz)=>[x+lx*c+lz*s,z-lx*s+lz*c];
-      put(personBody[p.color],counters[p.color]++,x,1.12,z,.24,.36,.15,angle);put(personHead,i,x,1.67,z,.16,.2,.15,angle);
-      let v=at(0,.145);put(personDetails,i,v[0],1.36,v[1],.19,.045,.035,angle);
-      for(let side=0;side<2;side++) {const sign=side?1:-1, stride=swing*sign, j=i*2+side; v=at(sign*.115,stride*.10);put(personLeg,j,v[0],.45,v[1],.085,.43,.09,angle,stride*.35);v=at(sign*.12,stride*.18+.06);put(personShoes,j,v[0],.08,v[1],.095,.07,.16,angle);v=at(sign*.29,-stride*.09);put(personArm,j,v[0],1.1,v[1],.065,.26,.065,angle,-stride*.35);}
+      put(personBody[p.color],counters[p.color]++,x,1.13,z,.27,.72,.17,angle);put(personHead,i,x,1.67,z,.16,.2,.15,angle);
+      let v=at(0,-.025);put(personHair,i,v[0],1.82,v[1],.165,.085,.15,angle);
+      v=at(0,.16);put(personDetails,i,v[0],1.4,v[1],.19,.045,.035,angle);
+      for(let side=0;side<2;side++) {const sign=side?1:-1, stride=swing*sign, j=i*2+side; v=at(sign*.055,.145);put(personEyes,j,v[0],1.69,v[1],.016,.02,.012,angle);v=at(sign*.115,stride*.10);put(personLeg,j,v[0],.46,v[1],.095,.82,.095,angle,stride*.28);v=at(sign*.12,stride*.20+.06);put(personShoes,j,v[0],.08,v[1],.095,.07,.16,angle);v=at(sign*.26,-stride*.07);put(personArm,j,v[0],1.13,v[1],.07,.52,.07,angle,-stride*.28);}
     });
-    [...personBody,personHead,personLeg,personArm,personShoes,personDetails].forEach(finish);
+    [...personBody,personHead,personLeg,personArm,personShoes,personDetails,personHair,personEyes].forEach(finish);
     birds.forEach((b,i)=>{
       const distance=player?Math.hypot(player.x-b.x,player.z-b.z,player.y-1.05):999;
       if(distance<5 && b.flight<=0) b.flight=4+i*.09;
@@ -154,7 +179,7 @@ export function createLife({scene, city, onMessage = () => {}}) {
       const peck=!flying && Math.sin(time*3+b.phase)>0, sn=Math.sin(angle),cs=Math.cos(angle);
       put(birdBody,i,x,y,z,.14,.13,.25,angle);put(birdHead,i,x+sn*.18,y+(peck?-.03:.13),z+cs*.18,.095,.095,.095,angle);put(birdBeak,i,x+sn*.27,y+(peck?-.05:.12),z+cs*.27,.035,.11,.035,angle,Math.PI/2);
       put(birdTail,i,x-sn*.22,y-.015,z-cs*.22,.13,.24,.09,angle,-Math.PI/2);
-      for(let side=0;side<2;side++) {const sign=side?1:-1, flap=flying?Math.sin(time*15+b.phase)*.9:0;put(birdWings,i*2+side,x+cs*sign*.13,y,z-sn*sign*.13,.075,.12,.19,angle,0,sign*flap);}
+      for(let side=0;side<2;side++) {const sign=side?1:-1, flap=flying?Math.sin(time*15+b.phase)*.85:1.25, reach=flying?.27:.1, offset=.1+Math.cos(flap)*reach;put(birdWings,i*2+side,x+cs*sign*offset,y+Math.sin(flap)*reach,z-sn*sign*offset,flying?.3:.12,.035,.17,angle,0,sign*flap);}
     });
     [birdBody,birdHead,birdBeak,birdTail,birdWings,grainMesh].forEach(finish);
     const cc=carColors.map(()=>0);
@@ -182,5 +207,8 @@ export function createLife({scene, city, onMessage = () => {}}) {
   function metrics() {return {pedestrians:pedestrians.length,pigeons:birds.length,cars:cars.length,feeder:!!feeder,grandma:!!grandma,grain:grain>0};}
   function dispose() {group.removeFromParent();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}
   update(0,{position:new THREE.Vector3(1e6,1e6,1e6)},0);
-  return {update,interact,getInteraction,metrics,dispose};
+  const places=[];
+  if(feeder) places.push({kind:'pigeons',label:'Голуби',point:feeder});
+  if(balcony) places.push({kind:'grandma',label:'Бабуся',point:balcony.mid});
+  return {update,interact,getInteraction,metrics,dispose,places};
 }

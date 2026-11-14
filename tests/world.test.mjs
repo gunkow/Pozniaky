@@ -32,13 +32,28 @@ test('city creates matching colliders and a supported roof spawn, then disposes'
     assert.equal(city.colliderBuildings.size, city.buildings.length);
     assert.ok(city.anchorPoints.length > 1500);
     assert.ok(city.spawn.y > 16);
-    let windowCount = 0, detailMeshes = [];
-    city.group.traverse(o => { if (o.isInstancedMesh) { detailMeshes.push(o); if (o.name === 'window glass') windowCount += o.count; } });
+    let windowCount = 0, detailMeshes = [], facades = [];
+    city.group.traverse(o => { if (o.name === 'distant facades') facades.push(o); if (o.isInstancedMesh) { detailMeshes.push(o); if (o.name === 'window glass') windowCount += o.count; } });
     assert.ok(windowCount > 1000, 'P1 facades use instanced windows');
+    assert.ok(facades.length > 0 && facades.every(mesh => mesh.material.map?.isDataTexture));
+    assert.ok(facades.every(mesh => mesh.geometry.getAttribute('uv').count === mesh.geometry.getAttribute('position').count));
     city.update(0, {x: 1e6, z: 1e6});
     assert.ok(detailMeshes.every(mesh => !mesh.visible));
+    assert.ok(facades.every(mesh => mesh.visible), 'distant buildings retain textured walls');
     city.update(0, city.spawn);
     assert.ok(detailMeshes.some(mesh => mesh.visible));
+    assert.ok(facades.some(mesh => !mesh.visible) && facades.some(mesh => mesh.visible), 'near and distant facade LODs coexist');
+    for (const facade of facades) {
+      const windows = facade.parent.children.find(mesh => mesh.name === 'window glass');
+      if (windows) assert.notEqual(facade.visible, windows.visible, 'a tile switches between detailed and textured windows');
+    }
+    const outerFacades=[];
+    city.group.traverse(o=>{if(o.name==='district facades')outerFacades.push(o);});
+    assert.ok(outerFacades.length>0, 'district outside P1 also has readable facades');
+    city.setQuality('low'); city.update(0,city.spawn);
+    assert.ok(detailMeshes.filter(mesh=>mesh.userData.buildingDetail).every(mesh=>!mesh.visible));
+    assert.ok(facades.every(mesh=>mesh.visible), 'low detail keeps windows through textured facades');
+    city.setQuality('high'); city.update(0,city.spawn);
     world.step();
     const ray = new RAPIER.Ray({ x: city.spawn.x, y: city.spawn.y, z: city.spawn.z }, { x: 0, y: -1, z: 0 });
     const hit = world.castRay(ray, 2, true);
