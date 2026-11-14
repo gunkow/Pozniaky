@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export function createFollowCamera(camera, world, RAPIER, input) {
   const target = new THREE.Vector3(), desired = new THREE.Vector3(), direction = new THREE.Vector3();
   const look = new THREE.Vector3();
+  const clearance = new RAPIER.Ball(.22), rotation = {x:0,y:0,z:0,w:1};
   let initialized = false;
   return {
     reset() { initialized = false; },
@@ -19,16 +20,16 @@ export function createFollowCamera(camera, world, RAPIER, input) {
       direction.subVectors(desired, target);
       const wantedLength = direction.length();
       direction.normalize();
-      const hit = world.castRay(new RAPIER.Ray(target, direction), wantedLength, true, undefined, undefined, collider, body);
-      if (hit) desired.copy(target).addScaledVector(direction, Math.max(0.45, hit.timeOfImpact - 0.35));
+      const hit = world.castShape(target,rotation,direction,clearance,0,wantedLength,true,undefined,undefined,collider,body);
+      if (hit) desired.copy(target).addScaledVector(direction, Math.max(0, hit.time_of_impact - 0.04));
       if (!initialized) { camera.position.copy(desired); initialized = true; }
       camera.position.lerp(desired, 1 - Math.exp(-dt * (hit ? 24 : 8)));
       const segment = direction.subVectors(camera.position, target);
       const length = segment.length();
       if (length > 0.1) {
         segment.normalize();
-        const obstruction = world.castRay(new RAPIER.Ray(target, segment), length, true, undefined, undefined, collider, body);
-        if (obstruction) camera.position.copy(target).addScaledVector(segment, Math.max(0.35, obstruction.timeOfImpact - 0.25));
+        const obstruction = world.castShape(target,rotation,segment,clearance,0,length,true,undefined,undefined,collider,body);
+        if (obstruction) camera.position.copy(target).addScaledVector(segment, Math.max(0, obstruction.time_of_impact - 0.04));
       }
       camera.lookAt(target.copy(camera.position).add(look));
       const fov = 61 + Math.min(16, speed * 0.22);

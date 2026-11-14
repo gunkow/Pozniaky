@@ -29,7 +29,7 @@ test('fallback positions the rig and extends and retracts three persistent stran
   state.anchor=new THREE.Vector3(12,12,5); state.mode='swing'; state.grounded=false;
   for(let i=0;i<4;i++) hero.update(.1,state);
   assert.equal(braid.visible,true);
-  assert.ok(hero.root.getObjectByName('Crown').scale.x < 1);
+  assert.ok(hero.root.getObjectByName('Crown').scale.x < .5, 'crown visibly unwinds as the tether extends');
   assert.ok(braid.getObjectByName('BraidTip').position.distanceTo(state.anchor)<1e-6);
   assert.notEqual(hero.root.getObjectByName('Arm.L').rotation.x,0);
   for(let i=0;i<3;i++) { assert.equal(braid.children[i].geometry.attributes.position.array,buffers[i]); assert.ok(buffers[i].every(Number.isFinite)); }

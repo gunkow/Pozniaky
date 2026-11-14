@@ -112,8 +112,8 @@ export async function createHero({ scene }) {
     if (state.anchor) { lastAnchor.copy(state.anchor); hasAnchor=true; }
     extension=THREE.MathUtils.clamp(extension+(state.anchor?1:-1)*dt*4,0,1);
     if (rig.Crown) {
-      rig.Crown.scale.setScalar(1-extension*.12 + (state.candidateAnchor && !state.anchor ? .025*Math.sin(time*5) : 0));
-      rig.Crown.rotation.y=extension*.35;
+      rig.Crown.scale.setScalar(1-extension*.55 + (state.candidateAnchor && !state.anchor ? .025*Math.sin(time*5) : 0));
+      rig.Crown.rotation.y=extension*1.3;
     }
     braid.visible=hasAnchor && extension>.001;
     if (!braid.visible) { if (!state.anchor) hasAnchor=false; return; }

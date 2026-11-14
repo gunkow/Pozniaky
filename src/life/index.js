@@ -81,11 +81,36 @@ export function createLife({scene, city, onMessage = () => {}}) {
   }
   const carBody=carColors.map((m,i)=>batch(box,m,cars.filter(c=>c.color===i).length,'Car bodies'));
   const carCab=batch(box,glass,cars.length,'Car windows'), carWheels=batch(sphere,dark,cars.length*4,'Car wheels'), carLights=batch(box,white,cars.length*2,'Headlights');
-  // Route intersections are scheduled by a shared cycle, not traffic-light geometry.
+  // shortcut: lane crossings and a shared two-axis cycle approximate OSM junctions; use mapped signal phases for real traffic rules.
   const crossings=roadRoutes.map((r,i)=>roadRoutes.flatMap((s,j)=> {
-    if(j===i) return [];
+    if(j===i || r.line===s.line) return [];
     const t=intersection(r.a,r.b,s.a,s.b); return t===null?[]:[{at:t*r.length,axis:Math.abs(r.b[0]-r.a[0])>Math.abs(r.b[1]-r.a[1])?0:1}];
   }));
+  const signals=[];
+  roadRoutes.forEach((r,i)=>{
+    for(const crossing of crossings[i]) {
+      const at=r.direction>0?crossing.at:r.length-crossing.at;
+      if(signals.some(s=>s.route===r && Math.abs(s.at-at)<8)) continue;
+      for(const distance of [5,7,9,11]) {
+        const along=at-distance;
+        if(along<0) continue;
+        const point=sampleSegment(r.a,r.b,r.direction>0?along/r.length:1-along/r.length,-r.direction*((r.line.width||7)/4+.8));
+        if(!groundClear(point,localObstacles,.3) || roadRoutes.some(s=>segmentDistance(point,s.line.points[s.index-1],s.line.points[s.index])<(s.line.width||7)/2+.3)) continue;
+        signals.push({route:r,at,point,axis:crossing.axis}); break;
+      }
+    }
+  });
+  const signalPosts=batch(box,dark,signals.length,'Traffic signal posts'), signalHousings=batch(box,dark,signals.length,'Traffic signal housings');
+  const signalRed=batch(sphere,white,signals.length,'Traffic signal red'), signalGreen=batch(sphere,white,signals.length,'Traffic signal green');
+  const signalColor=new THREE.Color();
+  signals.forEach((signal,i)=>{
+    const [x,z]=signal.point, r=signal.route;
+    const angle=Math.atan2((r.a[0]-r.b[0])*r.direction,(r.a[1]-r.b[1])*r.direction);
+    const lx=x+Math.sin(angle)*.17, lz=z+Math.cos(angle)*.17;
+    put(signalPosts,i,x,1.25,z,.12,2.5,.12); put(signalHousings,i,x,2.55,z,.4,.85,.3,angle);
+    put(signalRed,i,lx,2.77,lz,.14,.14,.09,angle); put(signalGreen,i,lx,2.34,lz,.14,.14,.09,angle);
+  });
+  [signalPosts,signalHousings,signalRed,signalGreen].forEach(finish);
   const feederGroup=new THREE.Group(); feederGroup.name='Pigeon feeder'; group.add(feederGroup);
   function part(parent,geo,material,pos,scale,rot=0) { const m=new THREE.Mesh(geo,material); m.position.set(...pos);m.scale.set(...scale);m.rotation.y=rot; m.castShadow=true;parent.add(m);return m; }
   let feedingArm=null;
@@ -148,6 +173,8 @@ export function createLife({scene, city, onMessage = () => {}}) {
   function update(dt,state,elapsed) {
     dt=Math.max(0,Math.min(Number.isFinite(dt)?dt:0,.1)); time=Number.isFinite(elapsed)?elapsed:time+dt; cooldown=Math.max(0,cooldown-dt); grain=Math.max(0,grain-dt);
     const player=state?.position;
+    // shortcut: height above the flat street approximates player overlap; use ground geometry if roads gain elevation.
+    const streetPlayer=player && Math.abs(player.y-1.05)<1.8 ? [player.x,player.z] : null;
     if(grandma && player) {
       const dx=player.x-balcony.mid[0], dz=player.z-balcony.mid[1], dy=player.y-balcony.y-1.5;
       const close=Math.hypot(dx,dy,dz)<13 && dx*(balcony.outside[0]-balcony.mid[0])+dz*(balcony.outside[1]-balcony.mid[1])>0;
@@ -158,10 +185,22 @@ export function createLife({scene, city, onMessage = () => {}}) {
     if(feedingArm) feedingArm.rotation.x=grain>0?-.45+.35*Math.sin(time*5):.12*Math.sin(time*1.5);
     const counters=clothing.map(()=>0), pedestrianPositions=[];
     pedestrians.forEach((p,i)=>{
-      p.progress+=p.direction*p.speed*dt/p.route.length;
+      const before=sampleSegment(p.route.a,p.route.b,p.progress);
+      const distance=streetPlayer?Math.hypot(streetPlayer[0]-before[0],streetPlayer[1]-before[1]):Infinity;
+      if(distance>4) p.alerted=false;
+      if(distance<2.5 && !p.alerted) {
+        p.alerted=true; p.pause=.7;
+        if(((streetPlayer[0]-before[0])*(p.route.b[0]-p.route.a[0])+(streetPlayer[1]-before[1])*(p.route.b[1]-p.route.a[1]))*p.direction>0) p.direction*=-1;
+      }
+      const dx=p.route.b[0]-p.route.a[0], dz=p.route.b[1]-p.route.a[1];
+      const forward=streetPlayer?((streetPlayer[0]-before[0])*dx+(streetPlayer[1]-before[1])*dz)*p.direction/p.route.length:Infinity;
+      const sideways=streetPlayer?Math.abs((streetPlayer[0]-before[0])*dz-(streetPlayer[1]-before[1])*dx)/p.route.length:Infinity;
+      const paused=p.pause>0 || (forward>0 && forward<1.5 && sideways<.9);
+      p.pause=Math.max(0,(p.pause||0)-dt);
+      if(!paused) p.progress+=p.direction*p.speed*dt/p.route.length;
       if(p.progress>=1 || p.progress<=0) {p.progress=THREE.MathUtils.clamp(p.progress,0,1);p.direction*=-1;}
       const [x,z]=sampleSegment(p.route.a,p.route.b,p.progress); pedestrianPositions.push([x,z]);
-      const angle=Math.atan2((p.route.b[0]-p.route.a[0])*p.direction,(p.route.b[1]-p.route.a[1])*p.direction), swing=Math.sin(time*7+p.phase);
+      const angle=paused && streetPlayer ? Math.atan2(streetPlayer[0]-x,streetPlayer[1]-z) : Math.atan2((p.route.b[0]-p.route.a[0])*p.direction,(p.route.b[1]-p.route.a[1])*p.direction), swing=paused?0:Math.sin(time*7+p.phase);
       const c=Math.cos(angle),s=Math.sin(angle), at=(lx,lz)=>[x+lx*c+lz*s,z-lx*s+lz*c];
       put(personBody[p.color],counters[p.color]++,x,1.13,z,.27,.72,.17,angle);put(personHead,i,x,1.67,z,.16,.2,.15,angle);
       let v=at(0,-.025);put(personHair,i,v[0],1.82,v[1],.165,.085,.15,angle);
@@ -182,6 +221,14 @@ export function createLife({scene, city, onMessage = () => {}}) {
       for(let side=0;side<2;side++) {const sign=side?1:-1, flap=flying?Math.sin(time*15+b.phase)*.85:1.25, reach=flying?.27:.1, offset=.1+Math.cos(flap)*reach;put(birdWings,i*2+side,x+cs*sign*offset,y+Math.sin(flap)*reach,z-sn*sign*offset,flying?.3:.12,.035,.17,angle,0,sign*flap);}
     });
     [birdBody,birdHead,birdBeak,birdTail,birdWings,grainMesh].forEach(finish);
+    const greenAxis=Math.floor(time/7)%2;
+    signals.forEach((signal,i)=>{
+      const green=greenAxis===signal.axis;
+      signalRed.setColorAt(i,signalColor.set(green?'#3a0b0b':'#ff2920'));
+      signalGreen.setColorAt(i,signalColor.set(green?'#39ff64':'#0b3514'));
+    });
+    if(signalRed?.instanceColor) signalRed.instanceColor.needsUpdate=true;
+    if(signalGreen?.instanceColor) signalGreen.instanceColor.needsUpdate=true;
     const cc=carColors.map(()=>0);
     cars.forEach((car,i)=>{
       const r=car.route, direction=r.direction, current=trafficPoint(car);
@@ -189,10 +236,10 @@ export function createLife({scene, city, onMessage = () => {}}) {
       const length=Math.hypot(target[0]-current[0],target[1]-current[1]);
       const ux=length?(target[0]-current[0])/length:(r.b[0]-r.a[0])/r.length*direction, uz=length?(target[1]-current[1])/length:(r.b[1]-r.a[1])/r.length*direction;
       // Cars give way to people already crossing or about to step into their lane.
-      let step=trafficStep(current,[ux,uz],car.speed*dt,cars.filter(other=>other!==car).map(trafficPoint),pedestrianPositions);
+      let step=trafficStep(current,[ux,uz],car.speed*dt,cars.filter(other=>other!==car).map(trafficPoint),streetPlayer?[...pedestrianPositions,streetPlayer]:pedestrianPositions);
       if(!car.turn) for(const crossing of crossings[roadRoutes.indexOf(r)]) {
         const d=(direction>0?crossing.at:r.length-crossing.at)-car.position;
-        if(d>=0 && d<6 && Math.floor(time/7)%2!==crossing.axis) step=Math.min(step,Math.max(0,d-3));
+        if(d>=0 && d<6 && greenAxis!==crossing.axis) step=Math.min(step,Math.max(0,d-3));
       }
       advanceTraffic(car,step,links);
       const [x,z]=trafficPoint(car), angle=Math.atan2(ux,uz), c=Math.cos(angle),s=Math.sin(angle), at=(lx,lz)=>[x+lx*c+lz*s,z-lx*s+lz*c];

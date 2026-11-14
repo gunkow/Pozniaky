@@ -4,8 +4,10 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createCity, lonLatToWorld, wallOutsideNormal } from '../src/world/city.js';
+import { inRing } from '../src/life/routes.js';
 
 const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
+await RAPIER.init();
 
 test('OSM data covers the planned district and preserves height provenance', () => {
   assert.match(data.attribution, /OpenStreetMap/);
@@ -21,7 +23,6 @@ test('OSM data covers the planned district and preserves height provenance', () 
 });
 
 test('city creates matching colliders and a supported roof spawn, then disposes', async () => {
-  await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   const scene = new THREE.Scene();
   const oldFetch = globalThis.fetch;
@@ -29,7 +30,7 @@ test('city creates matching colliders and a supported roof spawn, then disposes'
   try {
     const city = await createCity({ scene, world, RAPIER, quality: 'high' });
     assert.equal(city.buildings.length, data.buildings.length);
-    assert.equal(city.colliderBuildings.size, city.buildings.length);
+    assert.equal(new Set(city.colliderBuildings.values()).size, city.buildings.length);
     assert.ok(city.anchorPoints.length > 1500);
     assert.ok(city.spawn.y > 16);
     let windowCount = 0, detailMeshes = [], facades = [];
@@ -38,7 +39,10 @@ test('city creates matching colliders and a supported roof spawn, then disposes'
     assert.ok(facades.length > 0 && facades.every(mesh => mesh.material.map?.isDataTexture));
     assert.ok(facades.every(mesh => mesh.geometry.getAttribute('uv').count === mesh.geometry.getAttribute('position').count));
     city.update(0, {x: 1e6, z: 1e6});
-    assert.ok(detailMeshes.every(mesh => !mesh.visible));
+    assert.ok(detailMeshes.filter(mesh=>mesh.name!=='landmark facade').every(mesh => !mesh.visible));
+    assert.equal(detailMeshes.filter(mesh=>mesh.name==='landmark facade' && mesh.visible).length,2,'landmark windows remain visible at a distance');
+    assert.deepEqual(city.waterAreas,data.water,'lake islands survive city integration');
+    assert.equal(city.group.getObjectByName('lakes and shores').children.filter(mesh=>mesh.name.startsWith('water:')).length,data.water.length);
     assert.ok(facades.every(mesh => mesh.visible), 'distant buildings retain textured walls');
     city.update(0, city.spawn);
     assert.ok(detailMeshes.some(mesh => mesh.visible));
@@ -95,6 +99,22 @@ test('courtyard holes remain open in the physical footprint', async () => {
     assert.ok(!city.colliderBuildings.has(ray(0,0).collider.handle), 'courtyard must not collide with the roof');
     city.dispose();
   } finally { globalThis.fetch = oldFetch; world.free(); }
+});
+
+test('a shallow wall penetration is pushed outside the solid building', async () => {
+  const world=new RAPIER.World({x:0,y:0,z:0}),scene=new THREE.Scene(),oldFetch=globalThis.fetch;
+  const points=[[-2.99,382.16],[29.26,461.62],[45.9,454.86],[13.65,375.4]];
+  const fixture={...data,roads:[],paths:[],water:[],green:[],trees:[],buildings:[{id:'wall',points,height:49.6,priority:1}]};
+  globalThis.fetch=async()=>({ok:true,json:async()=>fixture});
+  try {
+    const city=await createCity({scene,world,RAPIER,quality:'low'});
+    const body=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(29.775-.9265*.08,10,415.13+.376*.08).setCcdEnabled(true).lockRotations());
+    world.createCollider(RAPIER.ColliderDesc.capsule(.7,.35).setFriction(0),body);
+    for(let i=0;i<30;i++)world.step();
+    const p=body.translation();
+    assert.equal(inRing([p.x,p.z],points),false,'contact recovery must push toward the exterior, not further inside');
+    city.dispose();
+  } finally {globalThis.fetch=oldFetch;world.free();}
 });
 
 

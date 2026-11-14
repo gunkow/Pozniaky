@@ -33,3 +33,15 @@ test('camera retracts before walls and remains finite beside the character', () 
   assert.ok(camera.position.toArray().every(Number.isFinite));
   world.free();
 });
+
+test('camera leaves room for the near plane when the player is already against a wall', () => {
+  const camera=new THREE.PerspectiveCamera(61,1.4,.12,1000);
+  const world=new RAPIER.World({x:0,y:0,z:0});
+  world.createCollider(RAPIER.ColliderDesc.cuboid(10,10,.5).setTranslation(0,5,-.85));
+  world.step();
+  const follow=createFollowCamera(camera,world,RAPIER,{yaw:0,pitch:0,zoom:8});
+  const state={position:new THREE.Vector3(0,1.05,0),velocity:new THREE.Vector3(),speed:0};
+  for(let i=0;i<30;i++)follow.update(1/60,{state});
+  assert.ok(camera.position.z>-.15,`camera needs clearance, got z=${camera.position.z}`);
+  world.free();
+});

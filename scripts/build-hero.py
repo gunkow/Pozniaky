@@ -56,7 +56,7 @@ rings('draped fitted dress',dress,dark,torso,48,folds)
 rings('neck',[(.56,0,0,.095,.083),(.65,0,0,.088,.079),(.72,0,0,.09,.08)],skin,torso)
 head=empty('Head',(0,0,.79),torso)
 # Oval skull narrows at cheek and jaw; a shallow, integrated nose rises from the facial surface.
-face_profiles=[(-.105,0,.012,.052,.077),(-.085,0,.008,.105,.115),(-.05,0,.005,.14,.135),(0,0,.002,.164,.151),(.06,0,0,.180,.16),(.12,0,0,.190,.164),(.18,0,.003,.187,.158),(.24,0,.006,.180,.148),(.30,0,.01,.161,.133),(.35,0,.015,.125,.105),(.39,0,.018,.06,.06)]
+face_profiles=[(-.105,0,.012,.046,.077),(-.085,0,.008,.086,.105),(-.05,0,.005,.123,.126),(0,0,.002,.151,.147),(.06,0,0,.173,.158),(.12,0,0,.181,.164),(.18,0,.003,.182,.158),(.24,0,.006,.176,.148),(.30,0,.01,.161,.133),(.35,0,.015,.125,.105),(.39,0,.018,.06,.06)]
 # Interpolate contour rings for a softer cheek and jaw silhouette.
 def smooth_profiles(profiles):
     result=[]
@@ -69,13 +69,12 @@ def smooth_profiles(profiles):
 face_profiles=smooth_profiles(face_profiles)
 def facial(p,a):
     x,y,z=p; front=max(0,-math.sin(a))**6
-    nose=.038*math.exp(-(x/.027)**2-((z-.105)/.055)**2)
-    tip=.012*math.exp(-(x/.038)**2-((z-.065)/.020)**2)
+    nose=.043*math.exp(-(x/.029)**2-((z-.105)/.060)**2)
+    tip=.016*math.exp(-(x/.038)**2-((z-.065)/.023)**2)
     return (x,y-front*(nose+tip),z)
 rings('sculpted face',face_profiles,skin,head,64,facial)
 # Back and top of scalp sit under the crown; the fringe gives the hair a side-swept hairline.
-ball('full blonde hair cap',(0,.055,.16),(.190,.16,.245),hair,head,48,32)
-ball('scalp crown', (0,.005,.371),(.10,.10,.047),hair,head,32,16)
+ball('full blonde hair cap',(0,.045,.17),(.190,.16,.245),hair,head,48,32)
 # Thin almond-shaped eye surfaces follow the head instead of projecting as eyeballs.
 def facefront(x,z):
     for i in range(len(face_profiles)-1):
@@ -83,7 +82,7 @@ def facefront(x,z):
         if lo[0]<=z<=hi[0]:
             t=(z-lo[0])/(hi[0]-lo[0]); rx=lo[3]*(1-t)+hi[3]*t; ry=lo[4]*(1-t)+hi[4]*t; cy=lo[2]*(1-t)+hi[2]*t
             front=math.sqrt(max(.01,1-(x/rx)**2))
-            nose=.038*math.exp(-(x/.027)**2-((z-.105)/.055)**2)+.012*math.exp(-(x/.038)**2-((z-.065)/.020)**2)
+            nose=.043*math.exp(-(x/.029)**2-((z-.105)/.060)**2)+.016*math.exp(-(x/.038)**2-((z-.065)/.023)**2)
             return cy-ry*front-front**6*nose
     return -.15
 # A swept scalp patch follows the forehead and joins the cap at the top.
@@ -100,8 +99,8 @@ for j in range(rows+1):
         x=nx*rx*.98
         y=facefront(x,z)-.006
         # The patch intersects the rear cap, avoiding a scalp-colored gap.
-        q=1-(x/.190)**2-((z-.16)/.245)**2
-        if q>0: y=min(y,.055-.16*math.sqrt(q)-.003)
+        q=1-(x/.190)**2-((z-.17)/.245)**2
+        if q>0: y=min(y,.045-.16*math.sqrt(q)-.003)
         verts.append((x,y,z))
 faces=[]
 for j in range(rows):
@@ -113,12 +112,12 @@ for k in range(9):
     pts=[]
     for j in range(51):
         t=j/50; x=-.15+.30*t; z=.31+.055*math.sin(math.pi*t*.85)+k*.005
-        q=1-(x/.190)**2-((z-.16)/.245)**2
-        if q>.01: pts.append((x,.055-.16*math.sqrt(q)-.002,z))
+        q=1-(x/.190)**2-((z-.17)/.245)**2
+        if q>.01: pts.append((x,.045-.16*math.sqrt(q)-.004,z))
     if len(pts)>1: tube('fine swept hair',pts,.0012,hairline,head)
 for s in (-1,1):
-    ball('ear',(s*.185,.004,.095),(.033,.025,.052),skin,head)
-    ball('pearl earring',(s*.199,-.006,.055),(.012,.011,.015),pearl,head,16,12)
+    ball('ear',(s*.177,.004,.095),(.026,.022,.045),skin,head)
+    ball('pearl earring',(s*.191,-.006,.057),(.010,.010,.012),pearl,head,16,12)
     cx=s*.079; zc=.155; width=.046
     outline=[]
     for j in range(25):
@@ -135,7 +134,7 @@ for s in (-1,1):
     for j in range(17):
         t=j/16; x=s*(.035+.09*t); z=.203+.012*math.sin(math.pi*t)+.005*t
         points.append((x,facefront(x,z)-.003,z))
-    tube('arched eyebrow',points,.0045,brow,head)
+    tube('arched eyebrow',points,.0035,brow,head)
 # A shallow lip surface creates a cupid bow without a painted-on tube.
 verts=[]
 for j in range(3):
@@ -149,64 +148,58 @@ for j in range(2):
         a=j*25+i; faces.append((a,a+1,a+26,a+25))
 mesh('shaped lips',verts,faces,lip,head)
 # Three continuous, interlaced locks wrap around the crown.
-crown=empty('Crown',(0,0,.305),head)
+crown=empty('Crown',(0,0,.325),head)
 for strand,material in enumerate((hair2,hair3,hair2)):
     pts=[]
     for i in range(289):
         a=2*math.pi*i/288; phase=9*a+strand*2*math.pi/3
-        pts.append(((.187+.015*math.cos(phase))*math.cos(a),.012+(.160+.015*math.cos(phase))*math.sin(a),.019*math.sin(phase)))
+        pts.append(((.182+.015*math.cos(phase))*math.cos(a),.012+(.150+.015*math.cos(phase))*math.sin(a),.015*math.sin(a)+.019*math.sin(phase)))
     tube('woven crown strand',pts,.021,material,crown,True)
-# Open-work embroidery on a V collar: thin ivory vines, petals and pearl centres.
+# Lay the lace onto the dress surface so it follows the shoulders instead of floating.
+def dress_front(x,z):
+    for low,high in zip(dress,dress[1:]):
+        if low[0] <= z <= high[0]:
+            t=(z-low[0])/(high[0]-low[0]); rx=low[3]*(1-t)+high[3]*t; ry=low[4]*(1-t)+high[4]*t
+            return -ry*math.sqrt(max(.02,1-(x/rx)**2))-.003
+    return -.1
 for s in (-1,1):
     vine=[]
-    for i in range(33):
-        t=i/32; vine.append((s*(.025+.23*t),-.13-.025*math.sin(math.pi*t),.52+.065*t))
-    tube('collar vine',vine,.0045,lace,torso)
-    for i in range(5):
-        t=(i+.5)/5; x=s*(.025+.23*t); z=.52+.065*t; y=-.13-.025*math.sin(math.pi*t)-.006
-        for j in range(5):
-            a=2*math.pi*j/5; points=[]
-            for q in range(17):
-                b=2*math.pi*q/16; dx=.013*math.cos(b); dz=.006*math.sin(b)
-                points.append((x+.014*math.cos(a)+dx*math.cos(a)-dz*math.sin(a),y,z+.014*math.sin(a)+dx*math.sin(a)+dz*math.cos(a)))
-            tube('lace petal',points,.0025,lace,torso,True)
-        ball('lace centre',(x,y-.002,z),(.005,.004,.005),pearl,torso,12,8)
-    for i in range(4):
-        t=(i+.45)/4; x=s*(.05+.17*t); z=.49+.05*t; y=-.156
-        tube('lace branch',[(x,y,z),(x+s*.014,y-.002,z+.027),(x+s*.022,y-.001,z+.044)],.003,lace,torso)
-        for j in range(6):
-            a=2*math.pi*j/6; pts=[]
-            for q in range(13):
-                b=2*math.pi*q/12; dx=.014*math.cos(b); dz=.007*math.sin(b)
-                pts.append((x+.014*math.cos(a)+dx*math.cos(a)-dz*math.sin(a),y-.003,z+.014*math.sin(a)+dx*math.sin(a)+dz*math.cos(a)))
-            tube('lower lace petal',pts,.0026,lace,torso,True)
-        ball('lower lace centre',(x,y-.004,z),(.005,.004,.005),pearl,torso,12,8)
-    # Continue the collar around the nape, visible from the chase camera.
-    back=[]
-    for i in range(21):
-        t=i/20; back.append((s*(.035+.20*t),.082+.045*t,.568-.002*t))
-    tube('back collar',back,.004,lace,torso)
-    for i in range(4):
-        x=s*(.065+.045*i); y=.091+.010*i; z=.565
+    for i in range(41):
+        t=i/40; x=s*(.025+.205*t); z=.435+.075*t
+        vine.append((x,dress_front(x,z),z))
+    tube('collar vine',vine,.0035,lace,torso)
+    for i in range(7):
+        t=(i+.4)/7; x=s*(.025+.205*t); z=.435+.075*t
         for j in range(5):
             a=2*math.pi*j/5; pts=[]
-            for q in range(13):
-                b=2*math.pi*q/12
-                pts.append((x+.012*math.cos(a)+.011*math.cos(b),y+.011*math.sin(a)+.006*math.sin(b),z+.002))
-            tube('back collar petal',pts,.002,lace,torso,True)
+            for q in range(17):
+                b=2*math.pi*q/16
+                px=x+.013*math.cos(a)+.012*math.cos(b)*math.cos(a)-.005*math.sin(b)*math.sin(a)
+                pz=z+.013*math.sin(a)+.012*math.cos(b)*math.sin(a)+.005*math.sin(b)*math.cos(a)
+                pts.append((px,dress_front(px,pz)-.002,pz))
+            tube('lace petal',pts,.0022,lace,torso,True)
+        ball('lace centre',(x,dress_front(x,z)-.004,z),(.004,.003,.004),pearl,torso,12,8)
+    # A narrow back seam keeps the collar legible from the chase camera.
+    pts=[]
+    for i in range(25):
+        t=i/24; x=s*(.025+.20*t); z=.505+.005*t
+        pts.append((x,-dress_front(x,z),z))
+    tube('back collar',pts,.0035,lace,torso)
     arm=empty('Arm.L' if s<0 else 'Arm.R',(s*.27,0,.47),torso)
-    rings('tailored upper sleeve',[(.045,-s*.025,0,.075,.084),(0,s*.008,0,.084,.087),(-.07,s*.035,0,.078,.082),(-.17,s*.055,0,.070,.075),(-.27,s*.063,0,.060,.065),(-.32,s*.065,0,.055,.058)],dark,arm)
+    rings('tailored upper sleeve',[(.045,-s*.025,0,.075,.084),(0,s*.008,0,.084,.087),(-.07,s*.035,0,.078,.082),(-.17,s*.055,0,.070,.075),(-.27,s*.063,0,.060,.065),(-.32,s*.065,0,.055,.058),(-.35,s*.065,0,.039,.041)],dark,arm)
     fore=empty('Forearm.L' if s<0 else 'Forearm.R',(s*.065,0,-.32),arm)
-    rings('tailored forearm',[(.012,0,0,.056,.058),(-.06,s*.005,0,.058,.060),(-.16,s*.012,0,.052,.052),(-.26,s*.017,0,.043,.043),(-.285,s*.017,0,.040,.039)],dark,fore)
+    ball('elbow', (0,0,0),(.056,.058,.060),dark,fore)
+    rings('tailored forearm',[(.012,0,0,.040,.042),(-.06,s*.005,0,.050,.052),(-.16,s*.012,0,.052,.052),(-.26,s*.017,0,.043,.043),(-.285,s*.017,0,.040,.039)],dark,fore)
     rings('hand', [(-.29,s*.017,0,.039,.035),(-.33,s*.02,-.003,.041,.027),(-.37,s*.02,-.006,.038,.021)],skin,fore,24)
     for i in range(4):
         x=s*.02+(i-1.5)*.019; length=[.038,.047,.045,.035][i]
         tube('finger',[(x,-.005,-.355),(x,-.008,-.37-length*.55),(x,-.01,-.37-length)],.008,skin,fore)
     tube('thumb',[(s*.052,-.008,-.31),(s*.068,-.018,-.345),(s*.071,-.02,-.365)],.011,skin,fore)
     leg=empty('Leg.L' if s<0 else 'Leg.R',(s*.13,0,-.17),torso)
-    rings('shaped thigh',[(.02,0,0,.105,.102),(-.10,0,0,.096,.092),(-.22,s*.005,0,.083,.080),(-.34,s*.008,-.003,.069,.068),(-.36,s*.01,-.005,.066,.065)],skin,leg)
+    rings('shaped thigh',[(.02,0,0,.105,.102),(-.10,0,0,.096,.092),(-.22,s*.005,0,.083,.080),(-.34,s*.008,-.003,.069,.068),(-.36,s*.01,-.005,.058,.057),(-.39,s*.01,-.005,.047,.046)],skin,leg)
     shin=empty('Shin.L' if s<0 else 'Shin.R',(s*.01,-.005,-.35),leg)
-    rings('shaped calf',[(.02,0,0,.067,.065),(-.06,0,0,.068,.063),(-.17,0,.004,.067,.064),(-.28,0,.006,.055,.053),(-.40,0,.003,.040,.041),(-.46,0,0,.038,.038)],skin,shin)
+    ball('knee', (0,0,0),(.067,.065,.069),skin,shin)
+    rings('shaped calf',[(.02,0,0,.045,.043),(-.06,0,0,.058,.054),(-.17,0,.004,.067,.064),(-.28,0,.006,.055,.053),(-.40,0,.003,.040,.041),(-.46,0,0,.038,.038)],skin,shin)
     # Slender low-heeled shoe; the lowest point is local Y=0 after export.
     rings('shoe upper',[(-.56,0,-.045,.049,.105),(-.545,0,-.046,.052,.112),(-.52,0,-.035,.050,.105),(-.49,0,-.012,.042,.075),(-.455,0,0,.039,.040)],shoes,shin,32)
 

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { treePositions, groundUV, chestnutFoliage } from './landscape.js';
+import { createLandmarkFacades, hasLandmarkFacade } from './facades.js';
+import { createWater } from './water.js';
 
 export function lonLatToWorld(lon, lat, origin) {
   return [(lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), (origin.lat - lat) * 111320];
@@ -156,7 +158,6 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
     return add(groundUV(merged), mat);
   }
   surfaces(data.green, groundMaterials[0], 0.005);
-  surfaces(data.water, material('#6b9fa9',{side:THREE.DoubleSide,roughness:.28}), 0.015);
   add(groundUV(lineGeometry(data.roads, 7, 0.03)), groundMaterials[1]).name='asphalt roads';
   add(groundUV(lineGeometry(data.paths, 2.1, 0.04)), groundMaterials[2]).name='paved paths';
   const palette = ['#d2c5b0', '#c3bbb0', '#c9b6a0', '#c6c4b6', '#d5c4ac', '#b9c1be'];
@@ -172,20 +173,34 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
     const shape = shapeFor(f);
     const geometry = new THREE.ExtrudeGeometry(shape, { depth: f.height, bevelEnabled: false, curveSegments: 1 });
     geometry.rotateX(-Math.PI / 2);
-    const position = geometry.getAttribute('position');
-    const indices = new Uint32Array(position.count);
-    for (let i = 0; i < indices.length; i++) indices[i] = i;
-    const collider = addCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(position.array), indices));
     const minX = Math.min(...f.points.map(p => p[0])), maxX = Math.max(...f.points.map(p => p[0]));
     const minZ = Math.min(...f.points.map(p => p[1])), maxZ = Math.max(...f.points.map(p => p[1]));
     const building = { id: f.id, center: new THREE.Vector3((minX+maxX)/2, 0, (minZ+maxZ)/2), height: f.height, footprint: f.points, holes: f.holes, address: f.address, priority: f.priority, heightSource: f.heightSource, mesh: null };
-    buildings.push(building); colliderBuildings.set(collider.handle, building);
+    buildings.push(building);
     const bucket = n % palette.length;
     batches[bucket].push({ geometry, building });
     const outer = f.points.map(([x,z]) => new THREE.Vector2(x, -z));
     const holes = (f.holes || []).map(h => h.map(([x,z]) => new THREE.Vector2(x, -z)));
     const verts = outer.concat(...holes);
     const triangles = THREE.ShapeUtils.triangulateShape(outer, holes);
+    let winding = 0, convex = !holes.length;
+    for (let i=0;i<outer.length;i++) {
+      const a=outer[i],b=outer[(i+1)%outer.length],c=outer[(i+2)%outer.length];
+      const cross=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
+      if (Math.abs(cross)<1e-5) continue;
+      if (winding && Math.sign(cross)!==winding) convex=false;
+      winding=Math.sign(cross);
+    }
+    // Solid prisms push shallow penetrations outward; thin two-sided triangle walls can trap the player inside.
+    const parts=convex?[outer]:triangles.map(tri=>tri.map(i=>verts[i]));
+    let solidParts=0;
+    for (const part of parts) {
+      const vertices=new Float32Array(part.flatMap(p=>[p.x,0,-p.y,p.x,f.height,-p.y]));
+      const desc=RAPIER.ColliderDesc.convexHull(vertices);
+      if (!desc) continue;
+      colliderBuildings.set(addCollider(desc).handle,building);solidParts++;
+    }
+    if (!solidParts) throw new Error(`Building ${f.id} has no valid collision volume`);
     let largest = null;
     for (const tri of triangles) {
       const [a,b,c] = tri.map(i => verts[i]);
@@ -215,7 +230,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         const normal = wallOutsideNormal(f, a, b);
         if (!normal || length < 1) continue;
         const [nx,nz] = normal, angle = Math.atan2(nx, nz);
-        if (cols) {
+        if (cols && !hasLandmarkFacade(f.id)) {
           const wall = new THREE.PlaneGeometry(length, f.height);
           const color = new THREE.Color(palette[bucket]);
           wall.setAttribute('color',new THREE.Float32BufferAttribute(Array.from({length:4},()=>color.toArray()).flat(),3));
@@ -231,9 +246,10 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         const at = (t,y,offset,sx,sy,sz) => [a[0]+(b[0]-a[0])*t+nx*offset, y, a[1]+(b[1]-a[1])*t+nz*offset, angle,sx,sy,sz];
         parapets.push(at(0.5, f.height+0.35, 0, length, 0.7, 0.18));
         if (!cols) continue;
+        if (ring === f.points && length > 8 && (!entrance || length > entrance.length)) entrance = {length, at};
+        if (hasLandmarkFacade(f.id)) continue;
         seams.push(at(0.015, f.height/2, 0.04, 0.075, f.height, 0.04));
         bands.push(at(0.5, Math.min(3.1, f.height-0.15), 0.05, length, 0.14, 0.06));
-        if (ring === f.points && length > 8 && (!entrance || length > entrance.length)) entrance = {length, at};
         const floors = Math.min(40, Math.floor((f.height-0.2) / 3.1));
         for (let col = 0; col < cols; col++) for (let floor = 0; floor < floors; floor++) {
           const t = (col+0.5)/cols, y = 1.6+floor*3.1;
@@ -421,11 +437,15 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   detailInstances('pink chestnut blossoms', new THREE.ConeGeometry(0.11,0.35,6), material('#e9b7bd'), flowersPink, 350);
   const spawn = spawnCandidate ? spawnCandidate.point.clone().add(new THREE.Vector3(0, 1.1, 0)) : new THREE.Vector3(0, 1.1, 0);
   const spawnTarget = selectedSpawn?.target.clone() || null;
-  const waterAreas = data.water.map(({points,name}) => ({points,name}));
+  const waterAreas = data.water;
+  const landmarkFacades = createLandmarkFacades({scene:group,buildings});
+  const water = createWater({scene:group,city:{waterAreas,buildings,roads:data.roads,paths:data.paths,spawn}});
   const landmarks = data.water.filter(w => w.name).map(w => ({ label: w.name, position: new THREE.Vector3(w.points[0][0], 0, w.points[0][1]) }));
   return { group, buildings, colliderBuildings, anchorPoints, spawn, spawnTarget, roads: data.roads, paths: data.paths, waterAreas, bounds, landmarks, origin: data.origin,
     setQuality(value) { quality = value; },
     update(dt, playerPosition) {
+      landmarkFacades.update(dt,playerPosition,quality);
+      water.update(dt,playerPosition,quality);
       if (!playerPosition) return;
       const facadeDistance = quality === 'high' ? 300 : 160;
       for (const tile of detailTiles.values()) {
@@ -436,6 +456,6 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         if (tile.facade) tile.facade.visible = quality === 'low' || distance >= facadeDistance + tileRadius;
       }
     },
-    dispose() { for (const collider of colliders) world.removeCollider(collider, true); group.removeFromParent(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); }
+    dispose() { landmarkFacades.dispose(); water.dispose(); for (const collider of colliders) world.removeCollider(collider, true); group.removeFromParent(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); }
   };
 }

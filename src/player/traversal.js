@@ -73,7 +73,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
     const distance = delta.length();
     if (distance < 0.01) return true;
     const hit = raycast(p, delta.multiplyScalar(1 / distance), distance + 0.05);
-    return !hit || (hit.collider.handle === attachedCollider && hit.timeOfImpact >= distance - 0.2);
+    return !hit || (city.colliderBuildings.get(hit.collider.handle) === city.colliderBuildings.get(attachedCollider) && hit.timeOfImpact >= distance - 0.2);
   };
   const sync = () => {
     state.position.copy(body.translation());
@@ -145,7 +145,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
         const landing = p.clone().addScaledVector(forward, wall.timeOfImpact + 0.55);
         landing.y += 2.2;
         const roof = raycast(landing, new THREE.Vector3(0, -1, 0), 2.4);
-        if (roof && roof.collider.handle === wall.collider.handle && roof.normal.y > 0.8) {
+        if (roof && city.colliderBuildings.get(roof.collider.handle) === city.colliderBuildings.get(wall.collider.handle) && roof.normal.y > 0.8) {
           landing.y -= roof.timeOfImpact - HEIGHT - 0.05;
           const rise = landing.y - p.y;
           const top = p.clone().add(new THREE.Vector3(0, rise, 0));
@@ -153,7 +153,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input }) {
           const supported = [-1, 1].every(sign => {
             const probe = landing.clone().addScaledVector(side, sign);
             const hit = raycast(probe, new THREE.Vector3(0, -1, 0), HEIGHT + 0.2);
-            return hit && hit.collider.handle === roof.collider.handle && hit.normal.y > 0.8;
+            return hit && city.colliderBuildings.get(hit.collider.handle) === city.colliderBuildings.get(roof.collider.handle) && hit.normal.y > 0.8;
           });
           if (rise > 0.1 && rise < 2.2 && supported && clearPath(p, top.clone().sub(p)) && clearPath(top, landing.clone().sub(top))) {
             mantle = { landing, height: landing.y, momentum: new THREE.Vector3(v.x, 0, v.z) };
