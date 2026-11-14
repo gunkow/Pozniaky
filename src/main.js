@@ -41,7 +41,7 @@ async function start() {
 
 function reset() {
   if (!player) return;
-  player.reset(); input.clear(); input.yaw = startYaw; input.pitch = -0.17;
+  player.reset(); life?.resetPlayer(); input.clear(); input.yaw = startYaw; input.pitch = -0.17;
   player.state.heading = startYaw; follow.reset();
   hud.toast(character === 'boxer' ? 'Знову на даху. Бинти заряджені.' : 'Знову на даху. Коса готова до польоту.');
 }
@@ -97,7 +97,7 @@ function makeSky() {
 }
 
 function physicsStep(dt) {
-  player.update(dt); world.step(); player.afterStep(dt);
+  life.beforeStep(dt,player); player.update(dt); world.step(); player.afterStep(dt); life.afterStep(dt,player);
 }
 
 function render(now) {
@@ -179,7 +179,7 @@ async function boot() {
     player.state.heading = input.yaw;
     follow.update(FIXED_STEP, player);
     hud.loading('Будимо сусідів і голубів…', 0.86);
-    life = createLife({ scene, city, onMessage: text => { hud.toast(text, 5); sound.coo(); } });
+    life = createLife({ scene, city, world, RAPIER, onMessage: text => { hud.toast(text, 5); sound.coo(); } });
     life.update(0.016, player.state, 0);
     world.step(); player.afterStep(FIXED_STEP); hero.update(FIXED_STEP, player.state);
     ready = true; hud.ready(city, life.places); hud.paused(true, false); hud.loading('Можна летіти', 1);
@@ -200,9 +200,9 @@ function setupDebug() {
     run() { paused = false; hasPlayed = true; hud.paused(false, true); },
     pause,
     reset,
-    teleport(x, y, z) { player.reset(new THREE.Vector3(x, y, z)); follow.reset(); },
+    teleport(x, y, z) { player.reset(new THREE.Vector3(x, y, z)); life.resetPlayer(); follow.reset(); },
     look(yaw, pitch = input.pitch) { input.yaw = yaw; input.pitch = pitch; follow.reset(); follow.update(1, player); },
-    step(seconds) { for (let i = 0; i < Math.round(seconds / FIXED_STEP); i++) physicsStep(FIXED_STEP); hero.update(FIXED_STEP, player.state); follow.update(1, player); renderer.render(scene, camera); },
+    step(seconds) { for (let i = 0; i < Math.round(seconds / FIXED_STEP); i++) physicsStep(FIXED_STEP); life.update(0, player.state, elapsed); hero.update(FIXED_STEP, player.state); follow.update(1, player); renderer.render(scene, camera); },
     setQuality,
     setCharacter,
     timings: () => timings.slice(),

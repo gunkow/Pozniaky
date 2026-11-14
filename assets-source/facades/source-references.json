@@ -1,0 +1,50 @@
+{
+  "usage": "Reference only. Photographs are not included in the game or repository. Facades are original approximate geometry and colors.",
+  "license": "Domik.ua photographs: reuse license not established; do not redistribute or embed without permission.",
+  "limitations": "Historic photographs show only some elevations and can predate repainting or alterations. Window positions, unseen faces, ground-floor details and roof treatments are approximations; OSM footprint and height are retained.",
+  "sources": [
+    {
+      "osm_id": "way/51965651",
+      "osm_url": "https://www.openstreetmap.org/way/51965651",
+      "address": "проспект Петра Григоренка 16",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-petra-grigorenka-prosp-16-122029.html",
+      "photo_urls": [
+        "https://domik.ua/images/orig/full/00006138f7171ddb5499",
+        "https://domik.ua/images/orig/full/00006138f71854d179c1"
+      ],
+      "observed": "Pale beige wall, red-brown balcony bands, muted grey-mauve vertical strips and dark reddish ground floor."
+    },
+    {
+      "osm_id": "way/51965645",
+      "osm_url": "https://www.openstreetmap.org/way/51965645",
+      "address": "проспект Петра Григоренка 20",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-grigorenko-petra-pr-20-197.html",
+      "photo_urls": [
+        "https://domik.ua/images/orig/full/00006138f4a00587f19f",
+        "https://domik.ua/images/orig/full/00006138f4a029464b17"
+      ],
+      "observed": "Brown and pale brick tower, repeating windows, deep dark central balconies and a dark lower level."
+    },
+    {
+      "osm_id": "way/51965653",
+      "osm_url": "https://www.openstreetmap.org/way/51965653",
+      "address": "проспект Петра Григоренка 20-А",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-grigorenko-petra-pr-20a-191.html",
+      "photo_urls": [
+        "https://domik.ua/images/orig/full/00006138f716076f3ecb",
+        "https://domik.ua/images/orig/full/00006138f71641d084f5"
+      ],
+      "observed": "Beige and grey-mauve tower with dark brown projecting balcony stacks and white glazing."
+    },
+    {
+      "osm_id": "way/51965403",
+      "osm_url": "https://www.openstreetmap.org/way/51965403",
+      "address": "проспект Петра Григоренка 22/20",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-petra-grigorenka-prosp-22-20-119948.html",
+      "photo_urls": [
+        "https://domik.ua/images/orig/full/00006138eee116d4ee79"
+      ],
+      "observed": "Pale and brown facade, ochre bands and a dark glazed commercial podium; the available image mainly shows the lower levels."
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+
+const shirts=['#c05d40','#387c78','#d0a643','#526aa0','#966381','#73904f','#ddd4bd','#424954'];
+const trousers=['#303c53','#67634d','#45677b','#3c3e40','#987f61'];
+const skins=['#edbd96','#c89167','#925c3d','#603d31','#dcab7d','#b77b55'];
+const hairs=['#292521','#59392a','#92704c','#bd9a56','#b9b6ac','#713b29'];
+
+// Adult proportions stay independent of the clothing/hair choices.
+export function personAppearance(random, index) {
+  const height=1.62+random()*.36, width=.83+random()*.4;
+  return {height,width,build:.85+random()*.35,style:index%4,hair:index%6,
+    shirt:shirts[Math.floor(random()*shirts.length)],pants:trousers[Math.floor(random()*trousers.length)],
+    skin:skins[Math.floor(random()*skins.length)],hairColor:hairs[Math.floor(random()*hairs.length)],
+    bag:index%5===0,hat:index%7===0,beard:index%6===3};
+}
+
+export function createPeopleModel(group, people) {
+  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88});
+  const sphere=new THREE.SphereGeometry(1,8,6), box=new THREE.BoxGeometry(1,1,1);
+  const limb=new THREE.CylinderGeometry(.83,1,1,8);
+  const meshes=[];
+  function batch(name,geometry,count,color) {
+    const mesh=new THREE.InstancedMesh(geometry,material,count);mesh.name=name;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;mesh.castShadow=true;
+    const c=new THREE.Color();
+    for(let i=0;i<count;i++) mesh.setColorAt(i,c.set(color(i)));
+    group.add(mesh);meshes.push(mesh);return mesh;
+  }
+  const n=people.length, appearance=i=>people[i].appearance;
+  const body=batch('Pedestrian clothing',limb,n,i=>appearance(i).shirt);
+  const hips=batch('Pedestrian hips',limb,n,i=>appearance(i).style===2?appearance(i).shirt:appearance(i).pants);
+  const head=batch('Pedestrian heads',sphere,n,i=>appearance(i).skin);
+  const legs=batch('Walking legs',limb,n*4,i=>appearance(Math.floor(i/4)).pants);
+  const arms=batch('Walking arms',limb,n*4,i=>i%2 && appearance(Math.floor(i/4)).style===0?appearance(Math.floor(i/4)).skin:appearance(Math.floor(i/4)).shirt);
+  const hands=batch('Pedestrian hands',sphere,n*2,i=>appearance(Math.floor(i/2)).skin);
+  const shoes=batch('Shoes',sphere,n*2,i=>appearance(Math.floor(i/2)).style===3?'#ded7c7':'#30302c');
+  const hair=batch('Pedestrian hair',sphere,n*4,i=>appearance(Math.floor(i/4)).hairColor);
+  const eyes=batch('Pedestrian eyes',sphere,n*2,()=>'#252523');
+  const details=batch('Pedestrian details',box,n*7,i=>{
+    const a=appearance(Math.floor(i/7));
+    return i%7===2?'#2c3339':i%7===3?'#a88958':i%7>=5?a.shirt:'#e8dfcc';
+  });
+  const faces=batch('Pedestrian faces',sphere,n*2,i=>i%2?appearance(Math.floor(i/2)).hairColor:appearance(Math.floor(i/2)).skin);
+  const root=new THREE.Matrix4(), torso=new THREE.Matrix4(), joint=new THREE.Matrix4(), elbow=new THREE.Matrix4();
+  const local=new THREE.Matrix4(), matrix=new THREE.Matrix4(), position=new THREE.Vector3(), scale=new THREE.Vector3();
+  const quaternion=new THREE.Quaternion(), euler=new THREE.Euler(), one=new THREE.Vector3(1,1,1);
+  function bone(out,parent,x,y,z,rx=0,rz=0,ry=0) {
+    quaternion.setFromEuler(euler.set(rx,ry,rz));
+    out.compose(position.set(x,y,z),quaternion,one).premultiply(parent);return out;
+  }
+  function put(mesh,i,parent,x,y,z,sx,sy,sz,rx=0,rz=0) {
+    quaternion.setFromEuler(euler.set(rx,0,rz));
+    local.compose(position.set(x,y,z),quaternion,scale.set(sx,sy,sz));
+    matrix.multiplyMatrices(parent,local);mesh.setMatrixAt(i,matrix);
+  }
+  function render(time) {
+    people.forEach((p,i)=>{
+      const a=p.appearance, s=a.height/1.8, w=a.width, depth=a.build;
+      const down=p.mode==='fall'?1:p.mode==='getup'?1-p.getup:0;
+      const stride=(p.mode==='walk'||p.mode==='return') && p.moving?Math.sin(time*7+p.phase):0;
+      const flail=Math.sin(p.fallTime*10+p.phase)*Math.min(1,(p.impact||0)/12)*Math.exp(-p.fallTime*.5);
+      root.compose(p.position,p.rotation,scale.set(s,s,s));
+      bone(torso,root,0,-.04,0,down*(.12+.08*flail));
+      put(body,i,torso,0,.32,0,.27*w,.57,.17*depth);
+      put(hips,i,torso,0,a.style===2?-.17:-.035,0,(a.style===2?.34:.23)*w,a.style===2?.43:.24,.175*depth);
+      // Neck, eyes and nose face +Z; every silhouette has the same readable facing.
+      put(head,i,torso,0,.76,.012,.15,.19,.145);
+      for(let side=0;side<2;side++) put(eyes,i*2+side,torso,(side?1:-1)*.052,.78,.148,.015,.019,.012);
+      put(faces,i*2,torso,0,.737,.16,.03,.042,.043);
+      put(faces,i*2+1,torso,0,.655,.105,a.beard?.12:0,a.beard?.064:0,a.beard?.085:0);
+      const crown=a.hair===4?.09:.162;
+      put(hair,i*4,torso,0,.88,-.018,crown,a.hair===2?.12:.08,.148);
+      put(hair,i*4+1,torso,0,a.hair===1?.72:.8,-.105,a.hair===4?0:.153,a.hair===1?.22:.12,.078);
+      put(hair,i*4+2,torso,a.hair===3?.13:-.135,a.hair===3?.83:.76,a.hair===3?-.13:.008,a.hair===4?0:.055,a.hair===3?.09:a.hair===1?.17:.08,.078);
+      put(hair,i*4+3,torso,.135,.76,.008,a.hair===1||a.hair===2?.055:0,.14,.078);
+      put(details,i*7,torso,0,.52,.166*depth,.16,.045,.03);
+      put(details,i*7+1,torso,0,.31,.173*depth,a.style===1?.055:0,.4,.026);
+      put(details,i*7+2,torso,0,.035,.17*depth,.39*w,.045,.035);
+      put(details,i*7+3,torso,0,.27,-.23*depth,a.bag?.35:0,.43,.19);
+      put(details,i*7+4,torso,-.14*w,.37,.175*depth,a.bag?.04:0,.43,.025);
+      put(details,i*7+5,torso,0,.92,-.01,a.hat?.33:0,.1,.29);
+      put(details,i*7+6,torso,0,.89,.15,a.hat?.32:0,.035,.19);
+      for(let side=0;side<2;side++) {
+        const sign=side?1:-1, swing=stride*sign;
+        bone(joint,root,sign*.11*w,-.08,0,swing*.45-down*(.3+sign*flail*.22),sign*down*.18);
+        put(legs,i*4+side*2,joint,0,-.19,0,.095*w,.38,.105);
+        bone(elbow,joint,0,-.38,0,Math.max(0,-swing)*.48+down*(.65+sign*flail*.25));
+        put(legs,i*4+side*2+1,elbow,0,-.18,0,.078*w,.36,.087);
+        put(shoes,i*2+side,elbow,0,-.36,.05,.096*w,.067,.165);
+        bone(joint,torso,sign*.255*w,.52,0,-swing*.38+down*(-1+sign*flail*.55),sign*(.08+down*(.8+.25*flail)));
+        put(arms,i*4+side*2,joint,0,-.155,0,.073*w,.31,.08);
+        bone(elbow,joint,0,-.31,0,-.12-down*(.8+sign*flail*.4));
+        put(arms,i*4+side*2+1,elbow,0,-.135,0,.061*w,.27,.065);
+        put(hands,i*2+side,elbow,0,-.29,.005,.065,.085,.061);
+      }
+    });
+    for(const mesh of meshes) mesh.instanceMatrix.needsUpdate=true;
+  }
+  function dispose() {
+    for(const mesh of meshes) {mesh.removeFromParent();mesh.dispose();}
+    sphere.dispose();box.dispose();limb.dispose();material.dispose();
+  }
+  return {render,dispose,draws:meshes.length,triangles:meshes.reduce((sum,m)=>sum+m.geometry.index.count/3*m.count,0)};
+}

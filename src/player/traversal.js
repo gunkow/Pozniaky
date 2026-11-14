@@ -28,7 +28,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
   const sweepShape = new RAPIER.Capsule(HEIGHT-radius, radius-.01);
 
   const raycast = (origin, direction, distance) => world.castRayAndGetNormal(
-    new RAPIER.Ray(origin, direction), distance, true, undefined, undefined, collider, body,
+    new RAPIER.Ray(origin, direction), distance, true, undefined, collider.collisionGroups(), collider, body,
   );
   const position = () => new THREE.Vector3().copy(body.translation());
   const isBuilding = hit => hit && city.colliderBuildings.has(hit.collider.handle);
@@ -141,7 +141,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     if (state.anchor) { mantle = null; wallNormal = null; }
     const forwardHeld = input.keys.has('KeyW');
     const shape = new RAPIER.Capsule(HEIGHT-radius-.02, radius-.03);
-    const clearPath = (from, delta) => !world.castShape(from, rotation, delta, shape, 0, 1, true, undefined, undefined, collider, body);
+    const clearPath = (from, delta) => !world.castShape(from, rotation, delta, shape, 0, 1, true, undefined, collider.collisionGroups(), collider, body);
     if (!state.anchor && !mantle && jump && !jumpHeldBefore && !grounded && forwardHeld) {
       const wall = raycast(p, forward, 0.8);
       if (isBuilding(wall) && Math.abs(wall.normal.y) < 0.2) {
@@ -238,7 +238,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     // The 1 cm skin avoids ambiguous cast normals at an existing floor contact; CCD handles contact recovery.
     for (let i=0;i<3;i++) {
       sweepVelocity.copy(v).addScaledVector(world.gravity,dt);
-      const impact=world.castShape(p,rotation,sweepVelocity,sweepShape,0,dt,false,undefined,undefined,collider,body);
+      const impact=world.castShape(p,rotation,sweepVelocity,sweepShape,0,dt,false,undefined,collider.collisionGroups(),collider,body);
       if (!impact) break;
       const inward=-sweepVelocity.dot(impact.normal1);
       if (inward<1e-5) break;

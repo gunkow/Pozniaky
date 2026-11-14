@@ -41,7 +41,7 @@ test('city creates matching colliders and a supported roof spawn, then disposes'
     assert.ok(facades.every(mesh => mesh.geometry.getAttribute('uv').count === mesh.geometry.getAttribute('position').count));
     city.update(0, {x: 1e6, z: 1e6});
     assert.ok(detailMeshes.filter(mesh=>mesh.name!=='landmark facade').every(mesh => !mesh.visible));
-    assert.equal(detailMeshes.filter(mesh=>mesh.name==='landmark facade' && mesh.visible).length,2,'landmark windows remain visible at a distance');
+    assert.equal(detailMeshes.filter(mesh=>mesh.name==='landmark facade' && mesh.visible).length,6,'landmark windows remain visible at a distance');
     assert.deepEqual(city.waterAreas,data.water,'lake islands survive city integration');
     assert.equal(city.group.getObjectByName('lakes and shores').children.filter(mesh=>mesh.name.startsWith('water:')).length,data.water.length);
     assert.ok(facades.every(mesh => mesh.visible), 'distant buildings retain textured walls');

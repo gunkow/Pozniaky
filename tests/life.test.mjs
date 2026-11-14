@@ -34,11 +34,16 @@ test('life populates a real local city, offers grain only at ground level, and d
   const life=createLife({scene,city:{spawn,buildings,roads:data.roads,paths:data.paths,waterAreas:data.water},onMessage:m=>messages.push(m)});
   const m=life.metrics();
   assert.ok(m.pedestrians>0 && m.pigeons>0 && m.cars>0 && m.grandma && m.feeder);
+  const people=life.people();
+  assert.equal(new Set(people.map(p=>p.appearance.style)).size,4);
+  assert.ok(new Set(people.map(p=>p.appearance.skin)).size>=3 && new Set(people.map(p=>p.appearance.shirt)).size>=4);
+  assert.ok(people.every(p=>p.appearance.height>=1.62 && p.appearance.height<=1.98));
+  assert.ok(m.npcDraws<=12 && m.npcTriangles<36000,'24 varied people stay within the crowd rendering budget');
   const group=scene.getObjectByName('Ambient life');
   assert.ok(group.children.some(o=>o.isInstancedMesh && o.name==='Pigeon wings'));
   const instances=group.children.filter(o=>o.isInstancedMesh);
   assert.ok(instances.length<40,'crowds and pigeons remain batched');
-  for(const [name,count] of [['Pedestrian heads',m.pedestrians],['Walking legs',m.pedestrians*2],['Pedestrian eyes',m.pedestrians*2],['Pigeon bodies',m.pigeons],['Pigeon wings',m.pigeons*2]]) {
+  for(const [name,count] of [['Pedestrian heads',m.pedestrians],['Walking legs',m.pedestrians*4],['Pedestrian eyes',m.pedestrians*2],['Pigeon bodies',m.pigeons],['Pigeon wings',m.pigeons*2]]) {
     assert.equal(group.getObjectByName(name).count,count,name);
   }
   const feeder=group.getObjectByName('Pigeon feeder'), balcony=group.getObjectByName('Grandma balcony');

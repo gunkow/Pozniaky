@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { groundClear, sampleSegment, safeSegments, intersection, segmentDistance, trafficLinks, trafficPoint, advanceTraffic, trafficStep } from './routes.js';
+import { createPeople } from './people.js';
 
-export function createLife({scene, city, onMessage = () => {}}) {
+export function createLife({scene, city, world, RAPIER, onMessage = () => {}}) {
   const group=new THREE.Group(); group.name='Ambient life'; scene.add(group);
   const obstacles=[...(city.buildings||[]),...(city.waterAreas||[])];
   const spawn=city.spawn || new THREE.Vector3();
@@ -67,9 +68,7 @@ export function createLife({scene, city, onMessage = () => {}}) {
     const x=feeder[0]+Math.cos(angle)*radius,z=feeder[1]+Math.sin(angle)*radius;
     if(groundClear([x,z],localObstacles,.4)) birds.push({x,z,phase:random()*6.28,angle:random()*6.28, flight:0});
   }
-  const personBody=clothing.map((m,i)=>batch(limb,m,pedestrians.filter(p=>p.color===i).length,'Pedestrian clothing'));
-  const personHead=batch(sphere,skin,pedestrians.length,'Pedestrian heads'), personLeg=batch(limb,dark,pedestrians.length*2,'Walking legs'), personArm=batch(limb,skin,pedestrians.length*2,'Walking arms'), personShoes=batch(sphere,dark,pedestrians.length*2,'Shoes'), personDetails=batch(box,white,pedestrians.length,'Collars');
-  const personHair=batch(sphere,dark,pedestrians.length,'Pedestrian hair'), personEyes=batch(sphere,dark,pedestrians.length*2,'Pedestrian eyes');
+  const people=createPeople({group,pedestrians,obstacles:localObstacles,world,RAPIER});
   const grainMesh=batch(sphere,mat('#d5b96f'),birds.length*2,'Scattered grain');
   const birdBody=batch(sphere,grey,birds.length,'Pigeon bodies'), birdHead=batch(sphere,grey,birds.length,'Pigeon heads'), birdWings=batch(sphere,wing,birds.length*2,'Pigeon wings'), birdTail=batch(cone,wing,birds.length,'Pigeon tails'), birdBeak=batch(cone,dark,birds.length,'Pigeon beaks');
   const cars=[];
@@ -183,31 +182,8 @@ export function createLife({scene, city, onMessage = () => {}}) {
       wavingArm.rotation.z=close?.45*Math.sin(time*5):-.35;
     }
     if(feedingArm) feedingArm.rotation.x=grain>0?-.45+.35*Math.sin(time*5):.12*Math.sin(time*1.5);
-    const counters=clothing.map(()=>0), pedestrianPositions=[];
-    pedestrians.forEach((p,i)=>{
-      const before=sampleSegment(p.route.a,p.route.b,p.progress);
-      const distance=streetPlayer?Math.hypot(streetPlayer[0]-before[0],streetPlayer[1]-before[1]):Infinity;
-      if(distance>4) p.alerted=false;
-      if(distance<2.5 && !p.alerted) {
-        p.alerted=true; p.pause=.7;
-        if(((streetPlayer[0]-before[0])*(p.route.b[0]-p.route.a[0])+(streetPlayer[1]-before[1])*(p.route.b[1]-p.route.a[1]))*p.direction>0) p.direction*=-1;
-      }
-      const dx=p.route.b[0]-p.route.a[0], dz=p.route.b[1]-p.route.a[1];
-      const forward=streetPlayer?((streetPlayer[0]-before[0])*dx+(streetPlayer[1]-before[1])*dz)*p.direction/p.route.length:Infinity;
-      const sideways=streetPlayer?Math.abs((streetPlayer[0]-before[0])*dz-(streetPlayer[1]-before[1])*dx)/p.route.length:Infinity;
-      const paused=p.pause>0 || (forward>0 && forward<1.5 && sideways<.9);
-      p.pause=Math.max(0,(p.pause||0)-dt);
-      if(!paused) p.progress+=p.direction*p.speed*dt/p.route.length;
-      if(p.progress>=1 || p.progress<=0) {p.progress=THREE.MathUtils.clamp(p.progress,0,1);p.direction*=-1;}
-      const [x,z]=sampleSegment(p.route.a,p.route.b,p.progress); pedestrianPositions.push([x,z]);
-      const angle=paused && streetPlayer ? Math.atan2(streetPlayer[0]-x,streetPlayer[1]-z) : Math.atan2((p.route.b[0]-p.route.a[0])*p.direction,(p.route.b[1]-p.route.a[1])*p.direction), swing=paused?0:Math.sin(time*7+p.phase);
-      const c=Math.cos(angle),s=Math.sin(angle), at=(lx,lz)=>[x+lx*c+lz*s,z-lx*s+lz*c];
-      put(personBody[p.color],counters[p.color]++,x,1.13,z,.27,.72,.17,angle);put(personHead,i,x,1.67,z,.16,.2,.15,angle);
-      let v=at(0,-.025);put(personHair,i,v[0],1.82,v[1],.165,.085,.15,angle);
-      v=at(0,.16);put(personDetails,i,v[0],1.4,v[1],.19,.045,.035,angle);
-      for(let side=0;side<2;side++) {const sign=side?1:-1, stride=swing*sign, j=i*2+side; v=at(sign*.055,.145);put(personEyes,j,v[0],1.69,v[1],.016,.02,.012,angle);v=at(sign*.115,stride*.10);put(personLeg,j,v[0],.46,v[1],.095,.82,.095,angle,stride*.28);v=at(sign*.12,stride*.20+.06);put(personShoes,j,v[0],.08,v[1],.095,.07,.16,angle);v=at(sign*.26,-stride*.07);put(personArm,j,v[0],1.13,v[1],.07,.52,.07,angle,-stride*.28);}
-    });
-    [...personBody,personHead,personLeg,personArm,personShoes,personDetails,personHair,personEyes].forEach(finish);
+    people.update(dt,state);
+    const pedestrianPositions=people.positions();
     birds.forEach((b,i)=>{
       const distance=player?Math.hypot(player.x-b.x,player.z-b.z,player.y-1.05):999;
       if(distance<5 && b.flight<=0) b.flight=4+i*.09;
@@ -251,11 +227,11 @@ export function createLife({scene, city, onMessage = () => {}}) {
   }
   function getInteraction(state) { const p=state?.position; return feeder && p && Math.hypot(p.x-feeder[0],p.y-1.05,p.z-feeder[1])<3 ? 'E — насипати зерна голубам' : ''; }
   function interact(state) { if(!getInteraction(state)) return; grain=8; for(const b of birds) b.flight=0; onMessage('Голуби передають подяку. І просять добавки.'); }
-  function metrics() {return {pedestrians:pedestrians.length,pigeons:birds.length,cars:cars.length,feeder:!!feeder,grandma:!!grandma,grain:grain>0};}
-  function dispose() {group.removeFromParent();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}
+  function metrics() {return {pedestrians:pedestrians.length,pigeons:birds.length,cars:cars.length,feeder:!!feeder,grandma:!!grandma,grain:grain>0,...people.metrics()};}
+  function dispose() {group.removeFromParent();people.dispose();group.children.forEach(o=>{if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}
   update(0,{position:new THREE.Vector3(1e6,1e6,1e6)},0);
   const places=[];
   if(feeder) places.push({kind:'pigeons',label:'Голуби',point:feeder});
   if(balcony) places.push({kind:'grandma',label:'Бабуся',point:balcony.mid});
-  return {update,interact,getInteraction,metrics,dispose,places};
+  return {update,interact,getInteraction,metrics,dispose,places,beforeStep:people.beforeStep,afterStep:people.afterStep,resetPlayer:people.resetPlayer,people:people.snapshot};
 }
