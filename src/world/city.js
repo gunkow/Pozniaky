@@ -1,0 +1,386 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export function lonLatToWorld(lon, lat, origin) {
+  return [(lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), (origin.lat - lat) * 111320];
+}
+
+function inRing([x, z], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[j];
+    if ((az > z) !== (bz > z) && x < (bx-ax)*(z-az)/(bz-az)+ax) inside = !inside;
+  }
+  return inside;
+}
+
+export function wallOutsideNormal(feature, a, b) {
+  const dx = b[0]-a[0], dz = b[1]-a[1], length = Math.hypot(dx, dz);
+  if (!length) return null;
+  const nx = -dz/length, nz = dx/length, x = (a[0]+b[0])/2, z = (a[1]+b[1])/2;
+  const solid = p => inRing(p, feature.points) && !(feature.holes || []).some(h => inRing(p, h));
+  for (const offset of [0.02, 0.1, 0.5]) {
+    const left = solid([x+nx*offset, z+nz*offset]), right = solid([x-nx*offset, z-nz*offset]);
+    if (left !== right) return left ? [-nx, -nz] : [nx, nz];
+  }
+  return null;
+}
+
+function chooseSpawn(features) {
+  const solid = (f, p) => inRing(p, f.points) && !(f.holes || []).some(h => inRing(p, h));
+  const usable = features.filter(f => f.points.length >= 3 && f.height > 0).map(f => ({
+    ...f, minX: Math.min(...f.points.map(p => p[0])), maxX: Math.max(...f.points.map(p => p[0])),
+    minZ: Math.min(...f.points.map(p => p[1])), maxZ: Math.max(...f.points.map(p => p[1]))
+  }));
+  const candidates = [];
+  for (const f of usable) {
+    if (f.priority !== 1 || f.height < 15 || f.height > 40) continue;
+    for (let i=0; i<f.points.length; i++) {
+      const a = f.points[i], b = f.points[(i+1)%f.points.length];
+      if (Math.hypot(b[0]-a[0],b[1]-a[1]) < 6) continue;
+      const normal = wallOutsideNormal(f,a,b);
+      if (!normal) continue;
+      const x = (a[0]+b[0])/2-normal[0]*2.5, z = (a[1]+b[1])/2-normal[1]*2.5;
+      if (![[0,0],[-0.8,0],[0.8,0],[0,-0.8],[0,0.8]].every(([dx,dz]) => solid(f,[x+dx,z+dz]))) continue;
+      for (const other of usable) {
+        if (other === f || other.height < f.height+10 || x < other.minX-115 || x > other.maxX+115 || z < other.minZ-115 || z > other.maxZ+115) continue;
+        for (let j=0;j<other.points.length;j++) {
+          const c = other.points[j], d = other.points[(j+1)%other.points.length], dx = d[0]-c[0], dz = d[1]-c[1], len2 = dx*dx+dz*dz;
+          if (len2 < 9) continue;
+          const t = Math.max(0.1,Math.min(0.9,((x-c[0])*dx+(z-c[1])*dz)/len2));
+          const tx = c[0]+dx*t, tz = c[1]+dz*t, horizontal = Math.hypot(tx-x,tz-z), ty = other.height-1.5;
+          if (horizontal < 15 || Math.hypot(horizontal,ty-f.height-1.1) > 115) continue;
+          // The target should lie in front of the exit wall, not across the source roof.
+          if ((tx-x)*normal[0]+(tz-z)*normal[1] <= 0) continue;
+          candidates.push({ point: new THREE.Vector3(x,f.height,z), target: new THREE.Vector3(tx,ty,tz), score: Math.hypot(x,z)+Math.abs(horizontal-65)*2 });
+        }
+      }
+    }
+  }
+  candidates.sort((a,b) => a.score-b.score);
+  for (const candidate of candidates) {
+    const a = candidate.point, b = candidate.target;
+    const obstacles = usable.filter(f => f.maxX >= Math.min(a.x,b.x) && f.minX <= Math.max(a.x,b.x) && f.maxZ >= Math.min(a.z,b.z) && f.minZ <= Math.max(a.z,b.z));
+    const steps = Math.ceil(a.distanceTo(b));
+    let clear = true;
+    for (let i=0;i<steps && clear;i++) {
+      const t = i/steps, x = a.x+(b.x-a.x)*t, z = a.z+(b.z-a.z)*t, y = a.y+1.1+(b.y-a.y-1.1)*t;
+      clear = !obstacles.some(f => y < f.height && x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && solid(f,[x,z]));
+    }
+    if (clear) return candidate;
+  }
+  return null;
+}
+
+function shapeFor(feature) {
+  const ring = points => points.map(([x, z]) => new THREE.Vector2(x, -z));
+  const shape = new THREE.Shape(ring(feature.points));
+  for (const hole of feature.holes || []) shape.holes.push(new THREE.Path(ring(hole)));
+  return shape;
+}
+
+function surfaceGeometry(feature, height = 0) {
+  const geometry = new THREE.ShapeGeometry(shapeFor(feature));
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(0, height, 0);
+  return geometry;
+}
+
+function lineGeometry(lines, width, y) {
+  const positions = [];
+  for (const line of lines) {
+    const w = (line.width || width) / 2;
+    for (let i = 1; i < line.points.length; i++) {
+      const [x1, z1] = line.points[i - 1], [x2, z2] = line.points[i];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (!len) continue;
+      const dx = (z2 - z1) / len * w, dz = (x1 - x2) / len * w;
+      positions.push(x1+dx,y,z1+dz, x2+dx,y,z2+dz, x2-dx,y,z2-dz, x1+dx,y,z1+dz, x2-dx,y,z2-dz, x1-dx,y,z1-dz);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
+  const response = await fetch('/data/poz.json');
+  if (!response.ok) throw new Error(`Unable to load local OSM city data: ${response.status}`);
+  const data = await response.json();
+  const group = new THREE.Group();
+  group.name = 'Pozniaky — © OpenStreetMap contributors';
+  group.userData.exteriorDetail = 'Procedural approximation; details and entrances are not surveyed';
+  scene.add(group);
+  const geometries = [], materials = [], textures = [], colliders = [];
+  const material = (color, extra = {}) => {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...extra });
+    materials.push(m); return m;
+  };
+  const add = (geometry, mat) => {
+    geometries.push(geometry);
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.receiveShadow = true;
+    group.add(mesh); return mesh;
+  };
+  const addCollider = desc => {
+    const collider = world.createCollider(desc);
+    colliders.push(collider); return collider;
+  };
+  const xs = data.boundary.map(p => p[0]), zs = data.boundary.map(p => p[1]);
+  const bounds = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  const ground = new THREE.PlaneGeometry(bounds.maxX - bounds.minX + 400, bounds.maxZ - bounds.minZ + 400);
+  ground.rotateX(-Math.PI / 2);
+  ground.translate((bounds.minX + bounds.maxX) / 2, -0.08, (bounds.minZ + bounds.maxZ) / 2);
+  add(ground, material('#a5b994'));
+  addCollider(RAPIER.ColliderDesc.cuboid((bounds.maxX-bounds.minX+400)/2, 0.1, (bounds.maxZ-bounds.minZ+400)/2).setTranslation((bounds.minX+bounds.maxX)/2, -0.2, (bounds.minZ+bounds.maxZ)/2));
+  function surfaces(items, color, y) {
+    const parts = items.map(item => surfaceGeometry(item, y));
+    if (!parts.length) return;
+    const merged = mergeGeometries(parts);
+    parts.forEach(p => p.dispose());
+    add(merged, material(color, { side: THREE.DoubleSide }));
+  }
+  surfaces(data.green, '#789b6a', 0.005);
+  surfaces(data.water, '#6b9fa9', 0.015);
+  add(lineGeometry(data.roads, 7, 0.03), material('#737b7b', { side: THREE.DoubleSide }));
+  add(lineGeometry(data.paths, 2.1, 0.04), material('#c1b9a4', { side: THREE.DoubleSide }));
+  const palette = ['#d2c5b0', '#c3bbb0', '#c9b6a0', '#c6c4b6', '#d5c4ac', '#b9c1be'];
+  const facadeMaterials = palette.map(c => material(c));
+  const batches = palette.map(() => []);
+  const buildings = [], colliderBuildings = new Map(), anchorPoints = [];
+  const windows = [], balconies = [], openBalconyCandidates = [], acCandidates = [], seams = [], bands = [], parapets = [], rooftopUnits = [], canopies = [], plaques = [], priorityRoofs = [];
+  let spawnCandidate = null;
+  for (let n = 0; n < data.buildings.length; n++) {
+    const f = data.buildings[n];
+    if (f.points.length < 3 || !(f.height > 0)) continue;
+    const shape = shapeFor(f);
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: f.height, bevelEnabled: false, curveSegments: 1 });
+    geometry.rotateX(-Math.PI / 2);
+    const position = geometry.getAttribute('position');
+    const indices = new Uint32Array(position.count);
+    for (let i = 0; i < indices.length; i++) indices[i] = i;
+    const collider = addCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(position.array), indices));
+    const minX = Math.min(...f.points.map(p => p[0])), maxX = Math.max(...f.points.map(p => p[0]));
+    const minZ = Math.min(...f.points.map(p => p[1])), maxZ = Math.max(...f.points.map(p => p[1]));
+    const building = { id: f.id, center: new THREE.Vector3((minX+maxX)/2, 0, (minZ+maxZ)/2), height: f.height, footprint: f.points, holes: f.holes, address: f.address, priority: f.priority, heightSource: f.heightSource, mesh: null };
+    buildings.push(building); colliderBuildings.set(collider.handle, building);
+    const bucket = n % palette.length;
+    batches[bucket].push({ geometry, building });
+    const outer = f.points.map(([x,z]) => new THREE.Vector2(x, -z));
+    const holes = (f.holes || []).map(h => h.map(([x,z]) => new THREE.Vector2(x, -z)));
+    const verts = outer.concat(...holes);
+    const triangles = THREE.ShapeUtils.triangulateShape(outer, holes);
+    let largest = null;
+    for (const tri of triangles) {
+      const [a,b,c] = tri.map(i => verts[i]);
+      const area = Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x));
+      if (!largest || area > largest.area) largest = { area, point: new THREE.Vector3((a.x+b.x+c.x)/3, f.height, -(a.y+b.y+c.y)/3) };
+    }
+    if (largest) {
+      anchorPoints.push(largest.point);
+      if (f.priority === 1) {
+        priorityRoofs.push(surfaceGeometry(f, f.height + 0.015));
+        if (quality !== 'low' && largest.area > 120) {
+          const {x, z} = largest.point;
+          const solid = p => inRing(p, f.points) && !(f.holes || []).some(h => inRing(p, h));
+          if ([[-1,-1],[-1,1],[1,-1],[1,1]].every(([dx,dz]) => solid([x+dx*2, z+dz*2]))) rooftopUnits.push([x, f.height+0.7, z, 0, 3, 1.4, 2.5]);
+        }
+        const edges = f.points.map((p, i) => [p, f.points[(i+1)%f.points.length]])
+          .sort((a,b) => Math.hypot(b[1][0]-b[0][0], b[1][1]-b[0][1]) - Math.hypot(a[1][0]-a[0][0], a[1][1]-a[0][1]));
+        for (const [a,b] of edges.slice(0, 3)) anchorPoints.push(new THREE.Vector3((a[0]+b[0])/2, f.height * 0.8, (a[1]+b[1])/2));
+      }
+      if (f.priority === 1 && f.height > 15 && largest.area > 100 && (!spawnCandidate || largest.area > spawnCandidate.area)) spawnCandidate = largest;
+    }
+    if (f.priority === 1 && quality !== 'low' && f.height >= 6) {
+      let entrance = null;
+      for (const ring of [f.points, ...(f.holes || [])]) for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i+1)%ring.length];
+        const length = Math.hypot(b[0]-a[0], b[1]-a[1]), cols = Math.floor(length / 3.4);
+        const normal = wallOutsideNormal(f, a, b);
+        if (!normal || length < 1) continue;
+        const [nx,nz] = normal, angle = Math.atan2(nx, nz);
+        const at = (t,y,offset,sx,sy,sz) => [a[0]+(b[0]-a[0])*t+nx*offset, y, a[1]+(b[1]-a[1])*t+nz*offset, angle,sx,sy,sz];
+        parapets.push(at(0.5, f.height+0.35, 0, length, 0.7, 0.18));
+        if (!cols) continue;
+        seams.push(at(0.015, f.height/2, 0.04, 0.075, f.height, 0.04));
+        bands.push(at(0.5, Math.min(3.1, f.height-0.15), 0.05, length, 0.14, 0.06));
+        if (ring === f.points && length > 8 && (!entrance || length > entrance.length)) entrance = {length, at};
+        const floors = Math.min(40, Math.floor((f.height-0.2) / 3.1));
+        for (let col = 0; col < cols; col++) for (let floor = 0; floor < floors; floor++) {
+          const t = (col+0.5)/cols, y = 1.6+floor*3.1;
+          // Alternating enclosed balcony stacks leave enough plain windows to read as apartments.
+          if (floor > 0 && (col+n)%4 === 0 && f.building === 'apartments') {
+            const balcony = at(t,y,0.27,1,1,1);
+            if (f.height >= 25 && (col+floor+n)%3 === 0) openBalconyCandidates.push(balcony);
+            else balconies.push(balcony);
+          } else {
+            windows.push(at(t,y,0.12,1,1,1));
+            if (f.building === 'apartments' && f.height >= 25 && floor > 0 && (col*3+floor+n)%11 === 0)
+              acCandidates.push(at(t,y-1.18,0.25,1,1,1));
+          }
+        }
+      }
+      if (entrance && f.address) {
+        canopies.push(entrance.at(0.5, 3.15, 0.75, 3, 0.18, 1.5));
+        plaques.push({ transform: entrance.at(0.5 + 1.9/entrance.length, 2.3, 0.12, 1, 1, 1), text: f.address });
+      }
+    }
+  }
+  const selectedSpawn = chooseSpawn(data.buildings);
+  if (selectedSpawn) {
+    spawnCandidate = selectedSpawn;
+    anchorPoints.push(selectedSpawn.target.clone());
+  }
+  const nearSpawn = e => spawnCandidate && Math.hypot(e[0]-spawnCandidate.point.x,e[2]-spawnCandidate.point.z) < 700;
+  const openBalconies = openBalconyCandidates.filter(nearSpawn);
+  windows.push(...openBalconies.map(e => [e[0]-Math.sin(e[3])*0.15,e[1],e[2]-Math.cos(e[3])*0.15,...e.slice(3)]));
+  balconies.push(...openBalconyCandidates.filter(e => !nearSpawn(e)));
+  const airConditioners = acCandidates.filter(nearSpawn);
+  for (let i = 0; i < batches.length; i++) {
+    if (!batches[i].length) continue;
+    const merged = mergeGeometries(batches[i].map(b => b.geometry));
+    const mesh = add(merged, facadeMaterials[i]); mesh.castShadow = true;
+    for (const b of batches[i]) { b.building.mesh = mesh; b.geometry.dispose(); }
+  }
+  if (priorityRoofs.length) {
+    const roofGeometry = mergeGeometries(priorityRoofs);
+    priorityRoofs.forEach(g => g.dispose());
+    add(roofGeometry, material('#a59f91', { side: THREE.DoubleSide }));
+  }
+  // Details are grouped spatially so both frustum culling and distance LOD remain effective.
+  const detailTiles = new Map();
+  function detailInstances(name, geometry, mat, entries, distance = 750) {
+    geometries.push(geometry);
+    const tiles = new Map();
+    for (const e of entries) {
+      const key = `${Math.floor(e[0]/500)},${Math.floor(e[2]/500)}`;
+      if (!tiles.has(key)) tiles.set(key, []);
+      tiles.get(key).push(e);
+    }
+    const dummy = new THREE.Object3D();
+    for (const [key, items] of tiles) {
+      let tile = detailTiles.get(key);
+      if (!tile) {
+        const [x,z] = key.split(',').map(Number);
+        tile = { group: new THREE.Group(), x: (x+0.5)*500, z: (z+0.5)*500, distances: [] };
+        detailTiles.set(key, tile); group.add(tile.group);
+      }
+      const mesh = new THREE.InstancedMesh(geometry, mat, items.length);
+      mesh.name = name;
+      items.forEach(([x,y,z,angle,sx,sy,sz], i) => {
+        dummy.position.set(x,y,z); dummy.rotation.set(0,angle,0); dummy.scale.set(sx,sy,sz);
+        dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      tile.group.add(mesh); tile.distances.push([mesh,distance]);
+    }
+  }
+  function mergedBoxes(parts) {
+    const boxes = parts.map(([w,h,d,x,y,z]) => {
+      const g = new THREE.BoxGeometry(w,h,d); g.translate(x,y,z); return g;
+    });
+    const result = mergeGeometries(boxes); boxes.forEach(g => g.dispose()); return result;
+  }
+  const frameParts = [[1.8,0.1,0,0.9],[1.8,0.1,0,-0.9],[0.1,1.9,-0.85,0],[0.1,1.9,0.85,0],[0.08,1.7,0,0]].map(([w,h,x,y]) => {
+    const g = new THREE.PlaneGeometry(w,h); g.translate(x,y,0); return g;
+  });
+  const frame = mergeGeometries(frameParts); frameParts.forEach(g => g.dispose());
+  detailInstances('window frames', frame, material('#ded8c8', { side: THREE.DoubleSide }), windows);
+  detailInstances('window glass', new THREE.PlaneGeometry(1.62,1.68), material('#66828a', { side: THREE.DoubleSide, roughness: 0.4 }), windows.map(e => [e[0]-Math.sin(e[3])*0.03,e[1],e[2]-Math.cos(e[3])*0.03,...e.slice(3)]));
+  const balconyFrame = mergedBoxes([[2,0.18,0.62,0,1.12,0],[2,0.25,0.62,0,-1.05,0],[0.14,2,0.62,-0.93,0,0],[0.14,2,0.62,0.93,0,0],[0.1,1.9,0.08,0,0,0.31]]);
+  detailInstances('enclosed balconies', balconyFrame, material('#e0d9ca'), balconies);
+  detailInstances('balcony glass', new THREE.PlaneGeometry(1.72,1.83), material('#86a0a1', { side: THREE.DoubleSide, roughness: 0.38 }), balconies.map(e => [e[0]+Math.sin(e[3])*0.32,e[1],e[2]+Math.cos(e[3])*0.32,...e.slice(3)]));
+  // Approximate open balcony slabs and rails, not surveyed individual apartments.
+  const openBalcony = mergedBoxes([[2.05,0.18,0.9,0,-1.05,0.14],[2.05,0.08,0.08,0,0.05,0.55],
+    [0.08,1.05,0.08,-0.96,-0.5,0.55],[0.08,1.05,0.08,0.96,-0.5,0.55],
+    [0.05,1.05,0.05,-0.48,-0.5,0.55],[0.05,1.05,0.05,0,-0.5,0.55],[0.05,1.05,0.05,0.48,-0.5,0.55]]);
+  detailInstances('open balconies', openBalcony, material('#bcb5a7'), openBalconies, 500);
+  const acUnit = mergedBoxes([[0.9,0.55,0.4,0,0,0],[0.65,0.32,0.025,0,0,0.21]]);
+  detailInstances('air conditioners', acUnit, material('#d4d3ca'), airConditioners, 500);
+  const trim = material('#a99e90');
+  detailInstances('panel seams', new THREE.BoxGeometry(1,1,1), trim, seams);
+  detailInstances('facade bands', new THREE.BoxGeometry(1,1,1), trim, bands);
+  detailInstances('roof parapets', new THREE.BoxGeometry(1,1,1), material('#c4baab'), parapets);
+  const equipment = mergedBoxes([[1,1,1,0,0,0],[1.08,0.08,1.08,0,0.54,0],[0.45,0.3,0.06,0,0,0.53]]);
+  detailInstances('roof service units', equipment, material('#aaa69c'), rooftopUnits.filter(e => !spawnCandidate || Math.hypot(e[0]-spawnCandidate.point.x,e[2]-spawnCandidate.point.z)>5));
+  if (spawnCandidate) {
+    const distance = e => (e[0]-spawnCandidate.point.x)**2 + (e[2]-spawnCandidate.point.z)**2;
+    const selected = plaques.map((p,i) => ({p, canopy: canopies[i]})).sort((a,b) => distance(a.canopy)-distance(b.canopy)).slice(0,32);
+    plaques.splice(0,plaques.length,...selected.map(v => v.p));
+    canopies.splice(0,canopies.length,...selected.map(v => v.canopy));
+  }
+  detailInstances('entrance canopies', new THREE.BoxGeometry(1,1,1), material('#7f8987'), canopies);
+  // These doors are placed beneath representative canopies, not mapped as exact entrances.
+  const doors = canopies.map(e => [e[0]-Math.sin(e[3])*0.59,1.25,e[2]-Math.cos(e[3])*0.59,e[3],1,1,1]);
+  const doorGeometry = mergedBoxes([[1.85,2.5,0.06,0,0,0],[0.05,2.5,0.06,0,0,0.05]]);
+  detailInstances('entrance doors', doorGeometry, material('#52696c'), doors, 500);
+  // Canvas is optional in headless tests; every plaque uses a real OSM address.
+  if (plaques.length && typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 64 * plaques.length;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#e5e2d5'; ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle = '#304e60'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 25px sans-serif';
+      plaques.forEach((p,i) => ctx.fillText(p.text,256,i*64+32,480));
+      const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+      const parts = plaques.map((p,i) => {
+        const g = new THREE.PlaneGeometry(2.4,0.45), uv = g.getAttribute('uv');
+        for (let j=0;j<uv.count;j++) uv.setY(j, 1-(i+1)/plaques.length + uv.getY(j)/plaques.length);
+        const [x,y,z,angle] = p.transform; g.rotateY(angle); g.translate(x,y,z); return g;
+      });
+      const merged = mergeGeometries(parts); parts.forEach(g => g.dispose());
+      add(merged, material('#ffffff', { map: texture, side: THREE.DoubleSide }));
+      textures.push(texture);
+    }
+  }
+  const treePoints = data.trees.slice();
+  // Mapped green areas get a few representative trees where individual trees were not mapped.
+  if (quality !== 'low') for (let i = 0; i < data.green.length; i += 4) {
+    const f = data.green[i];
+    const shape = shapeFor(f), points = shape.getPoints();
+    const triangles = THREE.ShapeUtils.triangulateShape(points, shape.holes.map(h => h.getPoints()));
+    if (triangles.length) {
+      const vertices = points.concat(...shape.holes.map(h => h.getPoints()));
+      const p = triangles[0].map(j => vertices[j]);
+      treePoints.push([(p[0].x+p[1].x+p[2].x)/3, -(p[0].y+p[1].y+p[2].y)/3]);
+    }
+  }
+  const trunks = [], branches = [], crowns = [], flowersWhite = [], flowersPink = [];
+  treePoints.forEach(([x,z],i) => {
+    const scale = 0.85 + (i%5)*0.07, rotation = (i*2.399) % (Math.PI*2);
+    trunks.push([x,2*scale,z,0,scale,scale,scale]);
+    for (let j=0;j<4;j++) {
+      const angle = rotation+j*Math.PI/2, dx = Math.sin(angle), dz = Math.cos(angle);
+      branches.push([x+dx*0.8*scale,4.1*scale,z+dz*0.8*scale,angle,scale,scale,scale]);
+      crowns.push([x+dx*1.5*scale,(6.4+(j%2)*0.6)*scale,z+dz*1.5*scale,angle,scale,scale*(0.92+(j%2)*0.14),scale]);
+    }
+    crowns.push([x,7.4*scale,z,rotation,scale,scale,scale]);
+    if (quality !== 'low' && i%3 !== 0) for (let j=0;j<18;j++) {
+      const angle = rotation+j*2.399, radius = (1.1+(j%4)*0.53)*scale;
+      const flower = [x+Math.sin(angle)*radius,(7.2+(j%5)*0.35)*scale,z+Math.cos(angle)*radius,angle,scale,scale,scale];
+      (j%5 === 0 ? flowersPink : flowersWhite).push(flower);
+    }
+  });
+  const bark = material('#786552'), leaves = material('#628a56');
+  detailInstances('tree trunks', new THREE.CylinderGeometry(0.25,0.38,4,6), bark, trunks, 1200);
+  const branch = new THREE.CylinderGeometry(0.10,0.19,2.8,5); branch.rotateX(Math.PI/4);
+  detailInstances('tree branches', branch, bark, branches, 900);
+  detailInstances('tree crowns', new THREE.IcosahedronGeometry(1.75,1), leaves, crowns, 1200);
+  detailInstances('white chestnut blossoms', new THREE.ConeGeometry(0.18,0.55,5), material('#f2eee3'), flowersWhite, 600);
+  detailInstances('pink chestnut blossoms', new THREE.ConeGeometry(0.16,0.48,5), material('#e9b7bd'), flowersPink, 600);
+  const spawn = spawnCandidate ? spawnCandidate.point.clone().add(new THREE.Vector3(0, 1.1, 0)) : new THREE.Vector3(0, 1.1, 0);
+  const spawnTarget = selectedSpawn?.target.clone() || null;
+  const waterAreas = data.water.map(({points,name}) => ({points,name}));
+  const landmarks = data.water.filter(w => w.name).map(w => ({ label: w.name, position: new THREE.Vector3(w.points[0][0], 0, w.points[0][1]) }));
+  return { group, buildings, colliderBuildings, anchorPoints, spawn, spawnTarget, roads: data.roads, paths: data.paths, waterAreas, bounds, landmarks, origin: data.origin,
+    update(dt, playerPosition) {
+      if (!playerPosition) return;
+      for (const tile of detailTiles.values()) {
+        const distance = Math.hypot(tile.x-playerPosition.x, tile.z-playerPosition.z);
+        for (const [mesh, limit] of tile.distances) mesh.visible = distance < limit + 355;
+      }
+    },
+    dispose() { for (const collider of colliders) world.removeCollider(collider, true); group.removeFromParent(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); }
+  };
+}

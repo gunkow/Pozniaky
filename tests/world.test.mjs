@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { createCity, lonLatToWorld, wallOutsideNormal } from '../src/world/city.js';
+
+const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
+
+test('OSM data covers the planned district and preserves height provenance', () => {
+  assert.match(data.attribution, /OpenStreetMap/);
+  assert.equal(data.sources.length, 5);
+  assert.ok(data.buildings.length > 1500);
+  assert.ok(data.buildings.filter(b => b.priority === 1).length > 250);
+  assert.ok(data.buildings.some(b => b.heightSource === 'assumed'));
+  assert.ok(data.buildings.some(b => b.heightSource === 'levels' && b.height > 50));
+  assert.ok(data.roads.length > 1000 && data.paths.length > 500 && data.water.length > 0);
+  assert.deepEqual(lonLatToWorld(data.origin.lon, data.origin.lat, data.origin), [0, 0]);
+  assert.ok(lonLatToWorld(data.origin.lon + 0.001, data.origin.lat, data.origin)[0] > 70);
+  assert.ok(lonLatToWorld(data.origin.lon, data.origin.lat + 0.001, data.origin)[1] < -111);
+});
+
+test('city creates matching colliders and a supported roof spawn, then disposes', async () => {
+  await RAPIER.init();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const scene = new THREE.Scene();
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => data });
+  try {
+    const city = await createCity({ scene, world, RAPIER, quality: 'high' });
+    assert.equal(city.buildings.length, data.buildings.length);
+    assert.equal(city.colliderBuildings.size, city.buildings.length);
+    assert.ok(city.anchorPoints.length > 1500);
+    assert.ok(city.spawn.y > 16);
+    let windowCount = 0, detailMeshes = [];
+    city.group.traverse(o => { if (o.isInstancedMesh) { detailMeshes.push(o); if (o.name === 'window glass') windowCount += o.count; } });
+    assert.ok(windowCount > 1000, 'P1 facades use instanced windows');
+    city.update(0, {x: 1e6, z: 1e6});
+    assert.ok(detailMeshes.every(mesh => !mesh.visible));
+    city.update(0, city.spawn);
+    assert.ok(detailMeshes.some(mesh => mesh.visible));
+    world.step();
+    const ray = new RAPIER.Ray({ x: city.spawn.x, y: city.spawn.y, z: city.spawn.z }, { x: 0, y: -1, z: 0 });
+    const hit = world.castRay(ray, 2, true);
+    assert.ok(hit && city.colliderBuildings.has(hit.collider.handle), 'spawn must be above a building roof');
+    assert.ok(Math.abs(hit.timeOfImpact - 1.1) < 0.05);
+    const roof = city.colliderBuildings.get(hit.collider.handle);
+    assert.ok(roof.priority === 1 && roof.height >= 15 && roof.height <= 40);
+    assert.ok(Math.hypot(city.spawn.x,city.spawn.z) < 700, 'spawn should be in the P1 interior');
+    assert.ok(city.spawnTarget && city.spawnTarget.y > roof.height + 10);
+    const delta = city.spawnTarget.clone().sub(city.spawn), distance = delta.length();
+    assert.ok(distance < 120);
+    const targetHit = world.castRay(new RAPIER.Ray(city.spawn,delta.normalize()),distance+0.2,true);
+    assert.ok(targetHit && Math.abs(targetHit.timeOfImpact-distance) < 0.1, 'higher neighbour must be visible from spawn');
+    assert.ok(city.colliderBuildings.get(targetHit.collider.handle)?.height >= roof.height+10);
+    const edgeDistance = Math.min(...roof.footprint.map((a,i) => {
+      const b = roof.footprint[(i+1)%roof.footprint.length], dx = b[0]-a[0], dz = b[1]-a[1];
+      const t = Math.max(0,Math.min(1,((city.spawn.x-a[0])*dx+(city.spawn.z-a[1])*dz)/(dx*dx+dz*dz || 1)));
+      return Math.hypot(city.spawn.x-a[0]-t*dx,city.spawn.z-a[1]-t*dz);
+    }));
+    assert.ok(edgeDistance >= 0.8 && edgeDistance < 5, 'spawn should be safe but near an edge');
+    const handles = [...city.colliderBuildings.keys()];
+    city.dispose();
+    assert.equal(scene.children.length, 0);
+    assert.ok(handles.every(h => !world.getCollider(h)));
+  } finally { globalThis.fetch = oldFetch; world.free(); }
+});
+
+test('courtyard holes remain open in the physical footprint', async () => {
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const scene = new THREE.Scene();
+  const oldFetch = globalThis.fetch;
+  const fixture = { ...data, boundary: [[-30,-30],[30,-30],[30,30],[-30,30]], roads: [], paths: [], water: [], green: [], trees: [], buildings: [{ id: 'test', points: [[-10,-10],[10,-10],[10,10],[-10,10]], holes: [[[-4,-4],[-4,4],[4,4],[4,-4]]], height: 20, priority: 1 }] };
+  globalThis.fetch = async () => ({ ok: true, json: async () => fixture });
+  try {
+    const city = await createCity({ scene, world, RAPIER, quality: 'low' });
+    world.step();
+    const ray = (x,z) => world.castRay(new RAPIER.Ray({x,y:25,z}, {x:0,y:-1,z:0}), 30, true);
+    assert.ok(city.colliderBuildings.has(ray(7,0).collider.handle));
+    assert.ok(!city.colliderBuildings.has(ray(0,0).collider.handle), 'courtyard must not collide with the roof');
+    city.dispose();
+  } finally { globalThis.fetch = oldFetch; world.free(); }
+});
+
+
+test('wall normals point out of solid for either winding and courtyard walls', () => {
+  const outer = [[-10,-10],[10,-10],[10,10],[-10,10]];
+  const hole = [[-4,-4],[-4,4],[4,4],[4,-4]];
+  const solid = ([x,z]) => Math.abs(x)<10 && Math.abs(z)<10 && !(Math.abs(x)<4 && Math.abs(z)<4);
+  for (const reversedOuter of [false,true]) for (const reversedHole of [false,true]) {
+    const f = { points: reversedOuter ? [...outer].reverse() : outer, holes: [reversedHole ? [...hole].reverse() : hole] };
+    for (const ring of [f.points,...f.holes]) for (let i=0; i<ring.length; i++) {
+      const a=ring[i], b=ring[(i+1)%ring.length], n=wallOutsideNormal(f,a,b);
+      assert.ok(n);
+      const x=(a[0]+b[0])/2, z=(a[1]+b[1])/2;
+      assert.equal(solid([x+n[0]*0.1,z+n[1]*0.1]), false);
+      assert.equal(solid([x-n[0]*0.1,z-n[1]*0.1]), true);
+    }
+  }
+});
+
+test('window glass sits outside both outer and courtyard walls, with real address plaques', async () => {
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const scene = new THREE.Scene(), oldFetch = globalThis.fetch, oldDocument = globalThis.document;
+  const labels = [];
+  const ctx = { fillRect() {}, fillText(text) { labels.push(text); } };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  const fixture = { ...data, boundary: [[-30,-30],[30,-30],[30,30],[-30,30]], roads: [], paths: [], water: [], green: [], trees: [], buildings: [{ id: 'test', address: 'Урлівська 12', building: 'apartments', points: [[-10,10],[10,10],[10,-10],[-10,-10]], holes: [[[-4,-4],[-4,4],[4,4],[4,-4]]], height: 31, priority: 1 }] };
+  globalThis.fetch = async () => ({ ok: true, json: async () => fixture });
+  try {
+    const city = await createCity({ scene, world, RAPIER });
+    const solid = (x,z) => Math.abs(x)<10 && Math.abs(z)<10 && !(Math.abs(x)<4 && Math.abs(z)<4);
+    let count = 0;
+    city.group.traverse(mesh => {
+      if (mesh.name !== 'window glass') return;
+      const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3();
+      for (let i=0;i<mesh.count;i++) {
+        mesh.getMatrixAt(i,matrix); matrix.decompose(position,rotation,scale);
+        const normal = new THREE.Vector3(0,0,1).applyQuaternion(rotation);
+        assert.equal(solid(position.x,position.z),false);
+        assert.equal(solid(position.x-normal.x*0.2,position.z-normal.z*0.2),true);
+        count++;
+      }
+    });
+    assert.ok(count > 0);
+    const details = new Map();
+    city.group.traverse(mesh => { if (mesh.isInstancedMesh) details.set(mesh.name, (details.get(mesh.name) || 0) + mesh.count); });
+    for (const name of ['open balconies', 'air conditioners', 'roof parapets', 'entrance canopies', 'entrance doors'])
+      assert.ok(details.get(name) > 0, `${name} must be instantiated`);
+    assert.match(city.group.userData.exteriorDetail, /approximation/);
+    assert.deepEqual(labels, ['Урлівська 12']);
+    city.dispose();
+  } finally { globalThis.fetch = oldFetch; globalThis.document = oldDocument; world.free(); }
+});
