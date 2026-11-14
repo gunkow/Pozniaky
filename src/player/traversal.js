@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const REACH = 120;
+const REACH = 120, AIR_SPEED = 18;
 
 export function createTraversal({ world, RAPIER, camera, scene, city, input, character = 'hero' }) {
   const HEIGHT = character === 'boxer' ? 1.225 : 1.05, radius = character === 'boxer' ? .43 : .35;
@@ -13,7 +13,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     .setFriction(0).setRestitution(0), body);
   const state = {
     character, halfHeight: HEIGHT,
-    position: spawn.clone(), velocity: new THREE.Vector3(), heading: 0, speed: 0,
+    position: spawn.clone(), velocity: new THREE.Vector3(), airSteer: new THREE.Vector3(), heading: 0, speed: 0,
     mode: 'air', grounded: false, anchor: null, candidateAnchor: null,
     ropeLength: 0, landImpact: 0, wallNormal: null, message: '',
   };
@@ -86,6 +86,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
   };
 
   function update(dt) {
+    state.airSteer.set(0, 0, 0);
     regrabDelay = Math.max(0,regrabDelay-dt);
     sweepBlockedRope = false;
     groundedBeforeStep = state.grounded;
@@ -120,6 +121,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     const yaw = input.yaw || 0;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
+    const previousHeading = state.heading;
     const move = new THREE.Vector3();
     if (input.keys.has('KeyW')) move.add(forward);
     if (input.keys.has('KeyS')) move.sub(forward);
@@ -227,10 +229,21 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
         const delta = move.multiplyScalar(targetSpeed).sub(horizontal).clampLength(0, 35 * dt);
         v.add(delta);
       } else if (!hadAnchor && moving) {
-        // Steering redirects existing flight speed; only opposite input brakes it.
-        const limit = Math.max(targetSpeed, horizontal.length());
-        horizontal.addScaledVector(move, 8 * dt).clampLength(0, limit);
+        state.airSteer.copy(move);
+        for (const direction of [forward, right]) {
+          const intent = move.dot(direction);
+          const along = horizontal.dot(direction) * Math.sign(intent);
+          const acceleration = Math.min(16 * dt * Math.abs(intent), Math.max(0, AIR_SPEED * Math.abs(intent) - along));
+          horizontal.addScaledVector(direction, Math.sign(intent) * acceleration);
+        }
         v.x = horizontal.x; v.z = horizontal.z;
+      }
+      if (!state.grounded) {
+        state.heading = previousHeading;
+        if (Math.hypot(v.x, v.z) > 0.5) {
+          const angle = Math.atan2(v.x, v.z) - previousHeading;
+          state.heading += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * 4));
+        }
       }
       state.mode = state.grounded ? 'ground' : 'air';
     }
@@ -274,6 +287,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     state.candidateAnchor = null;
     state.landImpact = 0;
     state.wallNormal = null;
+    state.airSteer.set(0, 0, 0);
     state.grounded = false;
     state.mode = 'air';
     regrabDelay = 0; sweepBlockedRope = false;

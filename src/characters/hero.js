@@ -107,6 +107,9 @@ export async function createHero({ scene, character = 'hero' }) {
     const velocity=state.velocity, heading=state.heading || 0;
     const forward=velocity ? velocity.x*Math.sin(heading)+velocity.z*Math.cos(heading) : 0;
     const sideways=velocity ? velocity.x*Math.cos(heading)-velocity.z*Math.sin(heading) : 0;
+    const steer=state.mode==='air' && air ? state.airSteer : null;
+    const steerForward=steer ? steer.x*Math.sin(heading)+steer.z*Math.cos(heading) : 0;
+    const steerSide=steer ? steer.x*Math.cos(heading)-steer.z*Math.sin(heading) : 0;
     const wallSide=state.wallNormal ? -(state.wallNormal.x*Math.cos(heading)-state.wallNormal.z*Math.sin(heading)) : 0;
     pose('Leg.L','x',settle ? -landing*.9 : mantle ? -1.1 : wallrun ? -.72+.68*wallStride : !air ? runStride : -.35);
     pose('Leg.R','x',settle ? -landing*.9 : mantle ? -.5 : wallrun ? -.72-.68*wallStride : !air ? -runStride : .45);
@@ -116,8 +119,8 @@ export async function createHero({ scene, character = 'hero' }) {
     pose('Arm.R','x',guard ? (swing||pull?-2.7:-1.15-stride*.08) : swing||pull||mantle ? -2.7 : wallrun ? (wallSide>0 ? -1.15+.12*wallStride : -.65+.5*wallStride) : air ? -.75 : stride*.55);
     pose('Forearm.L','x',guard ? -1.55 : wallrun ? (wallSide<0 ? -.55 : -1.35) : pull||mantle ? -.9 : -.2);
     pose('Forearm.R','x',guard ? (pull?-.9:swing?-.2:-1.55) : wallrun ? (wallSide>0 ? -.55 : -1.35) : pull||mantle ? -.9 : -.2);
-    pose('Torso','x',settle ? landing*.3 : mantle ? .35 : wallrun ? .32+.035*wallPulse : pull ? -.22 : swing ? .18+THREE.MathUtils.clamp(forward*.012,-.2,.2) : landing);
-    pose('Torso','z',wallrun ? -wallSide*(.38+.035*wallPulse) : swing || pull ? THREE.MathUtils.clamp(-sideways*.012,-.2,.2) : 0);
+    pose('Torso','x',settle ? landing*.3 : mantle ? .35 : wallrun ? .32+.035*wallPulse : pull ? -.22 : swing ? .18+THREE.MathUtils.clamp(forward*.012,-.2,.2) : steer ? steerForward*.38 : landing);
+    pose('Torso','z',wallrun ? -wallSide*(.38+.035*wallPulse) : swing || pull ? THREE.MathUtils.clamp(-sideways*.012,-.2,.2) : -steerSide*.42);
     pose('Arm.L','z',guard ? .1 : wallrun ? (wallSide<0 ? -.75 : -.3) : 0); pose('Arm.R','z',guard ? -.1 : wallrun ? (wallSide>0 ? .75 : .3) : 0);
     pose('Head','z',moving ? Math.sin(time*3)*.025 : 0);
     if (boxer) {
