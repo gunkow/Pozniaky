@@ -117,6 +117,10 @@ export async function createHero({ scene, character = 'hero' }) {
   }
   function update(dt,state) {
     dt=Math.max(0,Math.min(dt,.1)); time+=dt;
+    const charScale = state.scale || 1;
+    const milking = state.mode === 'ground' ? state.milking : null;
+    const crouch = milking ? THREE.MathUtils.smoothstep(milking.progress, 0.27, 0.44) *
+      (1 - THREE.MathUtils.smoothstep(milking.progress, 0.81, 1)) : 0;
     if (visible && state.anchor) {
       if (!wasAnchored || lastAnchor.distanceToSquared(state.anchor)>2.25) {
         whip=1; whipSpin=0;
@@ -156,7 +160,7 @@ export async function createHero({ scene, character = 'hero' }) {
     const slingOffsetY = slingshot ? -0.14 * slingCharge : 0;
     model.position.z += ((wallclimb ? modelZ - (boxer ? .30 : .26) : modelZ) + slingOffsetZ + rollZ - model.position.z) * blend;
     model.rotation.x += ((swim ? Math.PI/2 : roll) - model.rotation.x) * (roll ? 1 : blend);
-    model.position.y += (modelY + (swim ? .04 : 0) + (run ? .06*(1-Math.cos(runPhase*2)) : 0) + slingOffsetY + (1 - Math.cos(roll)) * (boxer ? 1.1 : .9) - model.position.y) * (roll ? 1 : blend);
+    model.position.y += (modelY + (swim ? .04 : 0) + (run ? .06*(1-Math.cos(runPhase*2)) : 0) + slingOffsetY + (1 - Math.cos(roll)) * (boxer ? 1.1 : .9) - (boxer ? 0.61 : 0.55) * crouch - model.position.y) * (roll ? 1 : blend);
     const velocity=state.velocity, heading=state.heading || 0;
     const forward=velocity ? velocity.x*Math.sin(heading)+velocity.z*Math.cos(heading) : 0;
     const sideways=velocity ? velocity.x*Math.cos(heading)-velocity.z*Math.sin(heading) : 0;
@@ -195,6 +199,26 @@ export async function createHero({ scene, character = 'hero' }) {
     }
     pose('Leg.L','z',wallrun ? wallSide*(wallSide<0 ? .72 : .32) : 0);
     pose('Leg.R','z',wallrun ? wallSide*(wallSide>0 ? .72 : .32) : 0);
+    if (crouch > 0) {
+      const crouchedPose = (name, x, z = 0) => {
+        const joint = rig[name];
+        if (!joint) return;
+        joint.rotation.x = THREE.MathUtils.lerp(joint.rotation.x, x, crouch);
+        joint.rotation.z = THREE.MathUtils.lerp(joint.rotation.z, z, crouch);
+      };
+      const left = Math.max(0, milking.stroke), right = Math.max(0, -milking.stroke);
+      const lean = 0.37 + (1 - 1 / charScale) * 0.58;
+      crouchedPose('Torso', lean, (left - right) * 0.04);
+      crouchedPose('Head', 0.37, (right - left) * 0.06);
+      crouchedPose('Leg.L', -1.21 - lean, -0.10);
+      crouchedPose('Leg.R', -1.15 - lean, 0.10);
+      crouchedPose('Shin.L', 2.30);
+      crouchedPose('Shin.R', 2.22);
+      crouchedPose('Arm.L', -1.10 + left * 0.25, 0.42);
+      crouchedPose('Arm.R', -1.10 + right * 0.25, -0.42);
+      crouchedPose('Forearm.L', -0.78 + left * 0.16);
+      crouchedPose('Forearm.R', -0.78 + right * 0.16);
+    }
     getBraidOrigin(origin);
     slingExtension=THREE.MathUtils.clamp(slingExtension+(slingshot?8:-5.2)*dt,0,1);
     if (rig.Crown) {
@@ -202,7 +226,7 @@ export async function createHero({ scene, character = 'hero' }) {
       rig.Crown.scale.setScalar(1-unwind + (state.candidateAnchor && !state.anchor && !slingshot ? .025*Math.sin(time*5) : 0));
       rig.Crown.rotation.y=Math.max(extension,slingExtension)*1.3+whip*Math.PI*2;
     }
-    braid.visible=visible && hasAnchor && extension>.001;
+    braid.visible=visible && !milking && hasAnchor && extension>.001;
     if (!braid.visible && !state.anchor) hasAnchor=false;
     if (braid.visible) {
       const reach=state.anchor ? 1-Math.pow(1-extension,2.2) : extension;

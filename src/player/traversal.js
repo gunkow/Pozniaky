@@ -15,6 +15,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     character, halfHeight: HEIGHT,
     position: spawn.clone(), velocity: new THREE.Vector3(), airSteer: new THREE.Vector3(), heading: 0, speed: 0,
     mode: 'air', grounded: false, anchor: null, candidateAnchor: null,
+    milking: null,
     ropeLength: 0, landImpact: 0, rollProgress: null, wallNormal: null, message: '',
     turret: null, ejectImpulse: null,
     slingshotCharge: 0, slingshotDir: null, slingshotRelease: 0, slingshotPower: 0,
@@ -181,6 +182,21 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     const hit = groundHit(p);
     const grounded = !!hit && v.y <= 1;
     state.grounded = grounded;
+    if (state.milking) {
+      const { stand, heading } = state.milking;
+      const move = new THREE.Vector3(stand.x - p.x, 0, stand.z - p.z);
+      const yaw = move.lengthSq() > 0.16 ? Math.atan2(move.x, move.z) : heading;
+      move.clampLength(0, 8 * dt);
+      if (dt > 0 && grounded && state.mode === 'ground' && !input.pressed.has('Space') && groundHit(p.clone().add(move))) {
+        const turn = yaw - state.heading;
+        state.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 16));
+        body.setLinvel({ x: move.x / dt, y: v.y, z: move.z / dt }, true);
+        state.candidateAnchor = null;
+        Object.keys(state.actions).forEach(key => { state.actions[key] = false; });
+        return;
+      }
+      state.milking = null;
+    }
     const candidate = findCandidate(p);
     state.candidateAnchor = candidate?.point.clone() ?? null;
     const holding = input.buttons.has(0);
@@ -791,6 +807,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
   }
 
   function reset(destination = spawn) {
+    state.milking = null;
     detach();
     state.turret = null; state.ejectImpulse = null; state.turretReturnPosition = null; wasOnTurret = false;
     body.setGravityScale(1, true);

@@ -3,13 +3,18 @@ import * as THREE from 'three';
 export function createFollowCamera(camera, world, RAPIER, input) {
   const target = new THREE.Vector3(), desired = new THREE.Vector3(), direction = new THREE.Vector3();
   const look = new THREE.Vector3();
+  const milkFocus = new THREE.Vector3(), milkEye = new THREE.Vector3();
   const clearance = new RAPIER.Ball(.22), rotation = {x:0,y:0,z:0,w:1};
   let initialized = false, landing = 0;
   return {
     reset() { initialized = false; landing = 0; },
     update(dt, player) {
       const { state, collider, body } = player;
+      const s = state.scale || 1;
       const turret = state.turret;
+      const milking = !turret && state.mode === 'ground' ? state.milking : null;
+      const milkView = milking ? THREE.MathUtils.smoothstep(milking.progress, 0.22, 0.44) *
+        (1 - THREE.MathUtils.smoothstep(milking.progress, 0.80, 1)) : 0;
       const aiming = !!(turret && input.buttons?.has(2));
       const slingshot = !turret && state.mode === 'slingshot';
       const slingCharge = slingshot ? Math.max(0, Math.min(1, state.slingshotCharge || 0)) : 0;
@@ -51,6 +56,15 @@ export function createFollowCamera(camera, world, RAPIER, input) {
         // A small shoulder offset keeps the heroine clear of the aiming point.
         desired.x -= Math.cos(input.yaw) * 1.1;
         desired.z += Math.sin(input.yaw) * 1.1;
+        if (milkView > 0) {
+          const { stand, heading, side } = milking;
+          const angle = heading + side * 0.98;
+          const shotDistance = 3.6 * s;
+          milkFocus.set(stand.x + Math.sin(heading) * 0.48, stand.y + 0.98 * s, stand.z + Math.cos(heading) * 0.48);
+          milkEye.set(milkFocus.x - Math.sin(angle) * shotDistance, milkFocus.y + 1.27 * s, milkFocus.z - Math.cos(angle) * shotDistance);
+          target.lerp(milkFocus, milkView);
+          desired.lerp(milkEye, milkView);
+        }
       }
       direction.subVectors(desired, target);
       const wantedLength = direction.length();
@@ -69,6 +83,7 @@ export function createFollowCamera(camera, world, RAPIER, input) {
         const obstruction = world.castShape(target,rotation,segment,clearance,0,length,false,undefined,undefined,collider,body);
         if (obstruction) camera.position.copy(target).addScaledVector(segment, Math.max(0, obstruction.time_of_impact - 0.04));
       }
+      if (milkView > 0) look.lerp(milkEye.subVectors(milkFocus, camera.position).normalize(), milkView).normalize();
       camera.lookAt(target.copy(camera.position).add(look));
     },
   };

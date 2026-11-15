@@ -3,6 +3,7 @@ import { groundClear, sampleSegment, safeSegments, intersection, segmentDistance
 import { createPeople } from './people.js';
 import { CAR_STYLES, buildCarChassisGeometry, buildCarGlassGeometry, buildCarInteriorAndTrimGeometry, buildCarWheelGeometry } from './car-model.js';
 import { createParkedCars } from './parked-cars.js';
+import { createDeer } from './deer.js';
 
 export function createLife({scene, city, world, RAPIER, input = null, onMessage = () => {}}) {
   const group=new THREE.Group(); group.name='Ambient life'; scene.add(group);
@@ -81,6 +82,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   }
   const people=createPeople({group,pedestrians,obstacles:localObstacles,world,RAPIER});
   const parkedCars=createParkedCars({group,scene,city,world,RAPIER,input,onMessage});
+  const deer=createDeer({group,city,world,RAPIER,onMessage});
   const grainMesh=batch(sphere,mat('#d5b96f'),birds.length*2,'Scattered grain');
   const birdBody=batch(sphere,grey,birds.length,'Pigeon bodies'), birdHead=batch(sphere,grey,birds.length,'Pigeon heads'), birdWings=batch(sphere,wing,birds.length*2,'Pigeon wings'), birdTail=batch(cone,wing,birds.length,'Pigeon tails'), birdBeak=batch(cone,dark,birds.length,'Pigeon beaks');
   const cars=[];
@@ -260,15 +262,21 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
       }
     });
     [...carBody,...carCab,carInterior,carWheels,carLights].forEach(finish);
+    deer.update(dt,state,time,[...cars.map(car=>{const [x,z]=trafficPoint(car); return {x,z};}),...parkedCars.snapshot()]);
   }
   function getInteraction(state) {
+    if(state?.milking) return '';
     const carHint=parkedCars.getInteraction(state);
     if(carHint) return carHint;
+    const deerHint=deer.getInteraction(state);
+    if(deerHint) return deerHint;
     const p=state?.position;
     return feeder && p && Math.hypot(p.x-feeder[0],p.y-1.05,p.z-feeder[1])<3 ? 'E — насипати зерна голубам' : '';
   }
   function interact(state) {
+    if(state?.milking) return false;
     if(parkedCars.interact(state)) return true;
+    if(deer.interact(state)) return true;
     const p=state?.position;
     if(!(feeder && p && Math.hypot(p.x-feeder[0],p.y-1.05,p.z-feeder[1])<3)) return false;
     grain=8; for(const b of birds) b.flight=0; onMessage('Голуби передають подяку. І просять добавки.');
@@ -276,12 +284,13 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   }
   function beforeStep(dt,player) { parkedCars.beforeStep(dt,player); people.beforeStep(dt,player); }
   function afterStep(dt,player) { people.afterStep(dt,player); parkedCars.afterStep(dt,player); }
-  function resetPlayer() { parkedCars.resetPlayer(); people.resetPlayer(); }
-  function metrics() {return {pedestrians:pedestrians.length,pigeons:birds.length,cars:cars.length,feeder:!!feeder,grandma:!!grandma,grain:grain>0,...people.metrics(),...parkedCars.metrics()};}
-  function dispose() {parkedCars.dispose();group.removeFromParent();people.dispose();group.children.forEach(o=>{if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}
+  function resetPlayer() { parkedCars.resetPlayer(); people.resetPlayer(); deer.resetPlayer(); }
+  function metrics() {return {pedestrians:pedestrians.length,pigeons:birds.length,cars:cars.length,feeder:!!feeder,grandma:!!grandma,grain:grain>0,...deer.metrics(),...people.metrics(),...parkedCars.metrics()};}
+  function dispose() {deer.dispose();parkedCars.dispose();group.removeFromParent();people.dispose();group.children.forEach(o=>{if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}
   update(0,{position:new THREE.Vector3(1e6,1e6,1e6)},0);
   const places=[];
   if(feeder) places.push({kind:'pigeons',label:'Голуби',point:feeder});
   if(balcony) places.push({kind:'grandma',label:'Бабуся',point:balcony.mid});
-  return {update,interact,getInteraction,metrics,dispose,places,beforeStep,afterStep,resetPlayer,people:people.snapshot,parkedCars:parkedCars.snapshot};
+  if(deer.place) places.push(deer.place);
+  return {update,interact,getInteraction,metrics,dispose,places,beforeStep,afterStep,resetPlayer,people:people.snapshot,parkedCars:parkedCars.snapshot,deer:deer.snapshot};
 }
