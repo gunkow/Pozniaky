@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CAR_STYLES, buildCarChassisGeometry, buildCarGlassGeometry, buildCarInteriorAndTrimGeometry, buildCarWheelGeometry } from './car-model.js';
 import { parkedCarPlacements } from '../world/places.js';
 
 const CAR_HALF_W = 0.90;
@@ -16,32 +16,6 @@ const PAINT_PALETTE = [
   '#c8ba9b', // sand beige
   '#49614b', // olive green
 ];
-
-function buildCarChassisGeometry() {
-  const parts = [];
-  const push = (geo, x, y, z) => {
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    if (g !== geo) geo.dispose();
-    g.translate(x, y, z);
-    parts.push(g);
-  };
-  // Lower body shell, painted roof cap + A/C pillars above the glass greenhouse, bumpers & mirrors.
-  push(new THREE.BoxGeometry(1.78, 0.56, 3.92), 0, -0.15, 0);
-  push(new THREE.BoxGeometry(1.48, 0.09, 1.88), 0, 0.52, -0.14);
-  for (const sx of [-0.69, 0.69]) {
-    for (const sz of [-1.01, 0.73]) {
-      push(new THREE.BoxGeometry(0.10, 0.38, 0.12), sx, 0.30, sz);
-    }
-  }
-  push(new THREE.BoxGeometry(1.82, 0.24, 0.18), 0, -0.28, 1.94);
-  push(new THREE.BoxGeometry(1.82, 0.26, 0.18), 0, -0.27, -1.94);
-  for (const sx of [-0.95, 0.95]) {
-    push(new THREE.BoxGeometry(0.14, 0.10, 0.18), sx, 0.18, 0.62);
-  }
-  const merged = mergeGeometries(parts);
-  parts.forEach(p => p.dispose());
-  return merged;
-}
 
 function makeCarAudio() {
   let ctx = null;
@@ -133,18 +107,18 @@ export function createParkedCars({ group, scene, city, world, RAPIER, input = nu
   }
 
   const audio = makeCarAudio();
-  const chassisGeo = buildCarChassisGeometry();
-  const cabinGeo = new THREE.BoxGeometry(1.46, 0.36, 1.94);
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.21, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
+  const chassisGeos = CAR_STYLES.map(style => buildCarChassisGeometry({ style, includeFrontDoors: true }));
+  const cabinGeos = CAR_STYLES.map(style => buildCarGlassGeometry(style, true));
+  const interiorGeo = buildCarInteriorAndTrimGeometry();
+  const wheelGeo = buildCarWheelGeometry();
   const lightGeo = new THREE.BoxGeometry(0.28, 0.13, 0.06);
-  const geometries = [chassisGeo, cabinGeo, wheelGeo, lightGeo];
-
-  const bodyMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.56, metalness: 0.18 });
-  const cabinMat = new THREE.MeshStandardMaterial({ color: '#5d7c86', roughness: 0.25, metalness: 0.15 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: '#272c30', roughness: 0.88 });
-  const lightMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35 });
-  const materials = [bodyMat, cabinMat, wheelMat, lightMat];
+  const geometries = [...chassisGeos, ...cabinGeos, interiorGeo, wheelGeo, lightGeo];
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .36, metalness: .24 });
+  const cabinMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: '#7395a6', roughness: .14, metalness: .22, transparent: true, opacity: .58, depthWrite: false });
+  const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .68, metalness: .22 });
+  const interiorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, metalness: .12 });
+  const lightMat = new THREE.MeshStandardMaterial({ roughness: .32 });
+  const materials = [bodyMat, cabinMat, wheelMat, interiorMat, lightMat];
 
   const mkInstanced = (geo, mat, count, name) => {
     const mesh = new THREE.InstancedMesh(geo, mat, count);
@@ -157,8 +131,10 @@ export function createParkedCars({ group, scene, city, world, RAPIER, input = nu
     return mesh;
   };
 
-  const bodyMesh = mkInstanced(chassisGeo, bodyMat, spots.length, 'Parked car bodies');
-  const cabinMesh = mkInstanced(cabinGeo, cabinMat, spots.length, 'Parked car cabins');
+  const counts = CAR_STYLES.map((_, type) => spots.filter((_, i) => i % CAR_STYLES.length === type).length);
+  const bodies = chassisGeos.map((g, type) => mkInstanced(g, bodyMat, counts[type], 'Parked car bodies'));
+  const cabins = cabinGeos.map((g, type) => mkInstanced(g, cabinMat, counts[type], 'Parked car cabins'));
+  const interiorMesh = mkInstanced(interiorGeo, interiorMat, spots.length, 'Parked car interiors');
   const wheelMesh = mkInstanced(wheelGeo, wheelMat, spots.length * 4, 'Parked car wheels');
   const lightMesh = mkInstanced(lightGeo, lightMat, spots.length * 4, 'Parked car lights');
 
@@ -185,9 +161,11 @@ export function createParkedCars({ group, scene, city, world, RAPIER, input = nu
         body,
       );
     }
-    bodyMesh.setColorAt(id, tmpColor.set(PAINT_PALETTE[s.color % PAINT_PALETTE.length]));
+    const type = id % CAR_STYLES.length;
+    const bodySlot = Math.floor(id / CAR_STYLES.length);
+    bodies[type].setColorAt(bodySlot, tmpColor.set(PAINT_PALETTE[s.color % PAINT_PALETTE.length]));
     return {
-      id,
+      id, type, bodySlot,
       position: new THREE.Vector3(s.x, CAR_CENTER_Y, s.z),
       velocity: new THREE.Vector3(),
       yaw: s.yaw,
@@ -207,7 +185,7 @@ export function createParkedCars({ group, scene, city, world, RAPIER, input = nu
       impactCooldown: 0,
     };
   });
-  if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
+  for (const mesh of bodies) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 
   const colliderMap = new Map();
   for (const car of cars) if (car.collider) colliderMap.set(car.collider.handle, car);
@@ -623,12 +601,9 @@ export function createParkedCars({ group, scene, city, world, RAPIER, input = nu
       dummy.rotation.set(pitch, yaw, roll, 'YXZ');
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      bodyMesh.setMatrixAt(i, dummy.matrix);
-
-      const cabPos = at(0, 0.30, -0.14);
-      dummy.position.set(cabPos[0], cabPos[1], cabPos[2]);
-      dummy.updateMatrix();
-      cabinMesh.setMatrixAt(i, dummy.matrix);
+      bodies[car.type].setMatrixAt(car.bodySlot, dummy.matrix);
+      cabins[car.type].setMatrixAt(car.bodySlot, dummy.matrix);
+      interiorMesh.setMatrixAt(i, dummy.matrix);
 
       for (let side = 0; side < 2; side++) {
         for (let end = 0; end < 2; end++) {
@@ -676,8 +651,7 @@ export function createParkedCars({ group, scene, city, world, RAPIER, input = nu
       alarmSoundTimer = 0;
     }
 
-    bodyMesh.instanceMatrix.needsUpdate = true;
-    cabinMesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of [...bodies, ...cabins, interiorMesh]) mesh.instanceMatrix.needsUpdate = true;
     wheelMesh.instanceMatrix.needsUpdate = true;
     lightMesh.instanceMatrix.needsUpdate = true;
     if (lightMesh.instanceColor) lightMesh.instanceColor.needsUpdate = true;
@@ -729,7 +703,7 @@ export function createParkedCars({ group, scene, city, world, RAPIER, input = nu
         if (car.body) world.removeRigidBody(car.body);
       }
     }
-    [bodyMesh, cabinMesh, wheelMesh, lightMesh].forEach(m => {
+    [...bodies, ...cabins, interiorMesh, wheelMesh, lightMesh].forEach(m => {
       m.removeFromParent();
       m.dispose();
     });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { groundClear, sampleSegment, safeSegments, intersection, segmentDistance, trafficLinks, trafficPoint, advanceTraffic, trafficStep } from './routes.js';
 import { createPeople } from './people.js';
+import { CAR_STYLES, buildCarChassisGeometry, buildCarGlassGeometry, buildCarInteriorAndTrimGeometry, buildCarWheelGeometry } from './car-model.js';
 import { createParkedCars } from './parked-cars.js';
 
 export function createLife({scene, city, world, RAPIER, input = null, onMessage = () => {}}) {
@@ -10,10 +11,19 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   let seed=190734; const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   const geometries=[], materials=[];
   const mat=(color)=>{const m=new THREE.MeshStandardMaterial({color,roughness:.82}); materials.push(m); return m;};
-  const skin=mat('#d7a17d'), dark=mat('#343b40'), white=mat('#e9e3d4'), grey=mat('#7a8388'), wing=mat('#535e67'), glass=mat('#83a6ad'), metal=mat('#bbb7a8');
+  const skin=mat('#d7a17d'), dark=mat('#343b40'), white=mat('#e9e3d4'), grey=mat('#7a8388'), wing=mat('#535e67'), metal=mat('#bbb7a8');
   const clothing=['#55766d','#b26d59','#4d6179','#bd9c69','#8b7485','#7e8760'].map(mat);
-  const carColors=['#c2c9c4','#aa6551','#547489','#d5c8a6'].map(mat);
-  const sphere=new THREE.SphereGeometry(1,10,7), box=new THREE.BoxGeometry(1,1,1), cone=new THREE.ConeGeometry(1,1,6), limb=new THREE.CylinderGeometry(.65,1,1,7); geometries.push(sphere,box,cone,limb);
+  const paintColors=['#cfd6da','#b03a35','#2c587c','#d4be94'];
+  const glass=new THREE.MeshStandardMaterial({side:THREE.DoubleSide,color:'#7395a6',roughness:.14,metalness:.22,transparent:true,opacity:.58,depthWrite:false}); materials.push(glass);
+  const carTrimMat=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:.72,metalness:.12}); materials.push(carTrimMat);
+  const carWheelMat=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:.68,metalness:.22}); materials.push(carWheelMat);
+  const carPaint=new THREE.MeshStandardMaterial({roughness:.36,metalness:.24}); materials.push(carPaint);
+  const trafficChassisGeo=CAR_STYLES.map(style=>buildCarChassisGeometry({style,includeFrontDoors:true}));
+  const trafficGlassGeo=CAR_STYLES.map(style=>buildCarGlassGeometry(style,true));
+  const trafficInteriorGeo=buildCarInteriorAndTrimGeometry();
+  const trafficWheelGeo=buildCarWheelGeometry();
+  const sphere=new THREE.SphereGeometry(1,10,7), box=new THREE.BoxGeometry(1,1,1), cone=new THREE.ConeGeometry(1,1,6), limb=new THREE.CylinderGeometry(.65,1,1,7);
+  geometries.push(sphere,box,cone,limb,...trafficChassisGeo,...trafficGlassGeo,trafficInteriorGeo,trafficWheelGeo);
   const dummy=new THREE.Object3D();
   function batch(geo,material,count,name) {
     if(!count) return null;
@@ -78,10 +88,24 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
     if(cars.length>=14 || route.length<18 || !links.has(route)) continue;
     const position=route.trim+(route.length-2*route.trim)*(.2+random()*.55), point=sampleSegment(route.a,route.b,route.direction>0?position/route.length:1-position/route.length);
     if(cars.some(c=>{const p=trafficPoint(c); return Math.hypot(p[0]-point[0],p[1]-point[1])<8;})) continue;
-    cars.push({route,position,speed:5+random()*2,color:cars.length%carColors.length});
+    cars.push({route,position,speed:5+random()*2,style:cars.length%CAR_STYLES.length,color:cars.length%paintColors.length,wheelSpin:0});
   }
-  const carBody=carColors.map((m,i)=>batch(box,m,cars.filter(c=>c.color===i).length,'Car bodies'));
-  const carCab=batch(box,glass,cars.length,'Car windows'), carWheels=batch(sphere,dark,cars.length*4,'Car wheels'), carLights=batch(box,white,cars.length*2,'Headlights');
+  const styleCounts=CAR_STYLES.map((_,i)=>cars.filter(c=>c.style===i).length);
+  const carBody=trafficChassisGeo.map((g,i)=>batch(g,carPaint,styleCounts[i],'Car bodies'));
+  const carInterior=batch(trafficInteriorGeo,carTrimMat,cars.length,'Car interiors');
+  const carCab=trafficGlassGeo.map((g,i)=>batch(g,glass,styleCounts[i],'Car windows'));
+  for(const mesh of carCab) if(mesh) mesh.castShadow=false;
+  const carWheels=batch(trafficWheelGeo,carWheelMat,cars.length*4,'Car wheels');
+  const carLights=batch(box,white,cars.length*4,'Headlights');
+  const tint=new THREE.Color(), slots=CAR_STYLES.map(()=>0);
+  cars.forEach((car,i)=>{
+    car.slot=slots[car.style]++;
+    carBody[car.style].setColorAt(car.slot,tint.set(paintColors[car.color]));
+    for(let side=0;side<2;side++){
+      carLights.setColorAt(i*4+side,tint.set('#fff6d6'));
+      carLights.setColorAt(i*4+2+side,tint.set('#cf2922'));
+    }
+  });
   // shortcut: lane crossings and a shared two-axis cycle approximate OSM junctions; use mapped signal phases for real traffic rules.
   const crossings=roadRoutes.map((r,i)=>roadRoutes.flatMap((s,j)=> {
     if(j===i || r.line===s.line) return [];
@@ -208,7 +232,6 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
     });
     if(signalRed?.instanceColor) signalRed.instanceColor.needsUpdate=true;
     if(signalGreen?.instanceColor) signalGreen.instanceColor.needsUpdate=true;
-    const cc=carColors.map(()=>0);
     cars.forEach((car,i)=>{
       const r=car.route, direction=r.direction, current=trafficPoint(car);
       const target=car.turn ? car.turn.points[car.turn.index+1] : sampleSegment(r.a,r.b,direction>0?1:0);
@@ -222,11 +245,21 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
       }
       advanceTraffic(car,step,links);
       const [x,z]=trafficPoint(car), angle=Math.atan2(ux,uz), c=Math.cos(angle),s=Math.sin(angle), at=(lx,lz)=>[x+lx*c+lz*s,z-lx*s+lz*c];
-      put(carBody[car.color],cc[car.color]++,x,.62,z,1.75,.65,3.8,angle);put(carCab,i,x,1.13,z,1.48,.55,1.9,angle);
-      for(let side=0;side<2;side++) for(let end=0;end<2;end++) {let v=at((side?1:-1)*.88,(end?1:-1)*1.2);put(carWheels,i*4+side*2+end,v[0],.32,v[1],.18,.32,.32,angle);}
-      for(let side=0;side<2;side++) {const v=at((side?1:-1)*.62,1.92);put(carLights,i*2+side,v[0],.65,v[1],.3,.14,.035,angle);}
+      put(carBody[car.style],car.slot,x,.63,z,1,1,1,angle);
+      put(carCab[car.style],car.slot,x,.63,z,1,1,1,angle);
+      put(carInterior,i,x,.63,z,1,1,1,angle);
+      car.wheelSpin+=step/.32;
+      for(let side=0;side<2;side++) for(let end=0;end<2;end++){
+        const v=at((side?1:-1)*.86,(end?1:-1)*1.24);
+        dummy.position.set(v[0],.32,v[1]); dummy.rotation.set(car.wheelSpin,angle,0,'YXZ');
+        dummy.scale.set(1,1,1); dummy.updateMatrix(); carWheels.setMatrixAt(i*4+side*2+end,dummy.matrix);
+      }
+      for(let side=0;side<2;side++) {
+        const fv=at((side?1:-1)*.62,1.97); put(carLights,i*4+side,fv[0],.61,fv[1],.28,.13,.06,angle);
+        const rv=at((side?1:-1)*.62,-1.97); put(carLights,i*4+2+side,rv[0],.65,rv[1],.28,.13,.06,angle);
+      }
     });
-    [...carBody,carCab,carWheels,carLights].forEach(finish);
+    [...carBody,...carCab,carInterior,carWheels,carLights].forEach(finish);
   }
   function getInteraction(state) {
     const carHint=parkedCars.getInteraction(state);
