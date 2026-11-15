@@ -13,6 +13,7 @@ npm run dev
 
 - [Актуальна специфікація](docs/SPEC.md)
 - [Межі модулів і художній напрям](docs/ARCHITECTURE.md)
+- [Карта покриття та облік деталізації району](docs/COVERAGE.md)
 - [Журнал реалізованого](docs/PROGRESS.md)
 - [Черга покращень](docs/BACKLOG.md)
 - [Географічне планування та вихідна карта](docs/planning/SPEC.md)
