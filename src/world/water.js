@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundClear, inRing, sampleSegment, segmentDistance } from '../life/routes.js';
+import { isBeachSwimShore, isBridgePath } from './places.js';
 
 const WATER_Y = .015, SHORE_DEPTH = 24, TILE = 80, CLEARANCE = .85;
 const rings = area => [area.points, ...(area.holes || [])];
@@ -100,7 +101,7 @@ function shorePositions(city) {
   let seed = 532817;
   const random = () => ((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const corridors = [...(city.roads || []).map(line => [line,(line.width||7)/2+2.4]),
-    ...(city.paths || []).map(line => [line,(line.width||2.1)/2+1.2])].flatMap(([line,margin]) =>
+    ...(city.paths || []).map(line => [line, isBridgePath(line) ? 2.8 : (line.width||2.1)/2+1.2])].flatMap(([line,margin]) =>
     line.points.slice(1).map((b,i) => ({a:line.points[i],b,margin,bounds:bounds([line.points[i],b])})));
   const buildings = (city.buildings || []).map(b => ({area:b,bounds:bounds(b.footprint || b.points)}));
   const placements = [], lakes = city.waterAreas || [];
@@ -125,9 +126,10 @@ function shorePositions(city) {
         const landPoint = sampleSegment(a,b,t,-direction*(1.25+random()*1.3));
         const patch = Math.sin(left[0]*.041+left[1]*.027)+Math.sin(left[1]*.073-left[0]*.016);
         const add = (kind,p) => placements.push({kind,p,angle:random()*Math.PI*2,scale:.8+random()*.35,order:random()});
-        if (patch>-.3 && random()<.82 && wet(waterPoint,area) && clear(waterPoint) &&
+        const openBeach = area.id === 'relation/21084337/0' && isBeachSwimShore(waterPoint);
+        if (!openBeach && patch>-.3 && random()<.82 && wet(waterPoint,area) && clear(waterPoint) &&
           edges.every(([c,d]) => segmentDistance(waterPoint,c,d)>=CLEARANCE)) add('reeds',waterPoint);
-        if (clear(landPoint) && groundClear(landPoint,lakes,CLEARANCE)) {
+        if (!openBeach && clear(landPoint) && groundClear(landPoint,lakes,CLEARANCE)) {
           const choice = random();
           if (choice<.12) add('stones',landPoint);
           else if (choice<.56 && patch>-.6) add('low plants',landPoint);

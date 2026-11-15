@@ -5,7 +5,8 @@ const modeNames = { ground: 'На своїх двох', swim: 'Пливемо', 
 export function locationName(city, position) {
   const point = [position.x, position.z];
   for (const lake of city.waterAreas || []) {
-    if (lake.name && (inRing(point, lake.points) || lake.points.some((a,i) => segmentDistance(point,a,lake.points[(i+1)%lake.points.length]) < 25))) return lake.name;
+    const name = lake.name || (lake.id === 'relation/21084337/0' ? 'Жандарка' : null);
+    if (name && (inRing(point, lake.points) || lake.points.some((a,i) => segmentDistance(point,a,lake.points[(i+1)%lake.points.length]) < 25))) return name;
   }
   let nearest = 'Над Позняками', distance = 110;
   for (const road of city.roads || []) if (road.name) {

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { treePositions, groundUV, chestnutFoliage } from './landscape.js';
 import { createLandmarkFacades, hasLandmarkFacade } from './facades.js';
 import { createWater } from './water.js';
+import { createPlaces, isBridgePath, placeClear, shorelineTrees } from './places.js';
 import {
   attachFarFacadeNightShader,
   attachWindowGlowShader,
@@ -180,7 +181,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   }
   surfaces(data.green, groundMaterials[0], 0.005);
   add(groundUV(lineGeometry(data.roads, 7, 0.03)), groundMaterials[1]).name='asphalt roads';
-  add(groundUV(lineGeometry(data.paths, 2.1, 0.04)), groundMaterials[2]).name='paved paths';
+  add(groundUV(lineGeometry(data.paths.filter(p => !isBridgePath(p)), 2.1, 0.04)), groundMaterials[2]).name='paved paths';
   const palette = ['#d2c5b0', '#c3bbb0', '#c9b6a0', '#c6c4b6', '#d5c4ac', '#b9c1be'];
   const facadeMaterials = palette.map(c => material(c));
   const batches = palette.map(() => []);
@@ -481,7 +482,8 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       textures.push(texture);
     }
   }
-  const treePoints = treePositions(data).filter(([x,z]) => !requestedSpawn || Math.hypot(x-requestedSpawn.point.x,z-requestedSpawn.point.z)>6);
+  const baseTrees = treePositions(data).filter(([x,z]) => placeClear([x,z]) && (!requestedSpawn || Math.hypot(x-requestedSpawn.point.x,z-requestedSpawn.point.z)>6));
+  const treePoints = [...baseTrees, ...shorelineTrees(data, baseTrees)];
   const trunks = [], branches = [], crowns = [], foliage = [], flowersWhite = [], flowersPink = [];
   treePoints.forEach(([x,z],i) => {
     const scale = 0.85 + (i%5)*0.07, rotation = (i*2.399) % (Math.PI*2);
@@ -511,9 +513,13 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const spawn = spawnCandidate ? spawnCandidate.point.clone().add(new THREE.Vector3(0, 1.1, 0)) : new THREE.Vector3(0, 1.1, 0);
   const spawnTarget = selectedSpawn?.target.clone() || null;
   const waterAreas = data.water;
+  const places = createPlaces({ data, RAPIER, add, addCollider, material, textures });
   const landmarkFacades = createLandmarkFacades({scene:group,buildings});
   const water = createWater({scene:group,city:{waterAreas,buildings,roads:data.roads,paths:data.paths,spawn}});
-  const landmarks = data.water.filter(w => w.name).map(w => ({ label: w.name, position: new THREE.Vector3(w.points[0][0], 0, w.points[0][1]) }));
+  const landmarks = [
+    ...data.water.filter(w => w.name).map(w => ({ label: w.name, position: new THREE.Vector3(w.points[0][0], 0, w.points[0][1]) })),
+    ...places.landmarks,
+  ];
   return { group, buildings, colliderBuildings, anchorPoints, roofServiceUnits: roofEquipment, spawn, spawnTarget, roads: data.roads, paths: data.paths, waterAreas, bounds, landmarks, origin: data.origin,
     setQuality(value) { quality = value; },
     setLighting(night = 0, blackout = 0) {
