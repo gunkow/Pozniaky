@@ -1,0 +1,29 @@
+{
+  "character": "Lera; photo-fitted portrait head from Lera_Blender on street-outfit body with articulated spinning fishing rod",
+  "references": [
+    {
+      "local": "assets-source/lera/lera-head.glb",
+      "source": "assets-source/lera/portrait.blend, sculpted from the user-supplied four-photo head study with the projected 10-35-32.png texture",
+      "preparation": "The portrait scene contains the edited eyelids, cheeks, chin, cranium and separate groom. The head export uses level-2 subdivision, one embedded face atlas and the game head pivot."
+    },
+    {
+      "source": "User-supplied body reference photo (2026-11-17 10.35.17.jpg)",
+      "license": "User-provided personal reference; not embedded or redistributed",
+      "observed": "Open matte-black puffer jacket, light heather-lavender tee, chunky chartreuse/lime fringed knit scarf, crossbody silver-top retro rangefinder camera, pink waist pin, relaxed straight black trousers, black street sneakers, shoulder-length chestnut hair."
+    }
+  ],
+  "prepare": "/opt/homebrew/bin/blender --background --python-exit-code 1 --python scripts/prepare-lera-head.py",
+  "build": "/opt/homebrew/bin/blender --background --python-exit-code 1 --python scripts/build-lera.py",
+  "review": "/opt/homebrew/bin/blender --background --python-exit-code 1 --python assets-source/hero/render-check.py -- lera",
+  "final_renders": [
+    "assets-source/lera/face.png",
+    "assets-source/lera/three-quarter.png",
+    "assets-source/lera/profile.png",
+    "assets-source/lera/control.png",
+    "assets-source/lera/front.png",
+    "assets-source/lera/back.png",
+    "assets-source/lera/back-head.png",
+    "assets-source/lera/run.png",
+    "assets-source/lera/cast.png"
+  ]
+}

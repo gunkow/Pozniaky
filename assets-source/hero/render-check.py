@@ -7,7 +7,7 @@ from mathutils import Matrix, Vector
 BASE=Path(__file__).resolve().parents[2]
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else ['hero']
 kind=args[0]
-assert kind in ('hero','boxer')
+assert kind in ('hero','boxer','lera')
 out=BASE/'assets-source'/kind
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 bpy.ops.import_scene.gltf(filepath=str(BASE/'public/assets/characters'/(kind+'.glb')))
@@ -29,8 +29,8 @@ for name,loc,power,size in [('key',(-3,-4,4.5),420,3),('fill',(3,-2,2.8),180,3),
     obj=bpy.data.objects.new(name,data); scene.collection.objects.link(obj); obj.location=loc; aim(obj,(0,0,1.7))
 data=bpy.data.cameras.new('Review camera'); camera=bpy.data.objects.new('Review camera',data)
 scene.collection.objects.link(camera); scene.camera=camera; data.type='ORTHO'
-head_z=2.19 if kind=='boxer' else 2.015
-body_z=1.23 if kind=='boxer' else 1.15
+head_z=2.19 if kind=='boxer' else (1.89 if kind=='lera' else 2.015)
+body_z=1.23 if kind=='boxer' else (1.10 if kind=='lera' else 1.15)
 views={
     'face':((.10,-5,head_z+.04),(0,-.025,head_z),.66),
     'three-quarter':((3,-5,head_z+.18),(0,-.015,head_z),.72),
@@ -45,6 +45,11 @@ if kind=='hero':
     poses={
         'swing':{'Arm.L':-2.5,'Arm.R':-2.7,'Forearm.L':-.2,'Forearm.R':-.2,'Leg.L':-.35,'Leg.R':.45,'Shin.L':.55,'Shin.R':.75,'Torso':.18},
         'mantle':{'Arm.L':-2.5,'Arm.R':-2.7,'Forearm.L':-.9,'Forearm.R':-.9,'Leg.L':-1.1,'Leg.R':-.5,'Shin.L':1.45,'Shin.R':1.2,'Torso':.35},
+    }
+elif kind=='lera':
+    poses={
+        'run':{'Arm.L':-.65,'Arm.R':-.35,'Forearm.L':-1.0,'Forearm.R':-.82,'Leg.L':.55,'Leg.R':-.55,'Shin.L':.2,'Shin.R':.85,'Torso':.22},
+        'cast':{'Arm.L':-.85,'Arm.R':-1.15,'Forearm.L':-.55,'Forearm.R':-.48,'Leg.L':-.32,'Leg.R':.42,'Shin.L':.52,'Shin.R':.68,'Torso':.16},
     }
 else:
     poses={

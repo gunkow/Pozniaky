@@ -3,13 +3,11 @@ import math
 import bpy
 from mathutils import Vector
 from portrait import material, paint, tube
-from hair import build_hair
 
 TAU = math.tau
 
 
-def build_hair_and_jewelry(head):
-    build_hair(head)
+def build_jewelry(head):
     silver = material('silver jewelry', (.76, .78, .82), .26)
     stone = material('choker beads', (.38, .37, .33), .65)
 
