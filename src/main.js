@@ -17,7 +17,7 @@ const canvas = document.querySelector('#game');
 const host = document.querySelector('#interface');
 const sound = createSound();
 let paused = true, hasPlayed = false, ready = false, quality = 'high';
-let renderer, scene, camera, world, city, streets, hero, player, follow, life, defense, sun, hemisphere, sky;
+let renderer, scene, camera, world, city, streets, hero, player, follow, life, defense, sun, hemisphere, cameraFill, sky;
 let accumulator = 0, elapsed = 0, lastTime = 0, hudTime = 0, frame = 0;
 let startYaw = 0.6;
 let character = 'hero', characters;
@@ -148,6 +148,7 @@ function updateAtmosphere(defenseState) {
   tmpColorA.copy(DAY_SUN).lerp(DUSK_SUN, dusk).lerp(NIGHT_SUN, night);
   sun.color.copy(tmpColorA);
   sun.intensity = THREE.MathUtils.lerp(2.8, 0.58, night) + flash * 0.8;
+  cameraFill.intensity = THREE.MathUtils.lerp(1.25, 0.16, night);
 
   tmpColorA.copy(DAY_HEMI_SKY).lerp(NIGHT_HEMI_SKY, night);
   tmpColorB.copy(DAY_HEMI_GND).lerp(NIGHT_HEMI_GND, night);
@@ -200,6 +201,8 @@ function render(now) {
   streets.update(dt, player.state.position);
   const p = player.state.position;
   sun.position.set(p.x - 180, p.y + 250, p.z - 110); sun.target.position.set(p.x, p.y - 5, p.z);
+  cameraFill.position.copy(camera.position); cameraFill.position.y += 1.5 * (player.state.scale || 1);
+  cameraFill.target.position.set(p.x, p.y + 0.7 * (player.state.scale || 1), p.z);
   sky.position.copy(camera.position);
   const defenseState = defense.getState();
   if (now - hudTime > 95) {
@@ -226,6 +229,9 @@ async function boot() {
     scene.fog = new THREE.Fog('#c0d9dc', 650, 3600);
     camera = new THREE.PerspectiveCamera(61, 1, 0.12, 6000); resize();
     hemisphere = new THREE.HemisphereLight('#e6f5ff', '#6c7461', 1.65); scene.add(hemisphere);
+    // Soft camera-side fill keeps faces readable against the sun, without another shadow map.
+    cameraFill = new THREE.DirectionalLight('#e6f0ff', 1.25); cameraFill.name = 'CameraFill';
+    scene.add(cameraFill, cameraFill.target);
     sun = new THREE.DirectionalLight('#fff0cc', 2.8); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 0.5, far: 700 });
     sun.shadow.camera.updateProjectionMatrix();
