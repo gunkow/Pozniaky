@@ -7,11 +7,17 @@ import { createCity } from '../src/world/city.js';
 import {
   BEACH_POLYGON,
   BRIDGE_ENDPOINTS,
+  DNIPROVA_SCRUB_CENTER,
   FITNESS_CENTER,
+  H16_PARKING_POLYGON,
   PICNIC_CENTER,
   PLAYGROUND_CENTER,
+  SCHOOL_CENTER,
+  STOREFRONTS_URLIVSKA23_CENTER,
+  parkedCarPlacements,
 } from '../src/world/places.js';
 import { createTraversal } from '../src/player/traversal.js';
+import { createLife } from '../src/life/index.js';
 import { locationName } from '../src/ui/hud.js';
 import { groundClear, inRing, sampleSegment, segmentDistance } from '../src/life/routes.js';
 
@@ -156,6 +162,167 @@ test('Zhandarka bridge, courtyard slide, workout cage, and sandy beach with picn
     }
     assert.ok(picnicColliderHit, 'picnic mangal/log has physical collision');
 
+    traversal.dispose();
+    city.dispose();
+    assert.equal(scene.children.length, 0);
+    assert.equal(world.colliders.len(), 0);
+  } finally {
+    globalThis.fetch = oldFetch;
+    world.free();
+  }
+});
+
+test('School 111, Urlivska storefronts, Dniprova scrubland, parking lots, and interactive cars work end to end', async () => {
+  const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
+  world.timestep = 1 / 60;
+  const scene = new THREE.Scene();
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => data });
+  try {
+    const city = await createCity({ scene, world, RAPIER, quality: 'high' });
+    const input = makeInput(0);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+    const traversal = createTraversal({ world, RAPIER, camera, scene, city, input, character: 'hero' });
+    const messages = [];
+    const life = createLife({ scene, city, world, RAPIER, input, onMessage: m => messages.push(m) });
+    world.step();
+
+    for (const meshName of [
+      'school 111 asphalt yard',
+      'school 111 soccer pitch',
+      'school 111 basketball court',
+      'school 111 territory',
+      'urlivska storefront sidewalks',
+      'urlivska ground-floor storefronts',
+      'fenced parking lots asphalt',
+      'parking lot fences and booths',
+      'dniprova scrubland trails',
+      'dniprova overgrown scrubland',
+    ]) {
+      const mesh = city.group.getObjectByName(meshName);
+      assert.ok(mesh, meshName + ' exists');
+      for (const attr of Object.values(mesh.geometry.attributes)) {
+        assert.ok(attr.array.every(Number.isFinite), meshName + ' attributes are finite');
+      }
+    }
+
+    for (const label of ['Школа №111', 'Вітрини на Урлівській', 'Стоянка на Григоренка', 'Зарості на Дніпровій']) {
+      assert.ok(city.landmarks.some(l => l.label === label), 'landmark ' + label);
+    }
+
+    // School #111 south gateway facing Zhandarka Bridge remains open while perimeter fence has colliders.
+    const gateShape = new RAPIER.Capsule(0.65, 0.32);
+    assert.equal(
+      world.intersectionWithShape({ x: -510.0, y: 1.15, z: -320.0 }, { x: 0, y: 0, z: 0, w: 1 }, gateShape),
+      null,
+      'School #111 south gate facing Zhandarka Bridge is unobstructed',
+    );
+    const schoolColors = city.group.getObjectByName('school 111 territory').geometry.getAttribute('color');
+    let hasSchoolBlue = false;
+    for (let i = 0; i < schoolColors.count; i++) {
+      if (schoolColors.getZ(i) > 0.35 && schoolColors.getZ(i) > schoolColors.getX(i) * 1.5) { hasSchoolBlue = true; break; }
+    }
+    assert.ok(hasSchoolBlue && Math.hypot(SCHOOL_CENTER[0] - (-501.4), SCHOOL_CENTER[1] - (-345.0)) < 1);
+
+    // Storefronts on Urlivska 23 include bright green pharmacy cross and warm display windows.
+    const shopColors = city.group.getObjectByName('urlivska ground-floor storefronts').geometry.getAttribute('color');
+    let hasPharmacyGreen = false, hasWarmWindow = false;
+    for (let i = 0; i < shopColors.count; i++) {
+      const r = shopColors.getX(i), g = shopColors.getY(i), b = shopColors.getZ(i);
+      if (g > 0.45 && r < 0.05 && b < 0.2) hasPharmacyGreen = true;
+      if (r > 0.7 && g > 0.5 && b < 0.35) hasWarmWindow = true;
+    }
+    assert.ok(hasPharmacyGreen && hasWarmWindow && STOREFRONTS_URLIVSKA23_CENTER[0] < -770);
+    assert.ok(DNIPROVA_SCRUB_CENTER[0] < -190 && inRing([95, -215], H16_PARKING_POLYGON));
+
+    // Parked cars: valid placements + interactive driving (E), roof bounce, dynamic skid, and car alarm.
+    const placements = parkedCarPlacements(data);
+    assert.ok(placements.length >= 25, 'parked cars populate Hryhorenka and Urlivska');
+    assert.equal(life.metrics().parkedCars, placements.length);
+
+    // Pick a courtyard car with open driving room around [-61, -257].
+    const cars0 = life.parkedCars();
+    const driveCar = cars0.find(c => Math.hypot(c.position[0] - (-61), c.position[2] - (-257)) < 2) || cars0[0];
+    const startCarPos = [...driveCar.position];
+    traversal.reset(new THREE.Vector3(startCarPos[0] - 1.8, 1.12, startCarPos[2]));
+    life.beforeStep(1 / 60, traversal);
+    traversal.update(1 / 60);
+    world.step();
+    traversal.afterStep(1 / 60);
+    life.afterStep(1 / 60, traversal);
+
+    assert.match(life.getInteraction(traversal.state), /Сісти за кермо/);
+    assert.equal(life.interact(traversal.state), true);
+    assert.equal(life.metrics().driving, true);
+    assert.match(life.getInteraction(traversal.state), /Вийти з машини/);
+
+    input.keys.add('KeyW');
+    input.keys.add('KeyA');
+    for (let step = 0; step < 65; step++) {
+      life.beforeStep(1 / 60, traversal);
+      traversal.update(1 / 60);
+      world.step();
+      traversal.afterStep(1 / 60);
+      life.afterStep(1 / 60, traversal);
+      life.update(1 / 60, traversal.state, step / 60);
+    }
+    input.keys.clear();
+    assert.equal(traversal.state.mode, 'drive');
+    assert.ok(traversal.state.speed > 5, 'driven car accelerates smoothly');
+    const movedCar = life.parkedCars().find(c => c.id === driveCar.id);
+    const drivenDist = Math.hypot(movedCar.position[0] - startCarPos[0], movedCar.position[2] - startCarPos[2]);
+    assert.ok(drivenDist > 5, 'car physically drives across the courtyard: ' + drivenDist);
+    assert.notEqual(movedCar.yaw, driveCar.yaw, 'A/D steering rotates car heading while driving');
+
+    // Exit the car with E and verify clean dismount outside the chassis.
+    assert.equal(life.interact(traversal.state), true);
+    assert.equal(life.metrics().driving, false);
+    assert.equal(traversal.state.mode, 'ground');
+    assert.equal(
+      world.intersectionWithShape(traversal.body.translation(), { x: 0, y: 0, z: 0, w: 1 }, gateShape, undefined, undefined, traversal.collider, traversal.body),
+      null,
+      'exiting car places player in unobstructed space',
+    );
+
+    // Roof drop onto a second parked car: verify upward bounce, suspension jolt, and car alarm!
+    const bounceCar = life.parkedCars().find(c => c.id !== driveCar.id);
+    traversal.reset(new THREE.Vector3(bounceCar.position[0], 4.6, bounceCar.position[2]));
+    let bounced = false;
+    for (let step = 0; step < 50; step++) {
+      life.beforeStep(1 / 60, traversal);
+      traversal.update(1 / 60);
+      world.step();
+      traversal.afterStep(1 / 60);
+      life.afterStep(1 / 60, traversal);
+      life.update(1 / 60, traversal.state, 2 + step / 60);
+      if (step > 5 && traversal.state.velocity.y > 14) {
+        bounced = true;
+        break;
+      }
+    }
+    assert.ok(bounced, 'landing on parked car roof bounces player upward');
+    const bouncedSnap = life.parkedCars().find(c => c.id === bounceCar.id);
+    assert.ok(bouncedSnap.alarm > 5, 'hard roof landing triggers car alarm');
+    assert.ok(bouncedSnap.joltY !== 0, 'roof impact compresses suspension');
+
+    // High-speed side impact into a third parked car: verify dynamic skid + alarm!
+    const skidCar = life.parkedCars().find(c => c.id !== driveCar.id && c.id !== bounceCar.id);
+    const skidBefore = [...skidCar.position];
+    traversal.reset(new THREE.Vector3(skidBefore[0] - 2.2, 1.08, skidBefore[2]));
+    traversal.body.setLinvel({ x: 18, y: 0, z: 0 }, true);
+    for (let step = 0; step < 25; step++) {
+      life.beforeStep(1 / 60, traversal);
+      world.step();
+      traversal.afterStep(1 / 60);
+      life.afterStep(1 / 60, traversal);
+      life.update(1 / 60, traversal.state, 4 + step / 60);
+    }
+    const skidAfter = life.parkedCars().find(c => c.id === skidCar.id);
+    assert.ok(Math.hypot(skidAfter.position[0] - skidBefore[0], skidAfter.position[2] - skidBefore[2]) > 0.4, 'high-speed impact dynamically shoves parked car');
+    assert.ok(skidAfter.alarm > 5, 'high-speed impact triggers car alarm');
+    assert.ok(messages.length >= 2, 'car interactions emit Ukrainian neighborhood toasts');
+
+    life.dispose();
     traversal.dispose();
     city.dispose();
     assert.equal(scene.children.length, 0);

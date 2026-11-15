@@ -16,6 +16,54 @@ export const BEACH_POLYGON = [
   [-230.5, -94.2],
 ];
 export const PICNIC_CENTER = [-219.8, -91.5];
+export const SCHOOL_CENTER = [-501.4, -345.0];
+export const STOREFRONTS_URLIVSKA23_CENTER = [-781.5, -144.0];
+export const DNIPROVA_SCRUB_CENTER = [-202.8, -27.1];
+export const H16_PARKING_POLYGON = [
+  [106.5, -274.5],
+  [58.5, -253.5],
+  [90.2, -165.5],
+  [141.5, -185.5],
+  [120.5, -240.0],
+];
+export const URLIVSKA38_PARKING_POLYGON = [
+  [-532.6, -173.8],
+  [-536.4, -159.6],
+  [-590.8, -174.1],
+  [-587.0, -188.3],
+];
+export const SCHOOL_FENCE_POLYGON = [
+  [-604.33, -428.97],
+  [-619.47, -389.34],
+  [-675.28, -363.08],
+  [-653.44, -315.22],
+  [-656.90, -313.49],
+  [-636.71, -267.88],
+  [-614.73, -270.62],
+  [-447.57, -349.58],
+  [-444.97, -454.25],
+  [-523.21, -480.02],
+  [-588.36, -448.78],
+  [-594.79, -439.55],
+];
+const SCHOOL_FORECOURT_POLYGON = [
+  [-536.0, -356.0],
+  [-485.0, -331.0],
+  [-496.5, -311.0],
+  [-548.0, -335.5],
+];
+const SCHOOL_SOCCER_PITCH = [
+  [-572.95, -354.42],
+  [-630.75, -326.30],
+  [-612.79, -287.48],
+  [-554.87, -315.56],
+];
+const SCHOOL_BASKETBALL_COURT = [
+  [-633.87, -366.44],
+  [-668.60, -349.70],
+  [-655.46, -321.54],
+  [-620.55, -338.38],
+];
 
 const SHORELINE_CANDIDATE_TREES = [
   [-215.5, -88.8],
@@ -43,7 +91,85 @@ export function placeClear([x, z]) {
   if (Math.hypot(x - PLAYGROUND_CENTER[0], z - PLAYGROUND_CENTER[1]) < 9.2) return false;
   if (Math.abs(x - FITNESS_CENTER[0]) < 7.2 && Math.abs(z - FITNESS_CENTER[1]) < 5.4) return false;
   if (Math.hypot(x - PICNIC_CENTER[0], z - PICNIC_CENTER[1]) < 4.5) return false;
+  if (inRing([x, z], H16_PARKING_POLYGON) || inRing([x, z], URLIVSKA38_PARKING_POLYGON)) return false;
+  if (inRing([x, z], SCHOOL_FORECOURT_POLYGON) || inRing([x, z], SCHOOL_SOCCER_PITCH) || inRing([x, z], SCHOOL_BASKETBALL_COURT)) return false;
   return true;
+}
+
+export function parkedCarPlacements(data) {
+  const boundary = data?.boundary?.length >= 3
+    ? data.boundary
+    : data?.bounds
+      ? [
+        [data.bounds.minX, data.bounds.minZ],
+        [data.bounds.maxX, data.bounds.minZ],
+        [data.bounds.maxX, data.bounds.maxZ],
+        [data.bounds.minX, data.bounds.maxZ],
+      ]
+      : [];
+  if (boundary.length < 3) return [];
+  const hasDistrict = (data.buildings || []).some(b =>
+    b.id === 'way/336648844' || b.id === 'way/51965651' || b.id === 'way/149100370');
+  if (!hasDistrict) return [];
+  const obstacles = [...(data.buildings || []), ...(data.water || data.waterAreas || [])];
+  const roads = data.roads || [];
+  const paths = data.paths || [];
+
+  const candidates = [];
+  const lotOrigin = [58.5, -253.5];
+  const ux = 31.7 / 93.53, uz = 88.04 / 93.53;
+  const rx = uz, rz = -ux;
+  const lotYaw = Math.atan2(rx, rz);
+  for (const [s, row, flip] of [
+    [12, 5.2, 0], [16.4, 5.2, 0], [20.8, 5.2, Math.PI], [29.6, 5.2, 0], [34.0, 5.2, 0],
+    [42.8, 5.2, Math.PI], [47.2, 5.2, 0], [56.0, 5.2, 0], [60.4, 5.2, 0],
+    [18.0, 21.0, Math.PI], [22.4, 21.0, Math.PI], [31.2, 21.0, 0], [35.6, 21.0, Math.PI],
+    [44.4, 21.0, 0], [53.2, 21.0, Math.PI], [57.6, 21.0, 0],
+    [30.0, 33.5, Math.PI], [38.8, 33.5, Math.PI], [47.6, 33.5, Math.PI], [56.4, 33.5, Math.PI],
+  ]) {
+    candidates.push([lotOrigin[0] + ux * s + rx * row, lotOrigin[1] + uz * s + rz * row, lotYaw + flip]);
+  }
+
+  for (const spot of [
+    [-61.0, -257.0, 0.36],
+    [-55.2, -251.5, 0.36],
+    [-97.0, -329.0, 1.92],
+    [-90.8, -327.0, 1.92],
+    [83.0, -124.0, 1.92],
+    [89.0, -108.0, -1.22],
+    [95.0, -92.0, 1.92],
+    [101.0, -76.0, 1.92],
+    [-545.0, -172.0, 0.26],
+    [-553.0, -174.1, 0.26],
+    [-561.0, -176.2, Math.PI + 0.26],
+    [-569.0, -178.3, 0.26],
+    [-577.0, -180.4, Math.PI + 0.26],
+    [-794.0, -153.0, 1.24],
+    [-777.0, -146.6, 1.24],
+    [-703.0, -158.6, 1.35],
+    [-695.5, -156.9, 1.35],
+    [-688.0, -155.2, -1.79],
+    [-436.0, 178.0, -0.82],
+    [-428.0, 184.0, -0.82],
+    [-420.0, 190.0, -0.82],
+  ]) candidates.push(spot);
+
+  const kept = [];
+  candidates.forEach(([x, z, yaw], index) => {
+    const p = [x, z];
+    if (!inRing(p, boundary)) return;
+    if (Math.hypot(x - PLAYGROUND_CENTER[0], z - PLAYGROUND_CENTER[1]) < 11) return;
+    if (Math.hypot(x - (-77.25), z - (-314.84)) < 11.5) return;
+    if (!groundClear(p, obstacles, 2.35)) return;
+    const clearRoads = roads.every(r =>
+      r.points.slice(1).every((b, i) => segmentDistance(p, r.points[i], b) >= (r.width || 7) / 2 + 1.25));
+    const clearPaths = paths.every(r =>
+      r.points.slice(1).every((b, i) => segmentDistance(p, r.points[i], b) >= (r.width || 2.1) / 2 + 1.15));
+    if (!clearRoads || !clearPaths) return;
+    if (kept.some(other => Math.hypot(other.x - x, other.z - z) < 4.1)) return;
+    kept.push({ x, z, yaw, color: index % 7 });
+  });
+  return kept;
 }
 
 export function shorelineTrees(data, existing = []) {
@@ -166,7 +292,112 @@ const LETTER_STROKES = {
     [0.27, 0.50, 0.92, 0.98],
     [0.27, 0.50, 0.94, 0.02],
   ],
+  Ш: [
+    [0.08, 0.00, 0.08, 1.00],
+    [0.50, 0.00, 0.50, 0.92],
+    [0.92, 0.00, 0.92, 1.00],
+    [0.08, 0.03, 0.92, 0.03],
+  ],
+  О: [
+    [0.14, 0.12, 0.14, 0.88],
+    [0.86, 0.12, 0.86, 0.88],
+    [0.14, 0.96, 0.86, 0.96],
+    [0.14, 0.04, 0.86, 0.04],
+  ],
+  Л: [
+    [0.08, 0.02, 0.42, 0.98],
+    [0.42, 0.98, 0.88, 0.98],
+    [0.88, 0.00, 0.88, 0.98],
+  ],
+  П: [
+    [0.12, 0.00, 0.12, 0.98],
+    [0.88, 0.00, 0.88, 0.98],
+    [0.12, 0.98, 0.88, 0.98],
+  ],
+  Т: [
+    [0.50, 0.00, 0.50, 0.98],
+    [0.06, 0.98, 0.94, 0.98],
+  ],
+  Е: [
+    [0.14, 0.00, 0.14, 0.98],
+    [0.14, 0.98, 0.88, 0.98],
+    [0.14, 0.50, 0.78, 0.50],
+    [0.14, 0.02, 0.88, 0.02],
+  ],
+  В: [
+    [0.14, 0.00, 0.14, 0.98],
+    [0.14, 0.98, 0.78, 0.98],
+    [0.78, 0.98, 0.88, 0.74],
+    [0.14, 0.52, 0.82, 0.52],
+    [0.82, 0.52, 0.90, 0.24],
+    [0.14, 0.02, 0.82, 0.02],
+  ],
+  У: [
+    [0.10, 0.98, 0.50, 0.44],
+    [0.90, 0.98, 0.24, 0.02],
+  ],
+  И: [
+    [0.12, 0.00, 0.12, 0.98],
+    [0.88, 0.00, 0.88, 0.98],
+    [0.12, 0.06, 0.88, 0.94],
+  ],
+  '1': [
+    [0.54, 0.00, 0.54, 0.98],
+    [0.24, 0.74, 0.54, 0.98],
+    [0.24, 0.02, 0.82, 0.02],
+  ],
 };
+
+function addWorldLabel(m, text, origin, yaw, centerY, spanW, height, zOffset, thickness, color) {
+  const chars = [...text];
+  if (!chars.length) return;
+  const slot = spanW / chars.length, gw = slot * 0.72;
+  const local = makeBuilder();
+  chars.forEach((ch, idx) => {
+    if (ch === ' ') return;
+    const left = -spanW / 2 + idx * slot + (slot - gw) / 2;
+    for (const [u1, v1, u2, v2] of LETTER_STROKES[ch] || []) {
+      local.strokeXY(
+        left + u1 * gw, centerY - height / 2 + v1 * height,
+        left + u2 * gw, centerY - height / 2 + v2 * height,
+        zOffset, thickness, thickness * 1.2, color,
+      );
+    }
+  });
+  const built = local.build(new THREE.Matrix4().makeRotationY(yaw).setPosition(origin));
+  if (built) m.parts.push(built);
+}
+
+function addWorldFenceSpan(m, RAPIER, addCollider, a, b, height, postColor, wireColor, meshStyle = true) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+  if (len < 0.8) return;
+  const bays = Math.max(1, Math.round(len / 2.6));
+  for (let i = 0; i <= bays; i++) {
+    const t = i / bays;
+    m.box(0.065, height, 0.065, a[0] + dx * t, height / 2, a[1] + dz * t, postColor);
+  }
+  m.bar3([a[0], height - 0.05, a[1]], [b[0], height - 0.05, b[1]], 0.045, 0.045, postColor);
+  m.bar3([a[0], 0.16, a[1]], [b[0], 0.16, b[1]], 0.045, 0.045, postColor);
+  if (meshStyle) {
+    for (const frac of [0.36, 0.58, 0.80]) {
+      m.bar3([a[0], height * frac, a[1]], [b[0], height * frac, b[1]], 0.02, 0.02, wireColor);
+    }
+    const pickets = Math.min(80, Math.max(2, Math.floor(len / 0.42)));
+    for (let k = 1; k < pickets; k++) {
+      const t = k / pickets;
+      m.box(0.016, height - 0.22, 0.016, a[0] + dx * t, height / 2 + 0.04, a[1] + dz * t, wireColor);
+    }
+  } else {
+    const pickets = Math.min(90, Math.max(2, Math.floor(len / 0.34)));
+    for (let k = 1; k < pickets; k++) {
+      const t = k / pickets;
+      m.box(0.024, height - 0.14, 0.024, a[0] + dx * t, height / 2 + 0.02, a[1] + dz * t, wireColor);
+    }
+  }
+  const mid = new THREE.Vector3((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
+  const yaw = Math.atan2(dx, dz);
+  addCollider(rotatedCollider(RAPIER, 0.08, height / 2, len / 2, [0, height / 2, 0], mid, yaw));
+}
 
 function rotatedCollider(RAPIER, hx, hy, hz, localPos, worldOrigin, yaw, pitch = 0) {
   const euler = new THREE.Euler(pitch, 0, 0, 'YXZ');
@@ -626,6 +857,418 @@ function buildBeachAndPicnic({ RAPIER, addCollider }) {
   return m.build();
 }
 
+function outsideEdgeNormal(ring, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+  if (len < 1e-4) return [0, 1];
+  const nx = -dz / len, nz = dx / len;
+  const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+  return inRing([mx + nx * 0.25, mz + nz * 0.25], ring) ? [-nx, -nz] : [nx, nz];
+}
+
+function buildSchool111({ data, RAPIER, addCollider }) {
+  const m = makeBuilder();
+  const school = (data.buildings || []).find(b => b.id === 'relation/2029380/0');
+  if (!school) return null;
+  const cream = '#ece4d2', trimBlue = '#4b7fa8', flagBlue = '#1f6ec4', flagYellow = '#f0c428';
+  const plinth = '#7a756c', steel = '#283137', fenceDark = '#232b30', white = '#f3f1ea';
+
+  for (let i = 0; i < school.points.length; i++) {
+    const a = school.points[i], b = school.points[(i + 1) % school.points.length];
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+    if (len < 6) continue;
+    const [nx, nz] = outsideEdgeNormal(school.points, a, b);
+    const yaw = Math.atan2(nx, nz);
+    const cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2;
+    m.box(len + 0.16, 0.34, 0.18, cx + nx * 0.08, school.height - 0.17, cz + nz * 0.08, cream, 0, yaw, 0);
+    m.box(len + 0.12, 0.65, 0.12, cx + nx * 0.06, 0.325, cz + nz * 0.06, plinth, 0, yaw, 0);
+    if (i === 12 || i === 13 || i === 14 || i === 15 || i === 16) {
+      m.box(len * 0.96, 0.28, 0.11, cx + nx * 0.07, 3.35, cz + nz * 0.07, trimBlue, 0, yaw, 0);
+      m.box(len * 0.96, 0.28, 0.11, cx + nx * 0.07, 6.45, cz + nz * 0.07, trimBlue, 0, yaw, 0);
+    }
+  }
+
+  const eA = school.points[13], eB = school.points[14];
+  const [enx, enz] = outsideEdgeNormal(school.points, eA, eB);
+  const eyaw = Math.atan2(enx, enz);
+  const pOrigin = new THREE.Vector3((eA[0] + eB[0]) / 2, 0, (eA[1] + eB[1]) / 2);
+  const porch = makeBuilder();
+  porch.box(8.8, 0.22, 3.1, 0, 0.11, 1.55, '#b8b3a8');
+  porch.box(7.6, 0.22, 2.3, 0, 0.33, 1.15, '#c7c2b7');
+  porch.box(8.6, 0.34, 3.0, 0, 3.72, 1.48, cream);
+  porch.box(8.7, 0.16, 3.12, 0, 3.95, 1.50, trimBlue);
+  porch.box(5.6, 0.68, 0.16, 0, 4.35, 2.92, cream);
+  porch.box(5.7, 0.12, 0.22, 0, 4.72, 2.93, flagYellow);
+  for (const x of [-3.6, -1.35, 1.35, 3.6]) {
+    porch.cyl(0.17, 0.19, 3.35, 10, x, 1.92, 2.72, white);
+  }
+  porch.box(3.4, 2.75, 0.14, 0, 1.82, 0.14, '#3c5363');
+  porch.box(0.08, 2.75, 0.18, 0, 1.82, 0.16, white);
+  porch.cyl(0.055, 0.085, 7.6, 8, 6.2, 3.8, 4.6, '#cfd4d8');
+  porch.box(1.55, 0.48, 0.04, 6.98, 7.12, 4.6, flagBlue);
+  porch.box(1.55, 0.48, 0.04, 6.98, 6.64, 4.6, flagYellow);
+  const porchGeo = porch.build(new THREE.Matrix4().makeRotationY(eyaw).setPosition(pOrigin));
+  if (porchGeo) m.parts.push(porchGeo);
+  addWorldLabel(m, 'ШКОЛА 111', pOrigin, eyaw, 4.34, 4.8, 0.44, 3.02, 0.042, trimBlue);
+  addCollider(rotatedCollider(RAPIER, 4.3, 0.22, 1.5, [0, 0.22, 1.5], pOrigin, eyaw));
+
+  const annex = (data.buildings || []).find(b => b.id === 'way/133846450');
+  if (annex?.points?.length >= 4) {
+    const ax = annex.points.reduce((s, p) => s + p[0], 0) / annex.points.length;
+    const az = annex.points.reduce((s, p) => s + p[1], 0) / annex.points.length;
+    const dx = annex.points[1][0] - annex.points[0][0], dz = annex.points[1][1] - annex.points[0][1];
+    const ayaw = Math.atan2(dx, dz), alen = Math.hypot(dx, dz);
+    const wid = Math.hypot(annex.points[2][0] - annex.points[1][0], annex.points[2][1] - annex.points[1][1]);
+    m.box(wid + 0.5, 0.28, alen + 0.5, ax, (annex.height || 3.1) + 0.14, az, '#53626d', 0, ayaw, 0);
+  }
+
+  const [s0, s1, s2, s3] = SCHOOL_SOCCER_PITCH;
+  const sMidA = [(s0[0] + s3[0]) / 2, (s0[1] + s3[1]) / 2];
+  const sMidB = [(s1[0] + s2[0]) / 2, (s1[1] + s2[1]) / 2];
+  const sYaw = Math.atan2(sMidB[0] - sMidA[0], sMidB[1] - sMidA[1]);
+  const pitchLine = (a, b) => m.bar3([a[0], 0.032, a[1]], [b[0], 0.032, b[1]], 0.12, 0.015, white);
+  pitchLine(s0, s1);
+  pitchLine(s1, s2);
+  pitchLine(s2, s3);
+  pitchLine(s3, s0);
+  pitchLine([(s0[0] + s1[0]) / 2, (s0[1] + s1[1]) / 2], [(s2[0] + s3[0]) / 2, (s2[1] + s3[1]) / 2]);
+  for (const [end, dir] of [[sMidA, 1], [sMidB, -1]]) {
+    const gOrigin = new THREE.Vector3(end[0], 0, end[1]);
+    const goal = makeBuilder();
+    for (const sx of [-1.8, 1.8]) {
+      goal.cyl(0.05, 0.05, 2.1, 8, sx, 1.05, dir * 1.4, white);
+      goal.bar3([sx, 2.1, dir * 1.4], [sx, 0, dir * 0.45], 0.04, 0.04, '#cfd6da');
+    }
+    goal.bar3([-1.8, 2.1, dir * 1.4], [1.8, 2.1, dir * 1.4], 0.06, 0.06, white);
+    const gMesh = goal.build(new THREE.Matrix4().makeRotationY(sYaw).setPosition(gOrigin));
+    if (gMesh) m.parts.push(gMesh);
+  }
+
+  const [b0, b1, b2, b3] = SCHOOL_BASKETBALL_COURT;
+  const bMidA = [(b0[0] + b3[0]) / 2, (b0[1] + b3[1]) / 2];
+  const bMidB = [(b1[0] + b2[0]) / 2, (b1[1] + b2[1]) / 2];
+  const bYaw = Math.atan2(bMidB[0] - bMidA[0], bMidB[1] - bMidA[1]);
+  for (const [end, dir] of [[bMidA, 1], [bMidB, -1]]) {
+    const hOrigin = new THREE.Vector3(end[0], 0, end[1]);
+    const hoop = makeBuilder();
+    hoop.cyl(0.065, 0.075, 3.15, 8, 0, 1.575, dir * 1.1, steel);
+    hoop.bar3([0, 2.95, dir * 1.1], [0, 3.05, dir * 1.75], 0.06, 0.06, steel);
+    hoop.box(1.35, 0.92, 0.05, 0, 3.12, dir * 1.8, white);
+    hoop.box(0.48, 0.36, 0.06, 0, 2.98, dir * 1.82, '#d84b2a');
+    hoop.cyl(0.24, 0.24, 0.04, 12, 0, 2.82, dir * (1.82 + 0.26), '#d84b2a');
+    const hMesh = hoop.build(new THREE.Matrix4().makeRotationY(bYaw).setPosition(hOrigin));
+    if (hMesh) m.parts.push(hMesh);
+  }
+
+  const walkLines = [...(data.paths || []), ...(data.roads || [])];
+  const isGatePoint = pt =>
+    Math.hypot(pt[0] - (-510.0), pt[1] - (-320.0)) < 5.2
+    || walkLines.some(line =>
+      line.points.slice(1).some((q, idx) => segmentDistance(pt, line.points[idx], q) < 2.2));
+
+  for (let i = 0; i < SCHOOL_FENCE_POLYGON.length; i++) {
+    const a = SCHOOL_FENCE_POLYGON[i], b = SCHOOL_FENCE_POLYGON[(i + 1) % SCHOOL_FENCE_POLYGON.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const steps = Math.max(1, Math.ceil(len / 3.2));
+    let spanStart = null;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const pt = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const blocked = s < steps && isGatePoint([
+        a[0] + (b[0] - a[0]) * ((s + 0.5) / steps),
+        a[1] + (b[1] - a[1]) * ((s + 0.5) / steps),
+      ]);
+      if (!blocked && !spanStart) spanStart = pt;
+      if ((blocked || s === steps) && spanStart) {
+        addWorldFenceSpan(m, RAPIER, addCollider, spanStart, pt, 1.78, fenceDark, '#364147', false);
+        m.box(0.24, 1.96, 0.24, spanStart[0], 0.98, spanStart[1], fenceDark);
+        m.box(0.24, 1.96, 0.24, pt[0], 0.98, pt[1], fenceDark);
+        spanStart = null;
+      }
+    }
+  }
+
+  return m.build();
+}
+
+function buildStorefronts({ data, RAPIER, addCollider }) {
+  const m = makeBuilder();
+  const plinth = '#3b3e42', mullion = '#ebe8de', glassWarm = '#e6c98a', glassCool = '#6d8b94';
+  const stepCol = '#b9b4a8', railCol = '#2d5c3f';
+
+  const specs = [
+    { id: 'way/149100370', edge: 4, label: 'АПТЕКА', awning: '#1f8a52', textCol: '#ffffff', pharmacyCross: true },
+    { id: 'way/149100370', edge: 2, label: 'КАВА', awning: '#6d442a', textCol: '#f6e7c8', pharmacyCross: false },
+    { id: 'way/149100370', edge: 7, label: 'ПРОДУКТИ', awning: '#285a8c', textCol: '#f5d061', pharmacyCross: false },
+    { id: 'way/336649892', edge: 1, label: 'АПТЕКА', awning: '#228b54', textCol: '#ffffff', pharmacyCross: true },
+    { id: 'way/336649892', edge: 0, label: 'ПРОДУКТИ', awning: '#8a3d2e', textCol: '#f7ead2', pharmacyCross: false },
+    { id: 'way/177596907', edge: 17, label: 'АПТЕКА', awning: '#1f8a52', textCol: '#ffffff', pharmacyCross: true },
+  ];
+
+  let builtCount = 0;
+  for (const spec of specs) {
+    const b = (data.buildings || []).find(x => x.id === spec.id);
+    if (!b || !b.points[spec.edge]) continue;
+    const pA = b.points[spec.edge], pB = b.points[(spec.edge + 1) % b.points.length];
+    const len = Math.hypot(pB[0] - pA[0], pB[1] - pA[1]);
+    if (len < 8) continue;
+    const [nx, nz] = outsideEdgeNormal(b.points, pA, pB);
+    const yaw = Math.atan2(nx, nz);
+    const origin = new THREE.Vector3((pA[0] + pB[0]) / 2, 0, (pA[1] + pB[1]) / 2);
+    const span = Math.min(len - 1.2, 18.5);
+    const local = makeBuilder();
+
+    local.box(span, 3.85, 0.22, 0, 1.925, 0.11, plinth);
+    local.box(span + 0.25, 0.22, 0.36, 0, 3.92, 0.18, '#cdc6b8');
+    local.box(span * 0.78, 0.68, 0.14, 0, 3.36, 0.26, spec.awning);
+    local.box(span * 0.80, 0.10, 0.95, 0, 2.86, 0.62, spec.awning, 0.24, 0, 0);
+
+    local.box(2.5, 0.26, 1.45, 0, 0.13, 0.82, stepCol);
+    local.box(2.1, 0.14, 0.95, 0, 0.33, 0.56, stepCol);
+    local.box(1.72, 2.38, 0.08, 0, 1.56, 0.24, glassCool);
+    local.box(1.86, 2.48, 0.10, 0, 1.58, 0.22, mullion);
+    local.box(1.56, 2.24, 0.12, 0, 1.56, 0.23, glassWarm);
+    local.box(0.07, 2.34, 0.14, 0, 1.56, 0.25, mullion);
+    for (const sx of [-1.08, 1.08]) {
+      local.bar3([sx, 0.26, 1.42], [sx, 1.02, 1.42], 0.04, 0.04, '#8b9499');
+      local.bar3([sx, 1.02, 1.42], [sx, 1.18, 0.28], 0.04, 0.04, '#8b9499');
+    }
+
+    const bayCount = Math.max(1, Math.floor((span - 3.2) / 5.4));
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < Math.ceil(bayCount / 2); k++) {
+        const wx = side * (2.55 + k * 2.85);
+        if (Math.abs(wx) + 1.15 > span / 2) continue;
+        local.box(2.18, 2.02, 0.08, wx, 1.68, 0.22, mullion);
+        local.box(1.98, 1.82, 0.10, wx, 1.68, 0.23, glassWarm);
+        local.box(1.88, 0.08, 0.12, wx, 1.32, 0.25, '#6d5c49');
+        local.box(1.88, 0.08, 0.12, wx, 1.82, 0.25, '#6d5c49');
+      }
+    }
+
+    if (spec.pharmacyCross) {
+      // Front-facing green cross badge beside lettering + 3D projecting corner sign visible down the street.
+      const fx = -span * 0.30;
+      local.box(0.54, 0.18, 0.08, fx, 3.36, 0.35, '#26d46c');
+      local.box(0.18, 0.54, 0.08, fx, 3.36, 0.35, '#26d46c');
+      local.box(0.36, 0.10, 0.10, fx, 3.36, 0.36, '#e6ffef');
+      local.box(0.10, 0.36, 0.10, fx, 3.36, 0.36, '#e6ffef');
+      const cx = span * 0.35;
+      local.bar3([cx, 3.12, 0.22], [cx, 3.12, 0.95], 0.06, 0.06, '#2d3538');
+      local.box(0.68, 0.22, 0.22, cx, 3.12, 1.02, '#23c464');
+      local.box(0.22, 0.68, 0.22, cx, 3.12, 1.02, '#23c464');
+      local.box(0.22, 0.22, 0.68, cx, 3.12, 1.02, '#23c464');
+      local.box(0.46, 0.12, 0.25, cx, 3.12, 1.02, '#d9ffe6');
+      local.box(0.12, 0.46, 0.25, cx, 3.12, 1.02, '#d9ffe6');
+    }
+
+    const mesh = local.build(new THREE.Matrix4().makeRotationY(yaw).setPosition(origin));
+    if (mesh) m.parts.push(mesh);
+    addWorldLabel(
+      m,
+      spec.label,
+      origin,
+      yaw,
+      3.36,
+      Math.min(span * 0.56, spec.label.length * 0.52),
+      0.38,
+      0.36,
+      0.036,
+      spec.textCol,
+    );
+    addCollider(rotatedCollider(RAPIER, 1.25, 0.18, 0.72, [0, 0.18, 0.82], origin, yaw));
+    builtCount++;
+  }
+
+  const u23 = (data.buildings || []).find(x => x.id === 'way/149100370');
+  if (u23) {
+    for (const idx of [1, 2, 4, 7]) {
+      const a = u23.points[idx], b = u23.points[(idx + 1) % u23.points.length];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [nx, nz] = outsideEdgeNormal(u23.points, a, b);
+      const yaw = Math.atan2(nx, nz);
+      m.box(len, 0.45, 0.24, (a[0] + b[0]) / 2 + nx * 0.08, u23.height - 0.22, (a[1] + b[1]) / 2 + nz * 0.08, '#cfc6b4', 0, yaw, 0);
+    }
+    addWorldFenceSpan(m, RAPIER, addCollider, [-798.5, -151.6], [-786.2, -147.2], 0.86, railCol, '#3e7a55', false);
+    addWorldFenceSpan(m, RAPIER, addCollider, [-781.0, -145.3], [-769.2, -143.2], 0.86, railCol, '#3e7a55', false);
+    addWorldFenceSpan(m, RAPIER, addCollider, [-706.5, -162.8], [-696.2, -160.5], 0.86, railCol, '#3e7a55', false);
+  }
+
+  return builtCount ? m.build() : null;
+}
+
+function buildParkingLots({ data, RAPIER, addCollider }) {
+  const m = makeBuilder();
+  const fencePost = '#1f4a2e', fenceWire = '#2f6943', stripeWhite = '#e8e4d8', stopYellow = '#dfb434';
+
+  const h16 = H16_PARKING_POLYGON;
+  for (let i = 0; i < h16.length; i++) {
+    const a = h16[i], b = h16[(i + 1) % h16.length];
+    if (i === 1) {
+      const g1 = [a[0] + (b[0] - a[0]) * 0.76, a[1] + (b[1] - a[1]) * 0.76];
+      const g2 = [a[0] + (b[0] - a[0]) * 0.88, a[1] + (b[1] - a[1]) * 0.88];
+      addWorldFenceSpan(m, RAPIER, addCollider, a, g1, 1.92, fencePost, fenceWire, true);
+      addWorldFenceSpan(m, RAPIER, addCollider, g2, b, 1.92, fencePost, fenceWire, true);
+
+      const lotYaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      const boothOrigin = new THREE.Vector3(g1[0] + 2.6, 0, g1[1] - 1.4);
+      const booth = makeBuilder();
+      booth.box(2.25, 2.42, 2.25, 0, 1.21, 0, '#cfd6dc');
+      booth.box(2.29, 0.92, 2.29, 0, 0.46, 0, '#2c5d8f');
+      booth.box(2.62, 0.16, 2.62, 0, 2.50, 0, '#264b73');
+      booth.box(1.62, 0.88, 2.33, 0, 1.56, 0, '#789bb0');
+      booth.box(2.33, 0.88, 1.62, 0, 1.56, 0, '#789bb0');
+      booth.box(1.35, 0.65, 1.35, 0, 1.55, 0, '#f3d58d');
+      booth.box(0.36, 1.06, 0.36, -1.65, 0.53, 1.65, '#d96b27');
+      for (let seg = 0; seg < 6; seg++) {
+        const t0 = seg * 0.68, t1 = (seg + 1) * 0.68;
+        booth.bar3(
+          [-1.65, 0.98 + Math.sin(0.58) * t0, 1.65 + Math.cos(0.58) * t0],
+          [-1.65, 0.98 + Math.sin(0.58) * t1, 1.65 + Math.cos(0.58) * t1],
+          0.075, 0.075, seg % 2 === 0 ? '#d63229' : '#f4f3ee',
+        );
+      }
+      const bGeo = booth.build(new THREE.Matrix4().makeRotationY(lotYaw).setPosition(boothOrigin));
+      if (bGeo) m.parts.push(bGeo);
+      addCollider(rotatedCollider(RAPIER, 1.15, 1.25, 1.15, [0, 1.25, 0], boothOrigin, lotYaw));
+    } else {
+      addWorldFenceSpan(m, RAPIER, addCollider, a, b, 1.92, fencePost, fenceWire, true);
+    }
+  }
+
+  const ux = 31.7 / 93.53, uz = 88.04 / 93.53;
+  const rx = uz, rz = -ux, stallYaw = Math.atan2(rx, rz);
+  for (let s = 9.8; s <= 64; s += 4.4) {
+    for (const row of [5.2, 21.0]) {
+      const lx = 58.5 + ux * s + rx * row, lz = -253.5 + uz * s + rz * row;
+      if (!inRing([lx, lz], h16)) continue;
+      m.box(0.09, 0.015, 4.4, lx, 0.032, lz, stripeWhite, 0, stallYaw, 0);
+    }
+  }
+  for (const [cx, cz] of [[68, -242], [86, -196], [118, -206]]) {
+    m.cyl(0.08, 0.11, 6.2, 8, cx, 3.1, cz, '#4b5458');
+    m.box(0.65, 0.16, 0.34, cx, 6.18, cz, '#363e42');
+    m.box(0.52, 0.05, 0.26, cx, 6.09, cz, '#f7e9be');
+    addCollider(RAPIER.ColliderDesc.cylinder(3.1, 0.12).setTranslation(cx, 3.1, cz));
+  }
+
+  const u38 = URLIVSKA38_PARKING_POLYGON;
+  for (let i = 0; i < u38.length; i++) {
+    if (i === 0) continue;
+    addWorldFenceSpan(m, RAPIER, addCollider, u38[i], u38[(i + 1) % u38.length], 1.82, fencePost, fenceWire, true);
+  }
+  for (let k = 0; k <= 6; k++) {
+    const sx = -541.5 - k * 7.4, sz = -171.2 - k * 1.95;
+    m.box(0.09, 0.015, 4.3, sx, 0.032, sz, stripeWhite, 0, 0.26, 0);
+    m.box(1.5, 0.11, 0.16, sx - 0.4, 0.06, sz - 1.6, stopYellow, 0, 0.26, 0);
+  }
+
+  addWorldFenceSpan(m, RAPIER, addCollider, [-441.5, 173.5], [-424.0, 180.8], 1.25, fencePost, fenceWire, false);
+
+  return m.build();
+}
+
+function buildDniprovaScrub({ data, RAPIER, addCollider }) {
+  const m = makeBuilder();
+  const obstacles = [...(data.buildings || []), ...(data.water || [])];
+  const roads = data.roads || [];
+  const clearSpot = (p, margin = 1.6) =>
+    inRing(p, data.boundary)
+    && groundClear(p, obstacles, margin)
+    && roads.every(r => r.points.slice(1).every((b, i) => segmentDistance(p, r.points[i], b) >= (r.width || 7) / 2 + 1.2));
+
+  let seed = 604219;
+  const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const bushColors = ['#466b38', '#587e42', '#3d5e33', '#6d8d4a', '#5f773d'];
+  const weedColors = ['#87964c', '#9da158', '#6b8340', '#b2a35c'];
+  const earthColors = ['#9c8b68', '#8a7b5c', '#afa07b'];
+
+  for (let i = 0; i < 95; i++) {
+    const x = -236 + rand() * 70;
+    const z = -76 + rand() * 102;
+    if (!clearSpot([x, z], 2.0)) continue;
+    if (i % 3 === 0) {
+      const r = 1.8 + rand() * 2.4;
+      m.orb(r, 1.3, 0.16, 1.1, x, 0.04, z, earthColors[i % earthColors.length], rand() * 6.28);
+    }
+    const sc = 0.72 + rand() * 0.95;
+    const lobes = 3 + (i % 3);
+    for (let l = 0; l < lobes; l++) {
+      const a = rand() * 6.28, rad = (l === 0 ? 0.05 : 0.44) * sc;
+      m.orb(
+        0.52 * sc,
+        1.15,
+        l === 0 ? 1.08 : 0.82,
+        1.05,
+        x + Math.cos(a) * rad,
+        (l === 0 ? 0.62 : 0.38) * sc,
+        z + Math.sin(a) * rad,
+        bushColors[(i + l) % bushColors.length],
+        a,
+      );
+    }
+  }
+
+  for (let i = 0; i < 120; i++) {
+    const x = -234 + rand() * 68;
+    const z = -78 + rand() * 104;
+    if (!clearSpot([x, z], 1.2)) continue;
+    const h = 0.65 + rand() * 0.85;
+    const col = weedColors[i % weedColors.length];
+    for (let stalk = 0; stalk < 3; stalk++) {
+      const a = rand() * 6.28, lean = 0.12 + rand() * 0.18;
+      const ox = Math.cos(a) * 0.18, oz = Math.sin(a) * 0.18;
+      m.bar3([x + ox, 0.02, z + oz], [x + ox + Math.cos(a) * lean, h, z + oz + Math.sin(a) * lean], 0.035, 0.035, col);
+    }
+  }
+
+  const rawPoles = [
+    [-191.5, -18.5],
+    [-192.8, -34.5],
+    [-199.5, -51.5],
+    [-208.5, -69.5],
+    [-217.5, -87.5],
+  ].filter(p => clearSpot(p, 1.1));
+
+  const poleConcrete = '#9d9b93', wireDark = '#2a3033', crossSteel = '#4a5256';
+  rawPoles.forEach(([px, pz], idx) => {
+    const next = rawPoles[idx + 1] || rawPoles[idx - 1] || [px, pz + 1];
+    const pyaw = Math.atan2(next[0] - px, next[1] - pz);
+    m.cyl(0.11, 0.16, 8.2, 8, px, 4.1, pz, poleConcrete);
+    m.box(1.55, 0.09, 0.09, px, 7.65, pz, crossSteel, 0, pyaw, 0);
+    for (const s of [-0.62, 0, 0.62]) {
+      m.cyl(0.04, 0.05, 0.16, 6, px + Math.cos(pyaw) * s, 7.77, pz - Math.sin(pyaw) * s, '#dce6e8');
+    }
+    if (idx === 1) {
+      m.bar3([px, 5.8, pz], [px - 1.9, 0, pz + 0.9], 0.16, 0.16, poleConcrete);
+    }
+    addCollider(RAPIER.ColliderDesc.cylinder(4.1, 0.17).setTranslation(px, 4.1, pz));
+
+    if (idx < rawPoles.length - 1) {
+      const [nx, nz] = rawPoles[idx + 1];
+      const nYaw = Math.atan2(nx - px, nz - pz);
+      for (const s of [-0.58, 0.58]) {
+        const segs = 6;
+        for (let k = 0; k < segs; k++) {
+          const t0 = k / segs, t1 = (k + 1) / segs;
+          const sag0 = Math.sin(t0 * Math.PI) * 0.52, sag1 = Math.sin(t1 * Math.PI) * 0.52;
+          m.bar3(
+            [px + (nx - px) * t0 + Math.cos(nYaw) * s, 7.80 - sag0, pz + (nz - pz) * t0 - Math.sin(nYaw) * s],
+            [px + (nx - px) * t1 + Math.cos(nYaw) * s, 7.80 - sag1, pz + (nz - pz) * t1 - Math.sin(nYaw) * s],
+            0.018, 0.018, wireDark,
+          );
+        }
+      }
+    }
+  });
+
+  const fA = [-198.2, -124.5], fB = [-212.5, -126.8];
+  if (clearSpot(fA, 1.2) && clearSpot(fB, 1.2)) {
+    addWorldFenceSpan(m, RAPIER, addCollider, fA, fB, 1.68, '#5b4d3e', '#766754', false);
+  }
+
+  return m.build();
+}
+
 function ringShape(points) {
   return new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
 }
@@ -713,7 +1356,16 @@ function makeGranularTexture() {
   return tex;
 }
 
-export function createPlaces({ data, RAPIER, add, addCollider, material, textures }) {
+export function createPlaces({
+  data,
+  RAPIER,
+  add,
+  addCollider,
+  material,
+  textures,
+  asphaltMaterial = null,
+  pavementMaterial = null,
+}) {
   const landmarks = [];
   const boundary = data?.boundary || [];
   if (boundary.length < 3) return { landmarks };
@@ -722,7 +1374,9 @@ export function createPlaces({ data, RAPIER, add, addCollider, material, texture
   const hasZhandarka = (data.water || []).some(w => w.id === 'relation/21084337/0');
   const hasH12 = (data.buildings || []).some(b => b.id === 'way/336648844');
   const hasH14 = (data.buildings || []).some(b => b.id === 'way/151482056');
-  if (!hasBridge && !hasZhandarka && !hasH12 && !hasH14) return { landmarks };
+  const hasSchool = (data.buildings || []).some(b => b.id === 'relation/2029380/0');
+  const hasUrlivska23 = (data.buildings || []).some(b => b.id === 'way/149100370');
+  if (!hasBridge && !hasZhandarka && !hasH12 && !hasH14 && !hasSchool && !hasUrlivska23) return { landmarks };
 
   const propMaterial = material('#ffffff', { vertexColors: true, roughness: 0.78 });
   const grainMap = makeGranularTexture();
@@ -742,6 +1396,8 @@ export function createPlaces({ data, RAPIER, add, addCollider, material, texture
     side: THREE.DoubleSide,
     map: grainMap,
   });
+  const lotAsphalt = asphaltMaterial || material('#525759', { roughness: 0.92, side: THREE.DoubleSide });
+  const apronPavement = pavementMaterial || courtPadMaterial;
 
   const padParts = [];
   if (hasH12 && inRing(PLAYGROUND_CENTER, boundary)) {
@@ -803,6 +1459,90 @@ export function createPlaces({ data, RAPIER, add, addCollider, material, texture
     beachProps.castShadow = true;
     beachProps.name = 'zhandarka beach and picnic';
     landmarks.push({ label: 'Пляж Жандарка', position: new THREE.Vector3(-226, 0, -72) });
+  }
+
+  if (hasSchool && inRing(SCHOOL_CENTER, boundary)) {
+    const schoolAsphaltParts = [
+      flatShapeGeometry(SCHOOL_FORECOURT_POLYGON, 0.023),
+      ribbonGeometry([
+        { points: [[-547.8, -298.6], [-506.9, -318.0], [-511.5, -333.5]], width: 3.2 },
+        { points: [[-532.0, -350.0], [-566.0, -334.0], [-582.0, -365.0]], width: 2.6 },
+      ], 2.8, 0.023),
+    ];
+    const mergedSchoolAsphalt = mergeGeometries(schoolAsphaltParts);
+    schoolAsphaltParts.forEach(p => p.dispose());
+    add(groundUV(mergedSchoolAsphalt), lotAsphalt).name = 'school 111 asphalt yard';
+
+    const turfMat = material('#4a7c47', { roughness: 0.92, side: THREE.DoubleSide, map: grainMap });
+    const courtRedMat = material('#9e533e', { roughness: 0.90, side: THREE.DoubleSide, map: grainMap });
+    add(groundUV(flatShapeGeometry(SCHOOL_SOCCER_PITCH, 0.022), 2.0), turfMat).name = 'school 111 soccer pitch';
+    add(groundUV(flatShapeGeometry(SCHOOL_BASKETBALL_COURT, 0.022), 2.0), courtRedMat).name = 'school 111 basketball court';
+
+    const schoolGeo = buildSchool111({ data, RAPIER, addCollider });
+    if (schoolGeo) {
+      const schoolMesh = add(schoolGeo, propMaterial);
+      schoolMesh.castShadow = true;
+      schoolMesh.name = 'school 111 territory';
+      landmarks.push({ label: 'Школа №111', position: new THREE.Vector3(SCHOOL_CENTER[0], 0, SCHOOL_CENTER[1]) });
+    }
+  }
+
+  if (hasUrlivska23 && inRing(STOREFRONTS_URLIVSKA23_CENTER, boundary)) {
+    const storefrontAprons = [
+      ribbonGeometry([
+        { points: [[-801.5, -150.8], [-787.5, -145.6], [-766.5, -142.8]], width: 5.2 },
+        { points: [[-774.2, -131.0], [-774.8, -105.0]], width: 4.4 },
+        { points: [[-710.2, -164.8], [-684.0, -159.2]], width: 4.6 },
+      ], 4.6, 0.023),
+    ];
+    const mergedAprons = mergeGeometries(storefrontAprons);
+    storefrontAprons.forEach(p => p.dispose());
+    add(groundUV(mergedAprons), apronPavement).name = 'urlivska storefront sidewalks';
+
+    const shopGeo = buildStorefronts({ data, RAPIER, addCollider });
+    if (shopGeo) {
+      const shopMesh = add(shopGeo, propMaterial);
+      shopMesh.castShadow = true;
+      shopMesh.name = 'urlivska ground-floor storefronts';
+      landmarks.push({ label: 'Вітрини на Урлівській', position: new THREE.Vector3(STOREFRONTS_URLIVSKA23_CENTER[0], 0, STOREFRONTS_URLIVSKA23_CENTER[1]) });
+    }
+  }
+
+  if ((hasH12 || hasUrlivska23) && inRing([95, -215], boundary)) {
+    const lotSurfaces = [
+      flatShapeGeometry(H16_PARKING_POLYGON, 0.021),
+      flatShapeGeometry(URLIVSKA38_PARKING_POLYGON, 0.021),
+    ];
+    const mergedLots = mergeGeometries(lotSurfaces);
+    lotSurfaces.forEach(p => p.dispose());
+    add(groundUV(mergedLots), lotAsphalt).name = 'fenced parking lots asphalt';
+
+    const lotProps = buildParkingLots({ data, RAPIER, addCollider });
+    if (lotProps) {
+      const lotMesh = add(lotProps, propMaterial);
+      lotMesh.castShadow = true;
+      lotMesh.name = 'parking lot fences and booths';
+      landmarks.push({ label: 'Стоянка на Григоренка', position: new THREE.Vector3(92, 0, -212) });
+    }
+  }
+
+  if (hasZhandarka && inRing(DNIPROVA_SCRUB_CENTER, boundary)) {
+    const dniprovaTrails = [
+      { points: [[-182.8, -28.0], [-192.5, -26.5], [-203.2, -27.2], [-215.5, -31.8], [-208.4, -41.6]], width: 1.35 },
+      { points: [[-203.2, -27.2], [-205.5, -40.5], [-206.8, -51.5]], width: 1.25 },
+      { points: [[-193.5, -58.5], [-201.5, -56.2], [-206.8, -51.5]], width: 1.15 },
+      { points: [[-203.2, -27.2], [-212.0, -12.5], [-222.5, 4.5], [-231.0, 21.5]], width: 1.20 },
+    ];
+    const scrubTrails = ribbonGeometry(dniprovaTrails, 1.25, 0.022);
+    add(groundUV(scrubTrails, 2.4), trailMaterial).name = 'dniprova scrubland trails';
+
+    const scrubGeo = buildDniprovaScrub({ data, RAPIER, addCollider });
+    if (scrubGeo) {
+      const scrubMesh = add(scrubGeo, propMaterial);
+      scrubMesh.castShadow = true;
+      scrubMesh.name = 'dniprova overgrown scrubland';
+      landmarks.push({ label: 'Зарості на Дніпровій', position: new THREE.Vector3(DNIPROVA_SCRUB_CENTER[0], 0, DNIPROVA_SCRUB_CENTER[1]) });
+    }
   }
 
   return { landmarks };

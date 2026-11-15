@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { groundClear, sampleSegment, safeSegments, intersection, segmentDistance, trafficLinks, trafficPoint, advanceTraffic, trafficStep } from './routes.js';
 import { createPeople } from './people.js';
+import { createParkedCars } from './parked-cars.js';
 
-export function createLife({scene, city, world, RAPIER, onMessage = () => {}}) {
+export function createLife({scene, city, world, RAPIER, input = null, onMessage = () => {}}) {
   const group=new THREE.Group(); group.name='Ambient life'; scene.add(group);
   const obstacles=[...(city.buildings||[]),...(city.waterAreas||[])];
   const spawn=city.spawn || new THREE.Vector3();
@@ -69,6 +70,7 @@ export function createLife({scene, city, world, RAPIER, onMessage = () => {}}) {
     if(groundClear([x,z],localObstacles,.4)) birds.push({x,z,phase:random()*6.28,angle:random()*6.28, flight:0});
   }
   const people=createPeople({group,pedestrians,obstacles:localObstacles,world,RAPIER});
+  const parkedCars=createParkedCars({group,scene,city,world,RAPIER,input,onMessage});
   const grainMesh=batch(sphere,mat('#d5b96f'),birds.length*2,'Scattered grain');
   const birdBody=batch(sphere,grey,birds.length,'Pigeon bodies'), birdHead=batch(sphere,grey,birds.length,'Pigeon heads'), birdWings=batch(sphere,wing,birds.length*2,'Pigeon wings'), birdTail=batch(cone,wing,birds.length,'Pigeon tails'), birdBeak=batch(cone,dark,birds.length,'Pigeon beaks');
   const cars=[];
@@ -183,6 +185,7 @@ export function createLife({scene, city, world, RAPIER, onMessage = () => {}}) {
     }
     if(feedingArm) feedingArm.rotation.x=grain>0?-.45+.35*Math.sin(time*5):.12*Math.sin(time*1.5);
     people.update(dt,state);
+    parkedCars.update(dt,state,time);
     const pedestrianPositions=people.positions();
     birds.forEach((b,i)=>{
       const distance=player?Math.hypot(player.x-b.x,player.z-b.z,player.y-1.05):999;
@@ -225,13 +228,27 @@ export function createLife({scene, city, world, RAPIER, onMessage = () => {}}) {
     });
     [...carBody,carCab,carWheels,carLights].forEach(finish);
   }
-  function getInteraction(state) { const p=state?.position; return feeder && p && Math.hypot(p.x-feeder[0],p.y-1.05,p.z-feeder[1])<3 ? 'E — насипати зерна голубам' : ''; }
-  function interact(state) { if(!getInteraction(state)) return; grain=8; for(const b of birds) b.flight=0; onMessage('Голуби передають подяку. І просять добавки.'); }
-  function metrics() {return {pedestrians:pedestrians.length,pigeons:birds.length,cars:cars.length,feeder:!!feeder,grandma:!!grandma,grain:grain>0,...people.metrics()};}
-  function dispose() {group.removeFromParent();people.dispose();group.children.forEach(o=>{if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}
+  function getInteraction(state) {
+    const carHint=parkedCars.getInteraction(state);
+    if(carHint) return carHint;
+    const p=state?.position;
+    return feeder && p && Math.hypot(p.x-feeder[0],p.y-1.05,p.z-feeder[1])<3 ? 'E — насипати зерна голубам' : '';
+  }
+  function interact(state) {
+    if(parkedCars.interact(state)) return true;
+    const p=state?.position;
+    if(!(feeder && p && Math.hypot(p.x-feeder[0],p.y-1.05,p.z-feeder[1])<3)) return false;
+    grain=8; for(const b of birds) b.flight=0; onMessage('Голуби передають подяку. І просять добавки.');
+    return true;
+  }
+  function beforeStep(dt,player) { parkedCars.beforeStep(dt,player); people.beforeStep(dt,player); }
+  function afterStep(dt,player) { people.afterStep(dt,player); parkedCars.afterStep(dt,player); }
+  function resetPlayer() { parkedCars.resetPlayer(); people.resetPlayer(); }
+  function metrics() {return {pedestrians:pedestrians.length,pigeons:birds.length,cars:cars.length,feeder:!!feeder,grandma:!!grandma,grain:grain>0,...people.metrics(),...parkedCars.metrics()};}
+  function dispose() {parkedCars.dispose();group.removeFromParent();people.dispose();group.children.forEach(o=>{if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}
   update(0,{position:new THREE.Vector3(1e6,1e6,1e6)},0);
   const places=[];
   if(feeder) places.push({kind:'pigeons',label:'Голуби',point:feeder});
   if(balcony) places.push({kind:'grandma',label:'Бабуся',point:balcony.mid});
-  return {update,interact,getInteraction,metrics,dispose,places,beforeStep:people.beforeStep,afterStep:people.afterStep,resetPlayer:people.resetPlayer,people:people.snapshot};
+  return {update,interact,getInteraction,metrics,dispose,places,beforeStep,afterStep,resetPlayer,people:people.snapshot,parkedCars:parkedCars.snapshot};
 }

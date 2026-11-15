@@ -513,7 +513,16 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const spawn = spawnCandidate ? spawnCandidate.point.clone().add(new THREE.Vector3(0, 1.1, 0)) : new THREE.Vector3(0, 1.1, 0);
   const spawnTarget = selectedSpawn?.target.clone() || null;
   const waterAreas = data.water;
-  const places = createPlaces({ data, RAPIER, add, addCollider, material, textures });
+  const places = createPlaces({
+    data,
+    RAPIER,
+    add,
+    addCollider,
+    material,
+    textures,
+    asphaltMaterial: groundMaterials[1],
+    pavementMaterial: groundMaterials[2],
+  });
   const landmarkFacades = createLandmarkFacades({scene:group,buildings});
   const water = createWater({scene:group,city:{waterAreas,buildings,roads:data.roads,paths:data.paths,spawn}});
   const landmarks = [
