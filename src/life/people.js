@@ -88,7 +88,7 @@ export function createPeople({group,pedestrians,obstacles=[],world,RAPIER}) {
       player.collider.setCollisionGroups((playerGroups&PLAYER_MASK)>>>0);
       playerShape=player.collider.shape;
     } else {
-      const radius=player.state.character==='boxer'?.43:.35;
+      const radius=.35;
       playerShape=new RAPIER.Capsule((player.state.halfHeight||1.05)-radius,radius);
     }
   }

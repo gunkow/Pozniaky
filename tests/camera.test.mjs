@@ -46,17 +46,18 @@ test('camera leaves room for the near plane when the player is already against a
   world.free();
 });
 
-test('a heavy boxer landing dips the camera briefly and recovers', () => {
-  const camera=new THREE.PerspectiveCamera(61,1.4,.12,1000), world=new RAPIER.World({x:0,y:0,z:0});
-  const follow=createFollowCamera(camera,world,RAPIER,{yaw:0,pitch:0,zoom:8});
-  const state={position:new THREE.Vector3(0,1.225,0),velocity:new THREE.Vector3(),speed:0,character:'boxer',landImpact:0};
-  follow.update(1/60,{state});const resting=camera.position.y;
-  state.landImpact=24;follow.update(1/60,{state});
-  assert.ok(camera.position.y<resting-.02);
-  state.landImpact=0;
-  for(let i=0;i<120;i++)follow.update(1/60,{state});
-  assert.ok(Math.abs(camera.position.y-resting)<.001);
-  world.free();
+test('camera treats hero and boxer identically on landing', () => {
+  const run = (character) => {
+    const camera=new THREE.PerspectiveCamera(61,1.4,.12,1000), world=new RAPIER.World({x:0,y:0,z:0});
+    const follow=createFollowCamera(camera,world,RAPIER,{yaw:0,pitch:0,zoom:8});
+    const state={position:new THREE.Vector3(0,1.05,0),velocity:new THREE.Vector3(),speed:0,character,landImpact:0};
+    follow.update(1/60,{state});
+    state.landImpact=24;follow.update(1/60,{state});
+    const after=camera.position.clone();
+    world.free();
+    return after;
+  };
+  assert.ok(run('hero').distanceTo(run('boxer')) < 1e-8);
 });
 
 test('all near-plane corners clear the wall at speed on wide displays', () => {
@@ -112,3 +113,32 @@ test('an overlapping wall still blocks travel into it but allows the interpolate
   assert.ok(camera.position.x < -1, `interpolated camera snapped to wall: ${camera.position.x}`);
   world.free();
 });
+
+test('camera tightens FOV while charging slingshot and widens on launch', () => {
+  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  const camera = new THREE.PerspectiveCamera(61, 16 / 9, 0.12, 1000);
+  const input = { yaw: Math.PI, pitch: 0, zoom: 8, buttons: new Set([2]) };
+  const follow = createFollowCamera(camera, world, RAPIER, input);
+  const state = {
+    position: new THREE.Vector3(0, 1.05, 0),
+    velocity: new THREE.Vector3(0, 0, 0),
+    speed: 0,
+    mode: 'slingshot',
+    slingshotCharge: 1,
+    slingshotRelease: 0,
+  };
+  for (let i = 0; i < 15; i++) follow.update(0.05, { state });
+  const chargedFov = camera.fov;
+  assert.ok(chargedFov < 55, `FOV narrows during slingshot tension: ${chargedFov}`);
+
+  input.buttons.clear();
+  state.mode = 'air';
+  state.slingshotCharge = 0;
+  state.slingshotRelease = 1;
+  state.speed = 42;
+  state.velocity.set(0, 18, -38);
+  for (let i = 0; i < 10; i++) follow.update(0.05, { state });
+  assert.ok(camera.fov > 70, `FOV punches wide after catapult launch: ${camera.fov}`);
+  world.free();
+});
+

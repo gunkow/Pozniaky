@@ -52,25 +52,37 @@ test('only visible building surfaces can be selected and attached', () => {
   open.input.buttons.add(0);
   open.step();
   assert.ok(open.traversal.state.anchor);
-  assert.equal(open.traversal.state.mode, 'swing');
+  assert.equal(open.traversal.state.mode, 'pull');
 });
 
-test('boxer stands, jumps and stops at walls with his larger capsule', () => {
-  const {world,traversal:t,input,step}=setup({character:'boxer',spawn:[0,1.05,-16]});
-  try {
-    step(90);
-    assert.equal(t.state.character,'boxer');
-    assert.equal(t.state.halfHeight,1.225);
-    assert.ok(Math.abs(t.state.position.y-1.225)<.02,'feet meet the floor');
-    input.keys.add('KeyW');step(120);
-    assert.ok(t.state.position.z>=-17.59,'larger radius stays in front of the wall');
-    input.pressed.add('Space');step(10);
-    assert.ok(t.state.position.y>2,'boxer still jumps');
-    t.reset();step(90);
-    assert.ok(Math.abs(t.state.position.y-1.225)<.02,'reset accounts for the different height');
-    input.keys.clear();input.buttons.add(0);step(30);
-    assert.ok(t.state.anchor && !t.state.grounded,'bandage attachment lifts the larger body');
-  } finally {world.free();}
+test('hero and boxer share identical capsule, jump, wall collision, and tether physics', () => {
+  const simulate = (character) => {
+    const {world,traversal:t,input,step}=setup({character,spawn:[0,1.05,-16]});
+    try {
+      step(90);
+      assert.equal(t.state.character,character);
+      assert.equal(t.state.halfHeight,1.05);
+      assert.ok(Math.abs(t.state.position.y-1.05)<.02,'feet meet the floor');
+      input.keys.add('KeyW');step(120);
+      const wallPos = t.state.position.clone();
+      assert.ok(wallPos.z>=-17.66,'capsule stays in front of the wall');
+      input.pressed.add('Space');step(10);
+      const jumpPos = t.state.position.clone();
+      assert.ok(jumpPos.y>2,'player jumps');
+      input.keys.clear();t.reset();step(90);
+      assert.ok(Math.abs(t.state.position.y-1.05)<.02,'reset lands at shared height');
+      input.buttons.add(0);step(30);
+      assert.ok(t.state.anchor && !t.state.grounded,'tether attachment lifts the body');
+      return { wallPos, jumpPos, finalPos: t.state.position.clone(), finalVel: t.state.velocity.clone(), anchor: t.state.anchor.clone(), ropeLength: t.state.ropeLength };
+    } finally {world.free();}
+  };
+  const h = simulate('hero'), b = simulate('boxer');
+  assert.ok(h.wallPos.distanceTo(b.wallPos) < 1e-6);
+  assert.ok(h.jumpPos.distanceTo(b.jumpPos) < 1e-6);
+  assert.ok(h.finalPos.distanceTo(b.finalPos) < 1e-6);
+  assert.ok(h.finalVel.distanceTo(b.finalVel) < 1e-6);
+  assert.ok(h.anchor.distanceTo(b.anchor) < 1e-6);
+  assert.equal(h.ropeLength, b.ropeLength);
 });
 
 test('a swept landing retains incoming impact speed for animation and sound', () => {
@@ -135,7 +147,7 @@ test('an obstructed braid can catch again while held after a short release inter
   assert.ok(t.state.anchor,'a valid new throw should not require releasing the held button');
 });
 
-test('an automatic midair regrab keeps its initial length until pull is requested', () => {
+test('an automatic midair regrab reattaches and pulls with only the left button held', () => {
   const {world,traversal:t,input,step}=setup({spawn:[0,10,0]});
   try {
     world.gravity.y=0; input.pitch=.45; input.buttons.add(0); step();
@@ -146,18 +158,17 @@ test('an automatic midair regrab keeps its initial length until pull is requeste
     let attached=false;
     for(let i=0;i<30 && !attached;i++) {
       const p=new THREE.Vector3().copy(t.body.translation());
-      const before=new THREE.Vector3().copy(t.body.linvel());
       t.update(dt);
       if(t.state.anchor) {
         attached=true;
-        assert.ok(Math.abs(t.state.ropeLength-p.distanceTo(t.state.anchor))<1e-5, 'regrab must not shorten the rope');
-        assert.ok(new THREE.Vector3().copy(t.body.linvel()).distanceTo(before)<1e-4, 'regrab must not inject speed');
+        assert.equal(t.state.mode,'pull');
+        assert.ok(Math.abs(t.state.ropeLength-(p.distanceTo(t.state.anchor)-18*dt))<1e-5, 'regrab attaches and reels in immediately with LMB');
       }
       world.step();t.afterStep();
     }
     assert.ok(attached,'held request reattaches after the cooldown');
-    const length=t.state.ropeLength; input.buttons.add(2); step();
-    assert.ok(t.state.ropeLength<length-.25,'explicit pull still reels in');
+    const length=t.state.ropeLength; step();
+    assert.ok(t.state.ropeLength<length-.25,'holding LMB alone continues reeling in');
   } finally {world.free();}
 });
 
@@ -166,7 +177,7 @@ test('a clear rope cannot accumulate a pull gap when a pole blocks the capsule',
   try {
     world.gravity.y=0; input.pitch=.45; input.buttons.add(0); step();
     const pole=world.createCollider(RAPIER.ColliderDesc.cuboid(.1,3,.1).setTranslation(.38,10,-.8));
-    world.step(); input.buttons.add(2);
+    world.step();
     let blocked=false;
     for(let i=0;i<8;i++) {
       const p=t.state.position.clone(),before=t.state.velocity.clone();
@@ -188,7 +199,7 @@ test('a clear rope cannot accumulate a pull gap when a pole blocks the capsule',
   } finally {world.free();}
 });
 
-test('a blocked passive regrab does not start reeling on the next step', async () => {
+test('a blocked pull regrab clamps rope length to actual wall distance without accumulating a gap', async () => {
   const data=JSON.parse(await readFile(new URL('../public/data/poz.json',import.meta.url)));
   const world=new RAPIER.World({x:0,y:-22,z:0}),scene=new THREE.Scene(),oldFetch=globalThis.fetch;
   world.timestep=dt; globalThis.fetch=async()=>({ok:true,json:async()=>data});
@@ -205,7 +216,9 @@ test('a blocked passive regrab does not start reeling on the next step', async (
     const length=t.state.ropeLength;
     assert.ok(length>initial+.01,'the wall sweep prevented the rope correction');
     t.update(dt);
-    assert.equal(t.state.ropeLength,length,'a passive rope must not start reeling after obstruction');
+    assert.ok(Math.abs(t.state.ropeLength-(length-18*dt))<1e-6,'LMB reels by a single step');
+    world.step(); t.afterStep();
+    assert.ok(t.state.position.distanceTo(t.state.anchor)-t.state.ropeLength<.001,'afterStep keeps rope clamped to actual distance');
     t.dispose(); city.dispose();
   } finally {globalThis.fetch=oldFetch;world.free();}
 });
@@ -221,7 +234,7 @@ test('a wall sweep perpendicular to the rope does not lengthen it', () => {
     world.castShape=function(...args) {const result=cast.apply(this,args); if(result?.collider.handle===wall.handle) sweptWall=true; return result;};
     try {step();} finally {world.castShape=cast;}
     assert.ok(sweptWall,'the capsule sweeps into the wall');
-    assert.equal(t.state.ropeLength,length,'unrelated wall contact does not change rope length');
+    assert.ok(Math.abs(t.state.ropeLength-Math.max(2,length-18*dt))<1e-6,'unrelated wall contact does not lengthen the rope');
   } finally {world.free();}
 });
 
@@ -238,15 +251,15 @@ test('landing with the braid held launches again instead of dragging along the g
   assert.equal(t.state.anchor,null,'releasing the button still exits the swing');
 });
 
-test('rope constrains the swing, pumping accelerates, release preserves momentum', () => {
+test('rope constrains and reels the pull, pumping accelerates, release preserves momentum', () => {
   const { traversal: t, input, step } = setup();
-  input.pitch=Math.atan2(25,20); // Use the roof anchor so the free swing clears the ground.
+  input.pitch=Math.atan2(25,20); // Use the roof anchor so the free flight clears the ground.
   t.body.setLinvel({ x: 7, y: 0, z: 0 }, true);
   input.buttons.add(0);
   input.keys.add('KeyD');
   step();
   const length = t.state.ropeLength;
-  step(90);
+  step(40);
   assert.ok(t.state.position.distanceTo(t.state.anchor) <= length + 0.35);
   assert.ok(t.state.velocity.length() > 7, `speed ${t.state.velocity.length()}`);
   const before = t.state.velocity.clone();
@@ -258,12 +271,11 @@ test('rope constrains the swing, pumping accelerates, release preserves momentum
   assert.equal(t.state.anchor, null);
 });
 
-test('pull shortens rope, and a new obstruction releases without a velocity reset', () => {
+test('LMB shortens rope automatically, and a new obstruction releases without a velocity reset', () => {
   const { world, traversal: t, input, step } = setup();
   input.buttons.add(0);
   step();
   const length = t.state.ropeLength;
-  input.buttons.add(2);
   step(20);
   assert.ok(t.state.ropeLength < length - 3);
   assert.equal(t.state.mode, 'pull');
@@ -311,15 +323,17 @@ test('rooftop assistance finds a visible surface away from the direct aim', () =
   assert.ok(t.state.anchor.distanceTo(new THREE.Vector3(0, 20, -18)) < 0.7);
 });
 
-test('walk, sprint, and airborne steering respond to input', () => {
-  const { traversal: t, input, step } = setup({ spawn: [0, 1.05, 0] });
+test('default running without ramp-up or Shift and airborne steering respond to input', () => {
+  const { traversal: t, input, step } = setup({ spawn: [0, 1.05, 0], building: false });
   step(5);
   input.keys.add('KeyW');
-  step(60);
-  assert.ok(t.state.velocity.z < -5);
-  input.keys.add('ShiftLeft');
-  step(60);
-  assert.ok(t.state.velocity.z < -8.5);
+  step(1);
+  assert.ok(t.state.velocity.z < -17, `immediate run speed without ramp-up or Shift: ${t.state.velocity.z}`);
+  input.keys.clear();
+  step(1);
+  assert.ok(Math.abs(t.state.velocity.z) < 0.1, `stops without sliding: ${t.state.velocity.z}`);
+  input.keys.add('KeyW');
+  step(5);
   input.pressed.add('Space');
   input.keys.clear();
   input.keys.add('KeyD');
@@ -476,6 +490,7 @@ test('wall jump pushes away and a held swing takes priority over parkour', () =>
   step(4);
   assert.equal(t.state.mode, 'wallrun');
   input.pressed.add('Space');
+  input.keys.add('Space');
   step();
   assert.equal(t.state.mode, 'air');
   assert.ok(t.state.velocity.z > 4 && t.state.velocity.y > 7);
@@ -484,5 +499,300 @@ test('wall jump pushes away and a held swing takes priority over parkour', () =>
   input.buttons.add(0);
   step();
   assert.ok(t.state.anchor);
-  assert.equal(t.state.mode, 'swing');
+  assert.equal(t.state.mode, 'pull');
+});
+
+test('holding movement + Space runs up a wall and vaults onto the roof', () => {
+  const { world, traversal: t, input, step } = setup({ spawn: [0, 6, -17.4] });
+  try {
+    input.yaw = Math.PI;
+    input.pitch = -0.17;
+    input.keys.add('KeyW');
+    input.keys.add('Space');
+    step(25);
+    assert.equal(t.state.mode, 'wallclimb');
+    assert.ok(t.state.position.y > 8.0, `climbed y=${t.state.position.y}`);
+    assert.ok(t.state.wallNormal && t.state.wallNormal.z > 0.9);
+    let sawMantle = false;
+    for (let i = 0; i < 120; i++) {
+      step();
+      if (t.state.mode === 'mantle') sawMantle = true;
+      if (t.state.grounded && t.state.position.y > 20.5) break;
+    }
+    assert.ok(sawMantle, 'cresting the wall smoothly vaults onto the roof');
+    assert.ok(t.state.position.y > 20.8 && t.state.position.z < -18, `landed on roof: ${t.state.position.toArray()}`);
+  } finally { world.free(); }
+});
+
+test('wall climb steers diagonally in the camera aim direction and wraps around corners', () => {
+  const { world, traversal: t, input, step } = setup({ spawn: [5, 8, -17.5] });
+  try {
+    // Aim up-right toward the wall corner (+X, +Y).
+    input.yaw = Math.PI - 0.65;
+    input.pitch = 0.2;
+    input.keys.add('KeyW');
+    input.keys.add('Space');
+    step(12);
+    assert.equal(t.state.mode, 'wallclimb');
+    assert.ok(t.state.speed > 17 && t.state.speed < 19, `wallclimb matches run speed: ${t.state.speed}`);
+    assert.ok(t.state.position.x > 6.5 && t.state.position.y > 9.5, `diagonal climb pos=${t.state.position.toArray()}`);
+
+    // Continue around the x = +8 corner onto the +X side wall.
+    for (let i = 0; i < 32; i++) {
+      if (t.state.wallNormal?.x > 0.7 && input.yaw > Math.PI / 2) input.yaw = -Math.PI / 2;
+      step();
+    }
+    assert.equal(t.state.mode, 'wallclimb');
+    assert.ok(t.state.position.z < -18.1, `wrapped onto side wall: ${t.state.position.toArray()}`);
+    assert.ok(t.state.wallNormal && t.state.wallNormal.x > 0.7, `normal wrapped: ${t.state.wallNormal?.toArray()}`);
+
+    // Releasing Space exits cleanly to air while keeping momentum, and braid can take over.
+    input.keys.delete('Space');
+    step(2);
+    assert.equal(t.state.mode, 'air');
+    assert.ok(t.state.speed > 5);
+  } finally { world.free(); }
+});
+
+test('swinging into a wall or diving downward with movement + Space immediately catches into upward wallclimb', () => {
+  const { world, traversal: t, input, step } = setup({ spawn: [0, 12, -14] });
+  try {
+    input.yaw = Math.PI;
+    input.pitch = 0.25;
+    input.buttons.add(0);
+    input.keys.add('KeyW');
+    input.keys.add('Space');
+    for (let i = 0; i < 60 && t.state.mode !== 'wallclimb'; i++) step();
+    assert.equal(t.state.mode, 'wallclimb', 'held braid swing into wall transitions into wallclimb');
+    assert.equal(t.state.anchor, null, 'braid detaches cleanly on wall catch');
+
+    // Reset and slam downward at an angle while looking slightly down (-0.35).
+    input.buttons.clear();
+    t.reset(new THREE.Vector3(0, 14, -17.35));
+    input.pitch = -0.35;
+    t.body.setLinvel({ x: 8, y: -15, z: -22 }, true);
+    step(10);
+    assert.equal(t.state.mode, 'wallclimb');
+    assert.ok(t.state.velocity.y > 4, `immediately arrests dive and climbs upward: vy=${t.state.velocity.y}`);
+  } finally { world.free(); }
+});
+
+test('traversal reports contextual action availability near walls, side walls, swings, and open air', () => {
+  const { world, traversal: t, input, step } = setup({ spawn: [0, 8, 5] });
+  try {
+    // Open air far from walls: wall parkour actions are inactive.
+    input.yaw = 0;
+    input.pitch = -0.2;
+    step();
+    assert.equal(t.state.actions.wallClimb, false);
+    assert.equal(t.state.actions.wallRun, false);
+    assert.equal(t.state.actions.mantle, false);
+
+    // Flying fast toward a building wall highlights wallClimb before impact.
+    t.reset(new THREE.Vector3(0, 10, -13));
+    input.yaw = Math.PI;
+    input.pitch = 0.1;
+    t.body.setLinvel({ x: 0, y: 0, z: -12 }, true);
+    step();
+    assert.equal(t.state.actions.wallClimb, true, 'approaching wall highlights wallClimb');
+
+    // Holding WASD + Space latches into wallClimbing state upon reaching the wall.
+    input.keys.add('KeyW');
+    input.keys.add('Space');
+    for (let i = 0; i < 35 && !t.state.actions.wallClimbing; i++) step();
+    assert.equal(t.state.actions.wallClimbing, true);
+
+    // Parallel airborne flight beside a wall highlights wallRun, and wallrun highlights wallJump.
+    input.keys.clear();
+    t.reset(new THREE.Vector3(0, 8, -17.4));
+    input.yaw = Math.PI / 2;
+    step();
+    assert.equal(t.state.actions.wallRun, true, 'side wall in air highlights wallRun');
+    input.keys.add('KeyW');
+    step(2);
+    assert.equal(t.state.actions.wallJump, true, 'active wallrun highlights wallJump');
+  } finally { world.free(); }
+});
+
+test('pulling onto a wall spins quickly and smoothly with A/D', () => {
+  const { world, city, traversal: t, input, step } = setup({ spawn: [3, 5, 0], building: false });
+  try {
+    const wall = world.createCollider(RAPIER.ColliderDesc.cuboid(20, 15, 2).setTranslation(0, 15, -20));
+    city.colliderBuildings.set(wall.handle, {});
+    city.anchorPoints = [new THREE.Vector3(0, 28, -18)];
+    world.step();
+    input.yaw = Math.PI;
+    input.pitch = 0.45;
+    input.keys.add('KeyD');
+    input.buttons.add(0);
+    let prevAngle = null, maxOmega = 0, totalSwept = 0;
+    for (let i = 0; i < 180; i++) {
+      step();
+      if (t.state.anchor) {
+        const ang = Math.atan2(t.state.position.y - t.state.anchor.y, t.state.position.x - t.state.anchor.x);
+        const dAng = prevAngle !== null ? Math.atan2(Math.sin(ang - prevAngle), Math.cos(ang - prevAngle)) : 0;
+        prevAngle = ang;
+        maxOmega = Math.max(maxOmega, Math.abs(dAng / dt));
+        if (i >= 60) totalSwept += Math.abs(dAng);
+      }
+    }
+    assert.ok(maxOmega > 4.5 && maxOmega < 7, `wall orbital spin must be fast and controlled: maxOmega=${maxOmega.toFixed(2)} rad/s`);
+    assert.ok(totalSwept > Math.PI * 1.5, `player should keep spinning smoothly with D held: swept=${(totalSwept * 180 / Math.PI).toFixed(0)} deg`);
+  } finally { world.free(); }
+});
+
+test('pulling straight into a roof cornice auto-detaches onto the roof, while angled approaches stay attached', () => {
+  const { world, city, traversal: t, input, step } = setup({ spawn: [0, 1.1, 0], building: false });
+  try {
+    const wall = world.createCollider(RAPIER.ColliderDesc.cuboid(12, 7, 6).setTranslation(0, 7, -24));
+    city.colliderBuildings.set(wall.handle, { height: 14 });
+    city.anchorPoints = [new THREE.Vector3(0, 14, -18)];
+    world.step();
+    input.yaw = Math.PI;
+    input.pitch = 0.62;
+    input.buttons.add(0);
+    let detached = false;
+    for (let i = 0; i < 160; i++) {
+      step();
+      if (i > 5 && !t.state.anchor) {
+        detached = true;
+        if (t.state.grounded) break;
+        input.keys.add('KeyW');
+      }
+    }
+    assert.ok(detached, 'straight-on cornice pull should auto-detach to clear the roof edge');
+    assert.ok(t.state.grounded && t.state.position.y > 14.5 && t.state.position.z < -18, `should land cleanly on roof: ${t.state.position.toArray()}`);
+
+    // An angled approach stays attached until the roof itself obstructs the larger orbit.
+    input.keys.clear();
+    input.buttons.clear();
+    t.reset(new THREE.Vector3(10, 1.1, -6));
+    input.yaw = Math.PI + 0.72;
+    input.pitch = 0.68;
+    input.keys.add('KeyD');
+    input.buttons.add(0);
+    let stayedAttached = true;
+    for (let i = 0; i < 90; i++) {
+      step();
+      if (i > 5 && !t.state.anchor) stayedAttached = false;
+    }
+    assert.ok(stayedAttached, 'angled approach must stay attached');
+  } finally { world.free(); }
+});
+
+test('right-button slingshot braces on ground without an anchor and catapults forward and upward on release', () => {
+  const { world, traversal: t, input, step } = setup({ spawn: [0, 1.05, 0], building: false });
+  try {
+    input.yaw = Math.PI;
+    input.pitch = -0.17;
+    input.keys.add('KeyW');
+    step(15);
+    assert.ok(t.state.grounded);
+
+    // Hold RMB to pull back the slingshot even with zero buildings nearby.
+    input.buttons.add(2);
+    step(5);
+    assert.equal(t.state.mode, 'slingshot');
+    assert.equal(t.state.anchor, null);
+    assert.ok(t.state.slingshotCharge > 0.05 && t.state.slingshotDir, 'charge and aim direction build while held');
+    const brakedSpeed = Math.hypot(t.state.velocity.x, t.state.velocity.z);
+    assert.ok(brakedSpeed < 4, `braces and slows horizontal motion while charging: ${brakedSpeed}`);
+
+    // Hold until full charge, then release RMB to launch forward and upward.
+    step(50);
+    assert.equal(t.state.slingshotCharge, 1);
+    input.buttons.delete(2);
+    step();
+    assert.equal(t.state.grounded, false);
+    assert.equal(t.state.slingshotRelease > 0, true);
+    assert.ok(t.state.velocity.z < -30, `launches forward along yaw=PI: vz=${t.state.velocity.z}`);
+    assert.ok(t.state.velocity.y > 14, `launches strongly upward even at default pitch: vy=${t.state.velocity.y}`);
+
+    // Cooldown prevents instant re-trigger while still holding/re-pressing immediately.
+    input.buttons.add(2);
+    step();
+    assert.notEqual(t.state.mode, 'slingshot', 'slingshot respects cooldown right after launch');
+  } finally { world.free(); }
+});
+
+test('slingshot only activates on flat horizontal surfaces, ignoring mid-air and sloped surfaces', () => {
+  const { world, traversal: t, input, step } = setup({ spawn: [0, 32, 0], building: false });
+  try {
+    // Mid-air: RMB does not trigger slingshot.
+    input.yaw = 0;
+    input.pitch = 0.25;
+    t.body.setLinvel({ x: 0, y: -12, z: 4 }, true);
+    input.buttons.add(2);
+    step(10);
+    assert.notEqual(t.state.mode, 'slingshot');
+    assert.equal(t.state.slingshotCharge, 0);
+
+    // Sloped ramp (~25 deg tilt): RMB does not trigger slingshot even while touching the slope.
+    input.buttons.clear();
+    const angle = 0.44;
+    const rampRot = { x: Math.sin(angle / 2), y: 0, z: 0, w: Math.cos(angle / 2) };
+    world.createCollider(RAPIER.ColliderDesc.cuboid(6, 0.5, 6).setTranslation(0, 6, -12).setRotation(rampRot));
+    t.reset(new THREE.Vector3(0, 8.2, -12));
+    step(12);
+    input.buttons.add(2);
+    step(8);
+    assert.notEqual(t.state.mode, 'slingshot', 'sloped surface blocks slingshot');
+    assert.equal(t.state.slingshotCharge, 0);
+
+    // Flat horizontal roof: slingshot activates cleanly.
+    input.buttons.clear();
+    world.createCollider(RAPIER.ColliderDesc.cuboid(6, 10, 6).setTranslation(16, 10, 0));
+    t.reset(new THREE.Vector3(16, 21.05, 0));
+    step(5);
+    assert.ok(t.state.grounded);
+    input.buttons.add(2);
+    step(8);
+    assert.equal(t.state.mode, 'slingshot', 'flat horizontal roof allows slingshot');
+    assert.ok(t.state.slingshotCharge > 0.1);
+  } finally { world.free(); }
+});
+
+test('LMB tether cancels an active slingshot and turrets suppress slingshot', () => {
+  const { world, traversal: t, input, step } = setup({ spawn: [0, 1.05, 0] });
+  try {
+    input.yaw = Math.PI;
+    input.pitch = 0.35;
+    step(5);
+    input.buttons.add(2);
+    step(8);
+    assert.equal(t.state.mode, 'slingshot');
+
+    // Attaching with LMB takes priority and cleanly drops slingshot charge.
+    input.buttons.add(0);
+    step();
+    assert.ok(t.state.anchor, 'LMB attaches to building');
+    assert.equal(t.state.slingshotCharge, 0);
+    assert.notEqual(t.state.mode, 'slingshot');
+
+    // When seated on a turret, RMB belongs to turret zoom and never triggers slingshot.
+    input.buttons.clear();
+    t.reset(new THREE.Vector3(0, 1.05, 0));
+    t.state.turret = { pivot: new THREE.Vector3(0, 2, 0), recoil: 0 };
+    t.state.mode = 'turret';
+    input.buttons.add(2);
+    step(5);
+    assert.equal(t.state.mode, 'turret');
+    assert.equal(t.state.slingshotCharge, 0);
+  } finally { world.free(); }
+});
+
+
+test('lake surface selects swimming but islands and air do not', () => {
+  const {world,city,traversal:t,input,step}=setup({spawn:[0,1.05,0],building:false});
+  try {
+    city.waterAreas=[{points:[[-10,-10],[10,-10],[10,10],[-10,10]], holes:[[[4,-2],[8,-2],[8,2],[4,2]]]}];
+    step(30); assert.equal(t.state.mode,'swim');
+    input.keys.add('KeyW'); step(25);
+    assert.equal(t.state.mode,'swim');
+    assert.ok(t.state.speed > 17 && t.state.speed < 18.5, `swim speed ${t.state.speed}`);
+    t.reset(new THREE.Vector3(6,1.05,0)); input.keys.clear(); step(30);
+    assert.equal(t.state.mode,'ground', 'island is land');
+    t.reset(new THREE.Vector3(0,10,0)); step();
+    assert.equal(t.state.mode,'air', 'air above lake is not swimming');
+  } finally {world.free();}
 });

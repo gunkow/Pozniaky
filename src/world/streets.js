@@ -138,8 +138,37 @@ export function createStreets({ scene, world, RAPIER, city }) {
     });
     mesh.instanceMatrix.needsUpdate=true; mesh.receiveShadow=true; group.add(mesh);
   }
+  let lampGlow = null, lampGlowMaterial = null;
+  if (entries.lamps.length) {
+    const glowGeo = new THREE.ConeGeometry(4.2, 4.7, 10, 1, true);
+    glowGeo.translate(0, -2.35, 0);
+    lampGlowMaterial = new THREE.MeshBasicMaterial({
+      color: '#ffcf7d', transparent: true, opacity: 0, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+    geometries.push(glowGeo); materials.push(lampGlowMaterial);
+    lampGlow = new THREE.InstancedMesh(glowGeo, lampGlowMaterial, entries.lamps.length);
+    lampGlow.name = 'streetlamp glow';
+    lampGlow.visible = false;
+    const dummy = new THREE.Object3D();
+    entries.lamps.forEach(([x, , z, angle], i) => {
+      dummy.position.set(x + Math.cos(angle) * 0.88, 4.72, z - Math.sin(angle) * 0.88);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      lampGlow.setMatrixAt(i, dummy.matrix);
+    });
+    lampGlow.instanceMatrix.needsUpdate = true;
+    group.add(lampGlow);
+  }
   return {
     update() {},
+    setLighting(night = 0, blackout = 0) {
+      if (!lampGlow || !lampGlowMaterial) return;
+      const strength = Math.max(0, Math.min(1, night)) * (1 - Math.max(0, Math.min(1, blackout)) * 0.92);
+      lampGlow.visible = strength > 0.02;
+      lampGlowMaterial.opacity = strength * 0.14;
+    },
     dispose() {
       for (const collider of colliders) world.removeCollider(collider,true);
       group.removeFromParent(); geometries.forEach(g=>g.dispose()); materials.forEach(m=>m.dispose());

@@ -3,11 +3,53 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { inRing, segmentDistance } from '../src/life/routes.js';
-import { createLandmarkFacades, hasLandmarkFacade } from '../src/world/facades.js';
+import { createLandmarkFacades, hasLandmarkFacade, FACADE_STYLES, BUILDING_STYLES, getFacadeStyle } from '../src/world/facades.js';
 
 const data=JSON.parse(await readFile(new URL('../public/data/poz.json',import.meta.url)));
 const ids=['way/51965650','way/333088370','way/51965651','way/51965645','way/51965653','way/51965403'];
+const styleIds=['way/151482056','way/336648844','way/377556445'];
+const allIds=[...ids,...styleIds];
 const buildings=data.buildings.filter(b=>ids.includes(b.id)).map(b=>({...b,footprint:b.points}));
+const allBuildings=data.buildings.filter(b=>allIds.includes(b.id)).map(b=>({...b,footprint:b.points}));
+
+test('reusable facade styles cover Hryhorenka 14/16, 12, and 12-A', () => {
+  assert.equal(BUILDING_STYLES['way/51965651'],'ktu-red-accents');
+  assert.equal(BUILDING_STYLES['way/151482056'],'ktu-red-accents');
+  assert.equal(BUILDING_STYLES['way/336648844'],'ktu-yellow-ochre');
+  assert.equal(BUILDING_STYLES['way/377556445'],'t25-terracotta');
+  assert.strictEqual(getFacadeStyle('way/51965651'),getFacadeStyle('way/151482056'));
+  assert.notEqual(FACADE_STYLES['ktu-red-accents'].wall,FACADE_STYLES['ktu-yellow-ochre'].wall);
+  assert.notEqual(FACADE_STYLES['ktu-yellow-ochre'].wall,FACADE_STYLES['t25-terracotta'].wall);
+  assert.equal(getFacadeStyle('way/1'),null);
+  assert.equal(allBuildings.length,allIds.length);
+  const scene=new THREE.Scene();
+  const facades=createLandmarkFacades({scene,buildings:allBuildings});
+  assert.equal(facades.group.children.length,allIds.length*2);
+  const matrix=new THREE.Matrix4(), position=new THREE.Vector3(), rotation=new THREE.Quaternion(), scale=new THREE.Vector3();
+  const permanent=facades.group.children.filter(m=>m.name==='landmark facade');
+  for (const id of styleIds) {
+    const building=allBuildings.find(b=>b.id===id), ring=building.footprint;
+    const buildingMeshes=facades.group.children.filter(m=>m.userData.buildingId===id);
+    assert.equal(buildingMeshes.length,2);
+    assert.ok(buildingMeshes.reduce((sum,m)=>sum+m.count,0)<16000,`${id} instance budget`);
+    for (const mesh of buildingMeshes) for (let i=0;i<mesh.count;i++) {
+      mesh.getMatrixAt(i,matrix); matrix.decompose(position,rotation,scale);
+      const distance=Math.min(...ring.map((p,j)=>segmentDistance([position.x,position.z],p,ring[(j+1)%ring.length])));
+      assert.ok(distance<.56,`${id} detail stays on an OSM wall: ${distance}`);
+      assert.ok(position.y-scale.y/2>=-1e-5 && position.y+scale.y/2<=building.height+1e-5,`${id} stays within OSM height`);
+      const normal=new THREE.Vector3(0,0,1).applyQuaternion(rotation);
+      assert.ok(!inRing([position.x+normal.x*.5,position.z+normal.z*.5],ring),`${id} faces outside`);
+    }
+    const mesh=permanent.find(m=>m.userData.buildingId===id);
+    const hasColor=hex=>{const c=new THREE.Color(hex);return Array.from({length:mesh.count},(_,i)=>i).some(i=>Math.abs(mesh.instanceColor.getX(i)-c.r)<1e-5 && Math.abs(mesh.instanceColor.getY(i)-c.g)<1e-5 && Math.abs(mesh.instanceColor.getZ(i)-c.b)<1e-5);};
+    assert.ok(hasColor(getFacadeStyle(id).wall),`${id} uses its style wall color`);
+    if (id==='way/336648844') {
+      assert.ok(hasColor(getFacadeStyle(id).accent),`${id} uses golden-ochre accents`);
+      assert.ok(hasColor(getFacadeStyle(id).core),`${id} uses terracotta alternating core bays`);
+    }
+  }
+  facades.dispose();
+});
 
 test('selected OSM buildings receive bounded, batched facades', () => {
   assert.equal(buildings.length,ids.length);

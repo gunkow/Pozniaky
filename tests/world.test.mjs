@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createCity, lonLatToWorld, wallOutsideNormal } from '../src/world/city.js';
-import { inRing } from '../src/life/routes.js';
+import { BUILDING_STYLES } from '../src/world/facades.js';
+import { groundClear, inRing } from '../src/life/routes.js';
 import { createTraversal } from '../src/player/traversal.js';
 
 const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
@@ -41,9 +42,30 @@ test('city creates matching colliders and a safe spawn near Hryhorenka 12, then 
     assert.ok(facades.every(mesh => mesh.geometry.getAttribute('uv').count === mesh.geometry.getAttribute('position').count));
     city.update(0, {x: 1e6, z: 1e6});
     assert.ok(detailMeshes.filter(mesh=>mesh.name!=='landmark facade').every(mesh => !mesh.visible));
-    assert.equal(detailMeshes.filter(mesh=>mesh.name==='landmark facade' && mesh.visible).length,6,'landmark windows remain visible at a distance');
+    assert.equal(detailMeshes.filter(mesh=>mesh.name==='landmark facade' && mesh.visible).length,Object.keys(BUILDING_STYLES).length,'landmark windows remain visible at a distance');
     assert.deepEqual(city.waterAreas,data.water,'lake islands survive city integration');
     assert.equal(city.group.getObjectByName('lakes and shores').children.filter(mesh=>mesh.name.startsWith('water:')).length,data.water.length);
+    const soil=city.group.getObjectByName('courtyard ground'), bed=city.group.getObjectByName('lake bed');
+    const surfaceRay=new THREE.Raycaster();
+    for (const lake of data.water) {
+      const xs=lake.points.map(p=>p[0]), zs=lake.points.map(p=>p[1]);
+      for (let i=0;i<8;i++) for (let j=0;j<8;j++) {
+        const x=Math.min(...xs)+(Math.max(...xs)-Math.min(...xs))*(i+.37)/8;
+        const z=Math.min(...zs)+(Math.max(...zs)-Math.min(...zs))*(j+.41)/8;
+        const land=groundClear([x,z],data.water);
+        surfaceRay.set(new THREE.Vector3(x,3,z),new THREE.Vector3(0,-1,0));
+        assert.equal(surfaceRay.intersectObject(soil).length>0,land,`soil coverage at ${x}, ${z}`);
+        assert.equal(surfaceRay.intersectObject(bed).length>0,!land,`lake bed coverage at ${x}, ${z}`);
+      }
+    }
+    const bank=city.group.getObjectByName('lake bank');
+    for (const lake of data.water) for (const ring of [lake.points,...(lake.holes || [])]) {
+      const [a,b]=ring, dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
+      if (!length) continue;
+      const normal=new THREE.Vector3(-dz/length,0,dx/length);
+      surfaceRay.set(new THREE.Vector3((a[0]+b[0])/2,-.75,(a[1]+b[1])/2).add(normal),normal.clone().negate());
+      assert.ok(surfaceRay.intersectObject(bank).some(hit=>hit.distance<1.01),'lake and island shores enclose the submerged space');
+    }
     assert.ok(facades.every(mesh => mesh.visible), 'distant buildings retain textured walls');
     city.update(0, city.spawn);
     assert.ok(detailMeshes.some(mesh => mesh.visible));

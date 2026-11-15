@@ -51,7 +51,10 @@ test('flat water triangulates concave shores and islands with either ring windin
       water.update(.1,{x:0,y:80,z:0});
       assert.deepEqual(positions.array,before,'wind must not produce large displaced triangle waves');
       assert.equal(surface.material.uniforms.waterTime.value,.1);
-      assert.equal(surface.material.transparent,false,'underlying flat terrain must not show through water');
+      assert.equal(surface.material.transparent,true,'submerged objects show through the surface');
+      assert.equal(surface.material.depthWrite,false,'water does not obscure other transparent objects');
+      const alpha=Number(surface.material.fragmentShader.match(/gl_FragColor\s*=\s*vec4\(color,([\d.]+)\)/)?.[1]);
+      assert.ok(alpha>0 && alpha<1,'water blends with what is underneath');
     } finally {water.dispose();}
   }
 });

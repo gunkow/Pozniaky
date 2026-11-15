@@ -16,7 +16,8 @@ test('boxer keeps his guard and shoots a persistent flat bandage from the wrappe
   state.anchor=new THREE.Vector3(30,25,10);state.ropeLength=40;state.grounded=false;state.mode='swing';
   for(let i=0;i<10;i++)hero.update(.1,state);
   assert.ok(left.rotation.x < -1.5,'free arm retains its boxing guard in flight');
-  assert.ok(hero.root.getObjectByName('Arm.R').rotation.x < -2.6,'throwing arm reaches upward');
+  assert.ok(hero.root.getObjectByName('Arm.R').rotation.x < -1.4 && hero.root.getObjectByName('Arm.R').rotation.x > -2.1,'throwing arm reaches forward-up');
+  assert.ok(right.rotation.x < -0.5,'throwing forearm stays slightly bent');
   const origin=hero.getBraidOrigin(new THREE.Vector3());
   assert.ok(origin.distanceTo(right.localToWorld(new THREE.Vector3(...BOXER_BANDAGE_ORIGIN)))<1e-6);
   const vertex=i=>new THREE.Vector3().fromArray(buffer,i*3),center=new THREE.Vector3();

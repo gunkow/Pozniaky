@@ -1,12 +1,18 @@
 {
-  "usage": "Reference only. Photographs are not included in the game or repository. Facades are original approximate geometry and colors.",
-  "license": "Domik.ua photographs: reuse license not established; do not redistribute or embed without permission.",
+  "usage": "Reference only. Photographs are not included in the game or repository. Facades are original approximate geometry and colors mapped through reusable style presets in src/world/facades.js.",
+  "license": "Domik.ua photographs and Google Street View user screenshots: reference only; do not redistribute or embed without permission.",
   "limitations": "Historic photographs show only some elevations and can predate repainting or alterations. Window positions, unseen faces, ground-floor details and roof treatments are approximations; OSM footprint and height are retained.",
+  "styles": {
+    "ktu-red-accents": "Style 1: Pale beige KTU panels, grey-mauve vertical strips, red-brown balcony bands, dark reddish plinth (Hryhorenka 16 & 14).",
+    "ktu-yellow-ochre": "Style 2: Warm sandy-cream KTU walls, alternating golden yellow-ochre and brick-terracotta balcony/vertical bays, terracotta top crown, and 2-level brick-brown plinth (Hryhorenka 12).",
+    "t25-terracotta": "Style 3: Brick/terracotta-red T-25 outer bays and crown contrasting with pale cream vertical loggia strips and dark charcoal spandrel panels (Hryhorenka 12-A)."
+  },
   "sources": [
     {
       "osm_id": "way/51965651",
       "osm_url": "https://www.openstreetmap.org/way/51965651",
       "address": "проспект Петра Григоренка 16",
+      "style": "ktu-red-accents",
       "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-petra-grigorenka-prosp-16-122029.html",
       "photo_urls": [
         "https://domik.ua/images/orig/full/00006138f7171ddb5499",
@@ -15,9 +21,34 @@
       "observed": "Pale beige wall, red-brown balcony bands, muted grey-mauve vertical strips and dark reddish ground floor."
     },
     {
+      "osm_id": "way/151482056",
+      "osm_url": "https://www.openstreetmap.org/way/151482056",
+      "address": "проспект Петра Григоренка 14",
+      "style": "ktu-red-accents",
+      "reference": "User Google Street View screenshot (12 Petra Hryhorenka Ave, May 2015, left building)",
+      "observed": "Shares Style 1 (ktu-red-accents) with Hryhorenka 16: pale beige/grey-beige panel walls, grey-mauve vertical loggia columns, red-brown balcony bands, dark reddish lower plinth."
+    },
+    {
+      "osm_id": "way/336648844",
+      "osm_url": "https://www.openstreetmap.org/way/336648844",
+      "address": "проспект Петра Григоренка 12",
+      "style": "ktu-yellow-ochre",
+      "reference": "User Google Street View screenshot (12 Petra Hryhorenka Ave, May 2015, middle building)",
+      "observed": "Style 2 (close-up inspected): warm sandy-cream base walls, alternating golden yellow-ochre and brick-terracotta balcony/vertical bays on main faces, terracotta top cornice crown, and 2-level brick-brown plinth."
+    },
+    {
+      "osm_id": "way/377556445",
+      "osm_url": "https://www.openstreetmap.org/way/377556445",
+      "address": "проспект Петра Григоренка 12-А",
+      "style": "t25-terracotta",
+      "reference": "User Google Street View screenshot (12 Petra Hryhorenka Ave, May 2015, right building)",
+      "observed": "Style 3: bright terracotta-red flanks and top crown contrasting with pale cream vertical balcony strips and dark charcoal spandrel panels."
+    },
+    {
       "osm_id": "way/51965645",
       "osm_url": "https://www.openstreetmap.org/way/51965645",
       "address": "проспект Петра Григоренка 20",
+      "style": "apps-sand-tower",
       "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-grigorenko-petra-pr-20-197.html",
       "photo_urls": [
         "https://domik.ua/images/orig/full/00006138f4a00587f19f",
@@ -29,6 +60,7 @@
       "osm_id": "way/51965653",
       "osm_url": "https://www.openstreetmap.org/way/51965653",
       "address": "проспект Петра Григоренка 20-А",
+      "style": "ktu-dark-balcony",
       "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-grigorenko-petra-pr-20a-191.html",
       "photo_urls": [
         "https://domik.ua/images/orig/full/00006138f716076f3ecb",
@@ -40,6 +72,7 @@
       "osm_id": "way/51965403",
       "osm_url": "https://www.openstreetmap.org/way/51965403",
       "address": "проспект Петра Григоренка 22/20",
+      "style": "commercial-podium",
       "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-petra-grigorenka-prosp-22-20-119948.html",
       "photo_urls": [
         "https://domik.ua/images/orig/full/00006138eee116d4ee79"

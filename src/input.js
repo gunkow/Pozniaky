@@ -1,5 +1,5 @@
 export function createInput(canvas, onPause) {
-  const input = { keys: new Set(), pressed: new Set(), buttons: new Set(), pointerLocked: false, yaw: 0.6, pitch: -0.17, zoom: 8 };
+  const input = { keys: new Set(), pressed: new Set(), buttons: new Set(), pointerLocked: false, yaw: 0.6, pitch: -0.17, zoom: 8, turretMode: false };
   const listeners = [];
   const on = (target, type, callback, options) => {
     target.addEventListener(type, callback, options);
@@ -18,8 +18,11 @@ export function createInput(canvas, onPause) {
   on(canvas, 'contextmenu', (event) => event.preventDefault());
   on(window, 'mousemove', (event) => {
     if (!input.pointerLocked && !input.buttons.has(1)) return;
-    input.yaw -= event.movementX * 0.0022;
-    input.pitch = Math.max(-0.85, Math.min(0.72, input.pitch - event.movementY * 0.0018));
+    const fine = input.turretMode && input.buttons.has(2) ? 0.52 : 1;
+    input.yaw -= event.movementX * 0.0022 * fine;
+    const minPitch = input.turretMode ? -1 : -0.85;
+    const maxPitch = input.turretMode ? 1.42 : 0.72;
+    input.pitch = Math.max(minPitch, Math.min(maxPitch, input.pitch - event.movementY * 0.0018 * fine));
   });
   on(canvas, 'wheel', (event) => {
     input.zoom = Math.max(5, Math.min(17, input.zoom + event.deltaY * 0.006));

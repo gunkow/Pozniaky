@@ -89,7 +89,7 @@ const fragmentShader = /* glsl */`
     vec3 sun = normalize(vec3(-.55,.65,-.28));
     float glint = pow(max(0.,dot(normal,normalize(view+sun))),180.);
     color += vec3(1.,.88,.64)*glint*.45;
-    gl_FragColor = vec4(color,1.);
+    gl_FragColor = vec4(color,.72);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -176,7 +176,7 @@ export function createWater({scene,city}) {
     const box=bounds(area.points);
     if (box[1]<=box[0] || box[3]<=box[2]) continue;
     const {geometry,texture} = lakeSurface(area);
-    const material = new THREE.ShaderMaterial({fog:true,uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+    const material = new THREE.ShaderMaterial({fog:true,transparent:true,depthWrite:false,uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       waterTime:time,detail,shoreDistance:{value:texture}},vertexShader,fragmentShader});
     const mesh = new THREE.Mesh(geometry,material); mesh.name = `water: ${area.name || area.id || 'lake'}`;
     group.add(mesh); geometries.push(geometry); materials.push(material); textures.push(texture);
