@@ -67,7 +67,7 @@ def loft(name, profiles, mat, parent, count=36, deform=None, smooth_steps=4):
 
 root = empty('Lera', (0, 0, 0))
 torso = empty('Torso', (0, 0, 1.07), root)
-head = empty('Head', (0, 0, 0.65), torso)
+head = empty('Head', (0, 0, 0.625), torso)
 
 # Fitted lavender-grey tee + pelvis waistband.
 loft('pelvis pants top', [(-.12, 0, .005, .178, .122), (-.04, 0, .004, .182, .126), (.03, 0, .002, .168, .116)], pants_m, torso, 36)
@@ -236,6 +236,10 @@ if not portrait_obj.children:
     tint = shader.nodes.new('ShaderNodeVertexColor')
     tint.layer_name = 'Tint'
     shader.links.new(tint.outputs['Color'], shader.nodes['Principled BSDF'].inputs['Base Color'])
+# Fit the portrait and jewelry to the coat while keeping the animated pivot at unit scale.
+for part in head.children:
+    part.location *= 0.90
+    part.scale *= 0.90
 for obj in list(bpy.data.objects):
     if obj not in set(bpy.context.scene.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
