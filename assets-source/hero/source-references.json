@@ -31,11 +31,11 @@
   ],
   "build": "/Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python scripts/build-hero.py",
   "review": "/Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python assets-source/hero/render-check.py -- hero",
-  "asset_method": "Head and braid geometry comes from the supplied STL. The offline builder trims the bust, decimates the surface, adds vertex colours and separates the crown over a recessed scalp for unwinding. The existing body and animation pivots are retained. No photographs or image textures are packaged in the GLB or blend.",
+  "asset_method": "Head and braid geometry comes from the supplied STL. The builder separates the crown over a recessed scalp, prioritizes eyelids, lip corners, the nose and face-framing locks during decimation, and bakes colour and tangent-space normals. The embedded maps carry the eyebrows and fine hair detail. The body retains its vertex colours and the original pivots.",
   "shared_builder": "assets-source/hero/portrait.py",
-  "render_source": "Review renders import the exported GLB, including its actual vertex colours and materials; cameras, lights and review poses are never saved into the assets.",
+  "render_source": "The review script imports the exported GLB and renders its materials. The renders listed below document the original STL adaptation before the optimization in asset-budget.json.",
   "software": "Blender 5.3.0; no added dependencies or network access during generation/runtime.",
-  "final_renders": [
+  "original_adaptation_renders": [
     "assets-source/hero/face.png",
     "assets-source/hero/three-quarter.png",
     "assets-source/hero/profile.png",
@@ -48,7 +48,7 @@
     "assets-source/hero/unwound-head.png"
   ],
   "remaining_visual_limits": [
-    "Fixed sculpted expression with locally authored vertex colours; no facial animation or photographic texture.",
+    "Fixed sculpted expression with locally authored baked textures.",
     "Rigid articulated joints remain visible at extreme bends.",
     "Raised thigh intersects the rigid skirt in the deep mantle review pose.",
     "The retracting crown reveals a smoothed inset scalp with residual braid relief."

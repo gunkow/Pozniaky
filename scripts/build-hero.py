@@ -58,7 +58,6 @@ rings('draped fitted dress',dress,dark,torso,48,folds)
 rings('neck',[(.56,0,0,.095,.083),(.65,0,0,.088,.079),(.79,0,0,.09,.08)],skin,torso)
 head=empty('Head',(0,0,.79),torso)
 crown=empty('Crown',(0,0,.325),head)
-sculpted_portrait(head, crown)
 # Lay the lace onto the dress surface so it follows the shoulders instead of floating.
 def dress_front(x,z):
     for low,high in zip(dress,dress[1:]):
@@ -110,6 +109,7 @@ for s in (-1,1):
 
 # Shared vertex palette merges all detail per joint and surface roughness.
 merge_palette()
+sculpted_portrait(head, crown)
 bpy.context.scene.render.engine='CYCLES'; bpy.context.scene.cycles.samples=32
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(BASE/'assets-source/hero/hero.blend'))

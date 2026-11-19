@@ -12,6 +12,20 @@
     "bytes": 25000084,
     "triangles": 500000
   },
+  "optimizedPortrait": {
+    "previousHeadAndBraidTriangles": 81004,
+    "headTriangles": 13000,
+    "braidTriangles": 5499,
+    "headAndBraidTriangles": 18499,
+    "characterTriangles": 45311,
+    "characterDraws": 17,
+    "characterGlbBytes": 2854660,
+    "characterGlbSha256": "ccfb144e21c59c823f116c1419a29b7e488aa1ad02f221893d8eadd87a641ef7",
+    "embeddedMaps": {
+      "head": "1024 × 1024 colour and normal",
+      "braid": "512 × 512 colour and normal"
+    }
+  },
   "after": {
     "bytes": 2834520,
     "sha256": "b71c7f72241c8e8df796918e15c70d45a27e5ae236d86f2edc23aaf5d750eac2",
