@@ -1,6 +1,74 @@
+import { Vector3 } from 'three';
 import { inRing, segmentDistance } from '../life/routes.js';
 
-const modeNames = { ground: 'На своїх двох', swim: 'Пливемо', air: 'Вільний політ', swing: 'Тримайся коси', pull: 'До самого даху', slingshot: 'Натяг рогатки', wallrun: 'По стіні', wallclimb: 'Вгору по стіні', mantle: 'На дах', vault: 'Через перешкоду', turret: 'Зенітна турель' };
+const modeNames = { ground: 'На своїх двох', swim: 'Пливемо', air: 'Вільний політ', swing: 'Тримайся коси', pull: 'До самого даху', wallrun: 'По стіні', wallclimb: 'На стіні', mantle: 'На дах', vault: 'Через перешкоду', turret: 'Зенітна турель', knockback: 'Вибухова хвиля', fall: 'Падіння', drive: 'За кермом', dragged: 'У хватці ТЦК' };
+
+const _viewPos = new Vector3();
+const _ndc = new Vector3();
+
+function computeOffscreenMarkers(items = [], playerPos, camera, options = {}) {
+  if (!camera || !playerPos || !items?.length) return [];
+  const {
+    maxMarkers = 4,
+    maxDistance = 420,
+    minDistance = 4,
+    marginX = 0.88,
+    marginY = 0.86,
+  } = options;
+  const near = camera.near || 0.12;
+  const markers = [];
+  for (const item of items) {
+    const dx = item.x - playerPos.x;
+    const dy = (item.y || 0) - playerPos.y;
+    const dz = item.z - playerPos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist > maxDistance || dist < minDistance) continue;
+    _viewPos.set(item.x, item.y || 0, item.z).applyMatrix4(camera.matrixWorldInverse);
+    _ndc.copy(_viewPos).applyMatrix4(camera.projectionMatrix);
+    const inFront = _viewPos.z < -near;
+    const onScreen = inFront && Math.abs(_ndc.x) <= marginX && Math.abs(_ndc.y) <= marginY;
+    if (onScreen) continue;
+    let dirX = _viewPos.x;
+    let dirY = -_viewPos.y;
+    let len = Math.hypot(dirX, dirY);
+    if (len < 1e-4) {
+      dirX = 1;
+      dirY = 0;
+      len = 1;
+    }
+    const ux = dirX / len;
+    const uy = dirY / len;
+    const angle = Math.atan2(ux, -uy);
+    const closeness = Math.max(0, Math.min(1, 1 - dist / maxDistance));
+    markers.push({
+      ux,
+      uy,
+      angle,
+      dist,
+      closeness,
+      diving: !!item.diving,
+      kind: item.kind || 'courtyard',
+      priority: dist - (item.diving ? 95 : 0),
+    });
+  }
+  markers.sort((a, b) => a.priority - b.priority);
+  return markers.slice(0, maxMarkers);
+}
+
+export function computeOffscreenDroneMarkers(drones = [], playerPos, camera, options = {}) {
+  return computeOffscreenMarkers(drones, playerPos, camera, options);
+}
+
+export function computeOffscreenJarMarkers(jars = [], playerPos, camera, options = {}) {
+  return computeOffscreenMarkers(jars, playerPos, camera, {
+    maxMarkers: 4,
+    maxDistance: 560,
+    minDistance: 6,
+    marginX: 0.9,
+    marginY: 0.88,
+    ...options,
+  });
+}
 
 export function locationName(city, position) {
   const point = [position.x, position.z];
@@ -20,32 +88,138 @@ export function locationName(city, position) {
 
 const escapeHTML = (value) => String(value).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
-export function actionHints(state, interaction = '', character = 'hero') {
+function formatScale(scale = 1) {
+  const s = Number.isFinite(scale) ? Math.max(0.1, scale) : 1;
+  if (Math.abs(s - 1) < 0.01) return '×1';
+  if (s < 10) return `×${+s.toFixed(2)}`;
+  return `×${Math.round(s)}`;
+}
+
+export function actionHints(state, interaction = '', character = 'hero', defense = null) {
   const actions = state?.actions;
   const items = [];
   if (state?.mode === 'turret') {
-    items.push({ id: 'turret-fire', key: 'ЛКМ', label: 'Стріляти чергами', featured: true });
-    items.push({ id: 'turret-zoom', key: 'ПКМ', label: 'Приціл + прожектор', featured: false });
+    const missiles = Math.max(0, state?.turret?.missiles ?? defense?.missiles ?? 0);
+    items.push({ id: 'turret-fire', key: 'ЛКМ', label: 'Кулемет (черги)', featured: true });
+    items.push({
+      id: 'turret-missile',
+      key: 'ПКМ',
+      label: missiles > 0 ? `Дрон «Мавік» (×${missiles})` : 'Дрон «Мавік» (3 пачки або 3 шахеди)',
+      featured: missiles > 0,
+    });
+    items.push({ id: 'turret-zoom', key: 'Shift', label: 'Приціл + прожектор', featured: false });
+  } else {
+    const handMissiles = Math.max(0, defense?.missiles ?? state?.missiles ?? 0);
+    const nightHandReady = defense
+      ? (defense.phase === 'night' && defense.canHandLaunch !== false)
+      : !!state?.night;
+    if (nightHandReady && handMissiles > 0 && !state?.grabbed && !['dragged', 'drive', 'fall', 'knockback'].includes(state?.mode)) {
+      items.push({
+        id: 'hand-mavic',
+        key: 'ПКМ',
+        label: `Запустити «Мавік» з руки (×${handMissiles})`,
+        featured: true,
+      });
+    }
   }
-  if (state?.mode === 'slingshot') {
-    items.push({ id: 'slingshot-release', key: 'Відпустити ПКМ', label: 'Катапультуватися', featured: true });
-    items.push({ id: 'slingshot-aim', key: 'Миша', label: 'Напрямок запуску', featured: false });
+  if (state?.droneLine || state?.droneAimNear) {
+    const hint = crosshairHint(state, defense, character);
+    if (hint) items.push({ id: hint.id, key: hint.key, label: hint.label, featured: true });
   }
   if (actions?.mantle) items.push({ id: 'mantle', key: 'W + Space', label: 'Вилізти на дах', featured: true });
-  if (actions?.wallClimb && !actions?.wallClimbing) items.push({ id: 'wallClimb', key: 'WASD + Space', label: 'Бігти по стіні', featured: true });
+  if (actions?.wallClimb && !actions?.wallClimbing) items.push({ id: 'wallClimb', key: state?.grounded ? 'W + Space' : 'Space', label: 'Причепитися до стіни', featured: true });
   if (actions?.wallJump) items.push({ id: 'wallJump', key: 'Space', label: 'Стрибок від стіни', featured: true });
   if (actions?.wallRun && !actions?.wallClimbing && !actions?.wallJump) items.push({ id: 'wallRun', key: 'W', label: 'Бігти вздовж стіни', featured: true });
   if (actions?.wallClimbing) {
-    items.push({ id: 'wallClimbing', key: 'Миша', label: 'Напрямок по стіні', featured: true });
-    items.push({ id: 'wallDrop', key: 'Відпустити Space', label: 'Зістрибнути зі стіни', featured: false });
+    items.push({ id: 'wallClimbing', key: 'WASD', label: 'Лізти по стіні', featured: true });
+    items.push({ id: 'wallDrop', key: 'Space', label: 'Відстрибнути від стіни', featured: false });
   }
-  if (actions?.tether && (!state?.grounded || actions?.wallClimbing)) {
-    items.push({ id: 'tether', key: 'ЛКМ', label: character === 'boxer' ? 'Зачепитись бинтом' : 'Зачепитись косою', featured: false });
+  const grabbed = !!(state?.grabbed || state?.mode === 'dragged');
+  if (grabbed) {
+    const tetherLabel = character === 'boxer' ? 'Зачепитись бинтом за дах' : character === 'lera' ? 'Закинути ліску на дах' : 'Зачепитись косою за дах';
+    if (actions?.tether) items.push({ id: 'grab-tether', key: 'ЛКМ', label: tetherLabel, featured: true });
+    items.push({ id: 'grab-struggle', key: 'WASD + Space', label: 'Рвонути — розштовхати патруль', featured: !actions?.tether });
+  }
+  if (actions?.tether && (!state?.grounded || actions?.wallClimbing) && !grabbed) {
+    const tetherLabel = character === 'boxer' ? 'Зачепитись бинтом' : character === 'lera' ? 'Закинути ліску' : 'Зачепитись косою';
+    items.push({ id: 'tether', key: 'ЛКМ', label: tetherLabel, featured: false });
+  }
+  if (actions?.fish && !grabbed && state?.mode !== 'turret') {
+    const phase = state?.fishingPhase || 'idle';
+    if (phase === 'bite') {
+      items.push({ id: 'fish-bite', key: 'ЛКМ', label: 'КЛЮЄ! Підсікти рибу (+50% зріст)', featured: true });
+    } else if (phase === 'wait' || phase === 'cast') {
+      items.push({ id: 'fish-wait', key: 'ЛКМ', label: 'Чекаємо кльову… (скасувати)', featured: false });
+    } else if (phase === 'reel') {
+      items.push({ id: 'fish-reel', key: '∿', label: 'Тягнемо рибу!', featured: true });
+    } else {
+      const castLabel = character === 'boxer'
+        ? 'Ловити рибу бинтом (+50% зріст)'
+        : character === 'lera'
+          ? 'Закинути вудочку у воду (+50%)'
+          : 'Ловити рибу косою (+50% зріст)';
+      items.push({ id: 'fish-cast', key: 'ЛКМ', label: castLabel, featured: true });
+    }
   }
   if (interaction) {
     items.push({ id: 'interact', key: 'E', label: interaction.replace(/^E\s*[—-]\s*/i, ''), featured: true });
   }
   return items;
+}
+
+export function crosshairHint(state, defense = null, character = state?.character || 'lera') {
+  if (!state) return null;
+  if (defense?.mounted || state.mode === 'turret' || state.mode === 'knockback' || state.mode === 'fall') return null;
+  if (state.grabbed || state.mode === 'dragged') return null;
+  const actions = state.actions;
+  if (!actions) return null;
+  const line = state.droneLine;
+  const char = state.character || character || 'lera';
+  const lineNoun = char === 'boxer' ? 'бинт' : char === 'hero' ? 'косу' : 'ліску';
+  if (line?.phase === 'tow' || line?.phase === 'reel') {
+    const distSuffix = Number.isFinite(line.distance) ? ` · ${Math.round(line.distance)} м` : '';
+    const label = line.spinning
+      ? `Закручує! A/D — оберти${distSuffix}`
+      : line.phase === 'tow'
+        ? `Тягне назустріч! WASD — маневр${distSuffix}`
+        : `Стягуємо шахед до землі${distSuffix}`;
+    return { id: 'droneReel', key: 'ЛКМ утримувати',
+      label,
+      secondaryKey: 'Відпустити ЛКМ', secondaryLabel: 'відчепитися' };
+  }
+  if (line) return { id: 'droneCast', key: '∿', label: line.phase === 'cast' ? 'Закидаємо — тримай ЛКМ' : line.phase === 'miss' ? `Промах — змотуємо ${lineNoun}` : `Змотуємо ${lineNoun}`, secondaryKey: null, secondaryLabel: null };
+  if (state.droneAimNear) return { id: 'droneCatch', key: 'ЛКМ утримувати', label: state.droneAim ? 'Зачепити шахед' : 'Порожній закид — наведи на шахед', secondaryKey: null, secondaryLabel: null };
+  if (actions.mantle) {
+    return { id: 'mantle', key: 'W + Space', label: 'Вилізти на дах', secondaryKey: null, secondaryLabel: null };
+  }
+  if (actions.wallClimbing) {
+    return { id: 'wallClimbing', key: 'WASD', label: 'Лізти по стіні', secondaryKey: 'Space', secondaryLabel: 'зістрибнути' };
+  }
+  if (actions.wallClimb) {
+    return {
+      id: 'wallClimb',
+      key: state.grounded ? 'W + Space' : 'Space',
+      label: 'Причепитися до стіни',
+      secondaryKey: null,
+      secondaryLabel: null,
+    };
+  }
+  if (actions.wallJump) {
+    return { id: 'wallJump', key: 'Space', label: 'Стрибок від стіни', secondaryKey: null, secondaryLabel: null };
+  }
+  if (actions.fish) {
+    const phase = state.fishingPhase || 'idle';
+    if (phase === 'bite') {
+      return { id: 'fishBite', key: 'ЛКМ', label: 'КЛЮЄ! Підсікай!', secondaryKey: null, secondaryLabel: null };
+    }
+    if (phase === 'wait' || phase === 'cast') {
+      return { id: 'fishWait', key: '∿', label: 'Чекаємо кльову…', secondaryKey: 'ЛКМ', secondaryLabel: 'змотати' };
+    }
+    if (phase === 'idle') {
+      return { id: 'fishCast', key: 'ЛКМ', label: 'Ловити рибу (+50%)', secondaryKey: null, secondaryLabel: null };
+    }
+  }
+  return null;
 }
 
 export function createHUD(host, { onStart, onReset, onQuality, onVolume, onCharacter }) {
@@ -54,34 +228,159 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     <div class="defense-signal" id="defense-signal" aria-hidden="true"></div>
     <header class="place"><div class="place-mark">поз</div><div><strong id="place-name">Над Позняками</strong><span>Київ, лівий берег <i>✿</i> травень</span></div></header>
     <div class="air-status" id="air-status"><b id="air-phase">Спокійно</b><span id="air-detail">Ніч за 0:55 · <kbd>N</kbd></span><span class="air-targets" id="air-targets" aria-hidden="true"></span></div>
-    <aside class="actions" id="actions" aria-live="polite" aria-label="Доступні дії"></aside>
-    <div class="crosshair" aria-hidden="true"><i></i><span class="slingshot-ring" id="slingshot-ring"></span><span class="crosshair-hit" id="crosshair-hit"></span></div>
+    <div class="hud-top-right">
+      <section class="tactical-dash" id="tactical-dash" aria-label="Статистика ППО та збору">
+        <div class="dash-head">
+          <span class="dash-title">ППО ПОЗНЯКИ</span>
+          <span class="dash-badge" id="dash-badge">ДЕНЬ · ЗБІР</span>
+        </div>
+        <div class="dash-row dash-jars" id="dash-jars-row">
+          <div class="dash-label">
+            <span class="dash-ico dash-ico-jar" aria-hidden="true">
+              <svg class="dash-jar-svg" viewBox="0 0 26 30" aria-hidden="true">
+                <defs>
+                  <clipPath id="hud-jar-clip">
+                    <path d="M7.5 8.5h11l2.3 3.2v12.3a3.2 3.2 0 0 1-3.2 3.2H8.4a3.2 3.2 0 0 1-3.2-3.2V11.7Z"/>
+                  </clipPath>
+                  <linearGradient id="hud-jar-fill-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#ffe588"/>
+                    <stop offset="38%" stop-color="#5ef2a8"/>
+                    <stop offset="100%" stop-color="#1ca86c"/>
+                  </linearGradient>
+                </defs>
+                <g clip-path="url(#hud-jar-clip)">
+                  <rect x="4" y="8" width="18" height="20" fill="#2cd88c1a"/>
+                  <rect id="dash-jar-fill" x="4" y="27.2" width="18" height="0" fill="url(#hud-jar-fill-grad)"/>
+                </g>
+                <rect x="6.6" y="2.6" width="12.8" height="3.6" rx="1.4" fill="#f2ca63" stroke="#fff2b8" stroke-width="0.9"/>
+                <rect x="7.8" y="6.2" width="10.4" height="2.2" fill="#cfa23e"/>
+                <path d="M7.5 8.5h11l2.3 3.2v12.3a3.2 3.2 0 0 1-3.2 3.2H8.4a3.2 3.2 0 0 1-3.2-3.2V11.7Z" fill="none" stroke="#80f7be" stroke-width="1.5"/>
+                <path d="M8 12.2v10.5" stroke="#ffffff66" stroke-width="1.2" stroke-linecap="round"/>
+                <text x="13" y="20.8" text-anchor="middle" font-size="8.8" font-weight="800" fill="#f8fff9">₴</text>
+              </svg>
+            </span>
+            <div><strong>Банка</strong><small id="dash-jar-sub">3 пачки = 1 «Мавік»</small></div>
+          </div>
+          <div class="dash-jar-meter">
+            <div class="dash-pips" id="dash-jar-pips"><i></i><i></i><i></i></div>
+            <b id="dash-jar-val">0/3</b>
+          </div>
+        </div>
+        <div class="dash-row dash-missiles" id="dash-missiles-row">
+          <div class="dash-label">
+            <span class="dash-ico dash-ico-missile" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+                <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                <circle cx="4.5" cy="4.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                <circle cx="15.5" cy="4.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                <circle cx="4.5" cy="15.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                <circle cx="15.5" cy="15.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                <rect x="7.5" y="7.2" width="5" height="5.6" rx="1.5" fill="currentColor"/>
+              </svg>
+            </span>
+            <div><strong>Дрон «Мавік»</strong><small id="dash-missile-sub">ПКМ з руки вночі або з турелі</small></div>
+          </div>
+          <div class="dash-missile-val">
+            <strong id="dash-missiles">0</strong>
+            <kbd id="dash-missile-key">ПКМ</kbd>
+          </div>
+        </div>
+        <div class="dash-row dash-stats" id="dash-stats-row">
+          <div class="dash-label">
+            <span class="dash-ico dash-ico-radar" aria-hidden="true"></span>
+            <div><strong>Збито шахедів</strong><small id="dash-wave-sub">Хвиля 0 · в небі 0</small></div>
+          </div>
+          <div class="dash-score">
+            <strong><span id="dash-killed">0</span><small>/<span id="dash-total">0</span></small></strong>
+            <em id="dash-pct">0%</em>
+          </div>
+        </div>
+        <div class="dash-row dash-fish" id="dash-fish-row">
+          <div class="dash-label">
+            <span class="dash-ico dash-ico-fish" aria-hidden="true">
+              <svg viewBox="0 0 22 14" width="16" height="11" aria-hidden="true">
+                <path d="M2 7c3.2-4.2 8.2-4.8 12.6-1.8L19.5 2v10l-4.9-3.2C10.2 11.8 5.2 11.2 2 7Z" fill="currentColor"/>
+                <circle cx="6.2" cy="6.3" r="1.1" fill="#0d2634"/>
+              </svg>
+            </span>
+            <div><strong>Улов · Зріст</strong><small id="dash-fish-sub">риба ÷1.5 · олень ×1.5</small></div>
+          </div>
+          <div class="dash-fish-val">
+            <strong id="dash-scale">×1</strong>
+            <em id="dash-fish-count">0</em>
+          </div>
+        </div>
+      </section>
+      <aside class="actions" id="actions" aria-live="polite" aria-label="Доступні дії"></aside>
+    </div>
+    <div class="crosshair" aria-hidden="true"><i></i><span class="crosshair-hit" id="crosshair-hit"></span></div>
+    <div class="crosshair-hint" id="crosshair-hint" hidden aria-hidden="true"></div>
+    <div id="seeker-lock" class="seeker-lock" hidden aria-hidden="true"><i></i><b id="seeker-dist"></b></div>
     <div id="anchor-marker" class="anchor-marker" hidden aria-hidden="true"><i></i><b id="anchor-range"></b></div>
+    <div id="fish-marker" class="fish-marker" hidden aria-hidden="true"><i></i><b id="fish-range"></b></div>
+    <div id="jar-pips" class="jar-pips" aria-hidden="true"></div>
+    <div id="jar-arrows" class="jar-arrows" aria-hidden="true"></div>
     <div id="turret-pips" class="turret-pips" aria-hidden="true"></div>
     <div id="drone-pips" class="drone-pips" aria-hidden="true"></div>
+    <div id="drone-arrows" class="drone-arrows" aria-hidden="true"></div>
     <div id="turret-marker" class="turret-marker" hidden aria-hidden="true"><i></i><b id="turret-range"></b></div>
     <div id="lead-marker" class="lead-marker" hidden aria-hidden="true"><i></i></div>
-    <div class="minimap"><canvas id="map" width="320" height="320" aria-label="Мінікарта району"></canvas><span>Пн</span></div>
+    <div id="hud-fx" class="hud-fx" aria-hidden="true"></div>
+    <div class="minimap"><canvas id="map" width="540" height="360" aria-label="Мінікарта району"></canvas><span>Пн</span></div>
     <div class="motion"><span id="motion-label">На своїх двох</span><div><strong id="speed">0</strong><small>км/год</small></div><div class="speed-track"><i id="speed-bar"></i></div></div>
     <div class="heat-panel" id="heat-panel" hidden><span id="heat-label">Нагрів стволів</span><div class="heat-track"><i id="heat-bar"></i></div></div>
+    <section class="patrol-panel" id="patrol-panel" aria-label="Патруль ТЦК" hidden>
+      <div class="patrol-head"><strong id="patrol-title" role="status"></strong><span id="patrol-distance"></span></div>
+      <div id="patrol-grip" hidden>
+        <div class="grip-track" id="grip-track" aria-hidden="true"><i id="grip-fill"></i></div>
+        <div class="grip-instruction"><span id="grip-keys"><kbd>ЛКМ</kbd> зачіп · <kbd>WASD</kbd> + <kbd>Space</kbd> ривок</span><b id="grip-score"></b></div>
+      </div>
+    </section>
     <div class="interaction" id="interaction"></div>
     <div class="toast" id="toast" role="status"></div>
-    <footer class="foot"><span class="keys"><kbd>WASD</kbd> рух <kbd>Space</kbd> стрибок <kbd>ЛКМ</kbd> <span id="tether-key">коса</span> <kbd>ПКМ</kbd> рогатка <kbd>N</kbd> ніч <kbd>Esc</kbd> пауза</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></footer>
+    <footer class="foot"><span class="keys keys-foot"><kbd>WASD</kbd> рух <kbd>Space</kbd> стрибок <kbd>ЛКМ</kbd> <span id="tether-key">ліска</span> <kbd>ПКМ</kbd> «Мавік» вночі <kbd>N</kbd> ніч <kbd>Esc</kbd> пауза</span><span class="keys keys-turret"><kbd>ЛКМ</kbd> кулемет <kbd>ПКМ</kbd> дрон «Мавік» <kbd>Shift</kbd> приціл + прожектор <kbd>E</kbd> злізти <kbd>Esc</kbd> пауза</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></footer>
     <div class="menu" id="menu"><section>
       <p class="chapter">Історії лівого берега</p>
       <h1>Коса над<br>Позняками</h1>
-      <p class="intro" id="intro">Каштани цвітуть. Район живе.<br>У когось сьогодні дуже довга коса.</p>
-      <label class="character-choice">Герой <select id="character" disabled><option value="hero">Юлія · коса</option><option value="boxer">Віталій · бинти</option></select></label>
+      <p class="intro" id="intro">Каштани цвітуть. Район живе.<br>Хтось сьогодні вийшов на Позняки з вудочкою.</p>
+      <label class="character-choice">Герой <select id="character" disabled><option value="lera">Лера · вудочка</option><option value="hero">Юлія · коса</option><option value="boxer">Віталій · бинти</option></select></label>
       <button class="start" id="start">Полетіли <span>↗</span></button>
-      <p class="start-hint">Затисни ліву кнопку миші, щоб зачепитися і підтягнутися, або праву — для рогатки-катапульти.<br>Відпусти — і продовжуй політ. Уночі — до турелей на дахах.</p>
+      <div class="mission-brief" aria-label="Завдання вдень і вночі">
+        <div class="mission-card mission-day">
+          <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Удень</strong><small>Збір і патрулі</small></div>
+          <ul>
+            <li>Збирай <b>пачки гривень</b> біля вікон і у дворах у <b>Банку</b> — <b>3 пачки = +1 дрон «Мавік»</b>.</li>
+            <li><b>Збільшити зріст на +50%</b> (та швидкість зі стрибком) — <b>подоїти оленя</b> (<kbd>E</kbd> біля озера); <b>зменшити</b> у 1,5 раза — <b>зловити рибу</b> (<kbd>ЛКМ</kbd> у воду).</li>
+            <li><b>Тікай від ТЦК</b> або зривай хватку (<kbd>ЛКМ</kbd> зачіп за дах, <kbd>WASD</kbd> + <kbd>Space</kbd> ривок).</li>
+          </ul>
+        </div>
+        <div class="mission-card mission-night">
+          <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Уночі</strong><small>Оборона неба</small></div>
+          <ul>
+            <li>Залазь на дахи, сідай на турелі (<kbd>E</kbd>) або запускай <b>«Мавіки» з руки</b> (<kbd>ПКМ</kbd>) — дрон сам знайде й перехопить <b>«Шахед»</b>.</li>
+            <li>Кожні <b>3 збиті дрони</b> теж дають <b>+1 дрон «Мавік»</b>.</li>
+          </ul>
+        </div>
+      </div>
       <details class="settings"><summary>Керування та налаштування</summary>
-        <dl><dt>WASD</dt><dd>Бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Коса й підтягування</dd><dt>ЛКМ + WASD</dt><dd>Розкручуватися; відпустити ЛКМ для польоту</dd><dt>ПКМ утримувати</dt><dd>Рогатка з рівної поверхні — катапульта вперед і вгору</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>WASD + Space у стіни</dt><dd>Бігти по стіні за прицілом</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>E (біля турелі)</dt><dd>Сісти / злізти з турелі; ЛКМ вогонь, ПКМ приціл</dd><dt>N / R</dt><dd>Наближення ночі / повернення на старт</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
+        <dl><dt>WASD</dt><dd>Бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Вудочка, ліска й підтягування</dd><dt>ЛКМ + WASD</dt><dd>Розкручуватися; відпустити ЛКМ для польоту</dd><dt>ПКМ (уночі)</dt><dd>Запустити дрон «Мавік» з руки (сам шукає «Шахед»)</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>Space у стіни</dt><dd>Натиснути — вчепитися в стіну (WASD — лізти), ще раз — відстрибнути</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>У хватці ТЦК</dt><dd>ЛКМ за дах або ривки WASD + Space — зриває хватку й розкидає патруль</dd><dt>E (біля турелі)</dt><dd>Сісти / злізти; ЛКМ кулемет, ПКМ дрон «Мавік», Shift приціл + прожектор</dd><dt>N / R</dt><dd>Наближення ночі / повернення на старт</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
         <p class="character-hint">Зміна героя повертає на старт.</p>
         <label>Деталізація <select id="quality"><option value="high">Висока</option><option value="medium">Збалансована</option><option value="low">Легка</option></select></label>
         <label>Звук <input id="volume" type="range" min="0" max="1" step="0.05" value="0.45" aria-label="Гучність" /></label>
         <button class="reset" id="reset">Повернутися на старт</button>
       </details>
-    </section><span class="menu-note">Григоренка · Урлівська · Жандарка</span></div>
+    </section>
+    <aside class="menu-anomalies" aria-label="Аномалії району">
+      <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Аномалії району</strong></div>
+      <ul>
+        <li>Балакучі вікна</li>
+        <li>Поштомат №12 → Урлівська, 4</li>
+        <li>Небесний Цар-Короп</li>
+        <li>Тор із голубів</li>
+        <li>Олень, якого можна подоїти</li>
+      </ul>
+    </aside>
+    <span class="menu-note">Григоренка · Урлівська · Жандарка</span></div>
     <div class="fatal" id="fatal" hidden role="alert"></div>`;
   const $ = (id) => host.querySelector(`#${id}`);
   $('start').addEventListener('click', onStart);
@@ -90,9 +389,24 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
   $('volume').addEventListener('input', (event) => onVolume(Number(event.target.value)));
   $('character').addEventListener('change', (event) => onCharacter(event.target.value));
   const context = $('map').getContext('2d');
-  let toastUntil = 0, city, places = [], mapLast = 0, character = 'hero', lastActionsSignature = '';
-  let signalTimer = 0, hitTimer = 0, statusTimer = 0;
+  let toastUntil = 0, city, places = [], mapLast = 0, character = 'lera', lastActionsSignature = '', lastCrosshairSignature = '';
+  let signalTimer = 0, hitTimer = 0, statusTimer = 0, dashTimer = 0;
 
+  const jarPipPool = Array.from({ length: 6 }, () => {
+    const el = document.createElement('div');
+    el.className = 'jar-pip';
+    el.hidden = true;
+    el.innerHTML = '<i></i><b></b>';
+    $('jar-pips').appendChild(el);
+    return el;
+  });
+  const jarArrowPool = Array.from({ length: 4 }, () => {
+    const el = document.createElement('span');
+    el.hidden = true;
+    el.innerHTML = '<svg viewBox="0 0 18 16" aria-hidden="true"><path d="M9 1.5L16.5 13.5L9 10L1.5 13.5Z"/></svg><b></b>';
+    $('jar-arrows').appendChild(el);
+    return el;
+  });
   const turretPipPool = Array.from({ length: 6 }, () => {
     const el = document.createElement('i');
     el.hidden = true;
@@ -105,23 +419,194 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     $('drone-pips').appendChild(el);
     return el;
   });
+  const droneArrowPool = Array.from({ length: 4 }, () => {
+    const el = document.createElement('span');
+    el.hidden = true;
+    el.innerHTML = '<svg viewBox="0 0 18 14" aria-hidden="true"><path d="M9 1.5L16 12.5L9 9.5L2 12.5Z"/></svg>';
+    $('drone-arrows').appendChild(el);
+    return el;
+  });
 
   function triggerClass(el, cls, ms, timerSetter) {
     if (!el) return;
-    el.classList.remove('is-hit', 'is-kill', 'signal-hit', 'signal-kill');
+    el.classList.remove('is-hit', 'is-kill', 'signal-hit', 'signal-kill', 'is-jar-gain', 'is-missile-gain', 'is-missile-fire', 'is-fish-gain');
     void el.offsetWidth;
     el.classList.add(cls);
     clearTimeout(timerSetter());
     timerSetter(setTimeout(() => el.classList.remove(cls), ms));
   }
 
-  function map(position, heading, defense = null) {
+  function popElement(el) {
+    if (!el) return;
+    el.classList.remove('fx-pop');
+    void el.offsetWidth;
+    el.classList.add('fx-pop');
+    setTimeout(() => el.classList.remove('fx-pop'), 420);
+  }
+
+  function spawnBoomFx(x, y, text = '+1', perun = false) {
+    const fx = $('hud-fx');
+    if (!fx) return;
+    const boom = document.createElement('div');
+    boom.className = `fx-boom${perun ? ' is-perun' : ''}`;
+    boom.style.left = `${x.toFixed(1)}px`;
+    boom.style.top = `${y.toFixed(1)}px`;
+    const sparks = Array.from({ length: 8 }, (_, i) => `<i class="fx-spark" style="--a:${i * 45}deg"></i>`).join('');
+    boom.innerHTML = `<span class="fx-ring"></span>${sparks}<b class="fx-plus">${escapeHTML(text)}</b>`;
+    fx.appendChild(boom);
+    setTimeout(() => boom.remove(), 700);
+  }
+
+  function targetCenter(id, fallbackX, fallbackY) {
+    const el = $(id);
+    if (!el || typeof el.getBoundingClientRect !== 'function') return { x: fallbackX, y: fallbackY, el: null };
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return { x: fallbackX, y: fallbackY, el };
+    return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, el };
+  }
+
+  function spawnOrbToHud(payload = {}, camera = null) {
+    const fx = $('hud-fx');
+    if (!fx || typeof requestAnimationFrame !== 'function') return;
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    let sx = vw * 0.5;
+    let sy = vh * 0.44;
+    if (camera && payload.pos) {
+      _viewPos.set(payload.pos.x, payload.pos.y, payload.pos.z).project(camera);
+      if (_viewPos.z > -1 && _viewPos.z < 1) {
+        sx = Math.max(28, Math.min(vw - 28, (_viewPos.x + 1) * 0.5 * vw));
+        sy = Math.max(28, Math.min(vh - 28, (1 - _viewPos.y) * 0.5 * vh));
+      }
+    }
+
+    const killTarget = targetCenter('dash-killed', vw - 95, 132);
+    const tx = killTarget.x;
+    const ty = killTarget.y;
+    const missileEarned = !!payload.missileEarned;
+
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      spawnBoomFx(tx, ty, '+1', false);
+      popElement(killTarget.el);
+      if (missileEarned) {
+        const missileTarget = targetCenter('dash-missiles', vw - 95, 98);
+        spawnBoomFx(missileTarget.x, missileTarget.y, '+1 Мавік', true);
+        popElement(missileTarget.el);
+      }
+      return;
+    }
+
+    // Brief burst ring where the Shahed went down
+    const launch = document.createElement('span');
+    launch.className = `fx-launch${missileEarned ? ' is-perun' : ''}`;
+    launch.style.left = `${sx.toFixed(1)}px`;
+    launch.style.top = `${sy.toFixed(1)}px`;
+    fx.appendChild(launch);
+    setTimeout(() => launch.remove(), 320);
+
+    const orb = document.createElement('div');
+    orb.className = `fx-orb${missileEarned ? ' is-perun' : ''}`;
+    orb.style.left = `${sx.toFixed(1)}px`;
+    orb.style.top = `${sy.toFixed(1)}px`;
+    fx.appendChild(orb);
+
+    // Quadratic Bezier arc peaking upward toward the top-right tactical HUD
+    const midX = (sx + tx) * 0.5 + (sx < tx ? -40 : 40);
+    const midY = Math.min(sy, ty) - Math.max(55, Math.min(160, Math.hypot(tx - sx, ty - sy) * 0.24));
+    const duration = Math.max(380, Math.min(560, 320 + Math.hypot(tx - sx, ty - sy) * 0.26));
+    const startTime = performance.now();
+    let lastTrail = 0;
+
+    const tick = (now) => {
+      const raw = Math.min(1, (now - startTime) / duration);
+      // Smooth ease-in-out curve that accelerates briskly into the HUD counter
+      const t = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) * 0.5;
+      const omt = 1 - t;
+      const x = omt * omt * sx + 2 * omt * t * midX + t * t * tx;
+      const y = omt * omt * sy + 2 * omt * t * midY + t * t * ty;
+      const scale = 0.85 + Math.sin(raw * Math.PI) * 0.45;
+      orb.style.left = `${x.toFixed(1)}px`;
+      orb.style.top = `${y.toFixed(1)}px`;
+      orb.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+
+      if (now - lastTrail > 24 && raw < 0.94) {
+        lastTrail = now;
+        const dot = document.createElement('span');
+        dot.className = `fx-trail${missileEarned ? ' is-perun' : ''}`;
+        dot.style.left = `${x.toFixed(1)}px`;
+        dot.style.top = `${y.toFixed(1)}px`;
+        fx.appendChild(dot);
+        setTimeout(() => dot.remove(), 280);
+      }
+
+      if (raw < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        orb.remove();
+        spawnBoomFx(tx, ty, '+1', false);
+        popElement(killTarget.el);
+        if (missileEarned) {
+          setTimeout(() => {
+            const missileTarget = targetCenter('dash-missiles', vw - 95, 98);
+            spawnBoomFx(missileTarget.x, missileTarget.y, '+1 Мавік', true);
+            popElement(missileTarget.el);
+          }, 110);
+        }
+      }
+    };
+    requestAnimationFrame(tick);
+  }
+
+  let patrol;
+  const panel = $('patrol-panel'), grip = $('patrol-grip'), gripFill = $('grip-fill'), gripTrack = $('grip-track');
+  const patrolTitle = $('patrol-title'), patrolDistance = $('patrol-distance'), gripScore = $('grip-score'), gripKeys = $('grip-keys');
+  function updatePatrol(value) {
+    patrol = value;
+    const dragging = value.phase === 'drag';
+    const active = dragging || value.phase === 'chase';
+    if (active === panel.hidden) panel.hidden = !active;
+    if (!active) return;
+    if (grip.hidden === dragging) grip.hidden = !dragging;
+    const title = dragging
+      ? value.feedback || 'Виривайся з хватки!'
+      : value.waiting
+        ? 'ТЦК чекає, поки додоїш…'
+        : 'ТЦК наздоганяє!';
+    if (patrolTitle.textContent !== title) patrolTitle.textContent = title;
+    const range = `${dragging ? 'До буса' : 'Патруль'} · ${Math.ceil(value.distance)} м`;
+    if (patrolDistance.textContent !== range) patrolDistance.textContent = range;
+    if (dragging) {
+      const progress = value.tethered ? (value.tetherAir || 0) : (value.struggle || 0);
+      const showBar = value.tethered || (value.struggle || 0) > 0;
+      gripTrack.hidden = !showBar;
+      if (showBar) {
+        gripFill.style.width = `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`;
+      }
+      const statusText = value.tethered
+        ? `Натяг ${Math.round((value.tetherAir || 0) * 100)}%`
+        : (value.struggle || 0) > 0
+          ? `Ривок ${Math.round((value.struggle || 0) * 100)}%`
+          : '';
+      if (gripScore.textContent !== statusText) gripScore.textContent = statusText;
+      const hintHtml = value.tethered
+        ? 'Тримай <kbd>ЛКМ</kbd> — хватка зараз трісне!'
+        : (value.struggle || 0) > 0
+          ? 'Ще <kbd>WASD</kbd> + <kbd>Space</kbd> — розштовхаєш обох!'
+          : '<kbd>ЛКМ</kbd> зачіп · <kbd>WASD</kbd> + <kbd>Space</kbd> ривок';
+      if (gripKeys.innerHTML !== hintHtml) gripKeys.innerHTML = hintHtml;
+    }
+  }
+
+  function map(position, heading, defense = null, playerScale = 1) {
     if (!city) return;
-    const ctx = context, scale = 0.52;
+    const ctx = context, scale = 0.48;
+    const { width, height } = ctx.canvas;
+    const centerX = width / 2, centerY = height / 2;
+    const buildingRangeX = centerX / scale + 72, buildingRangeZ = centerY / scale + 72;
     const night = !!defense?.night;
-    ctx.clearRect(0, 0, 320, 320); ctx.save();
-    ctx.fillStyle = night ? '#111f2a' : '#e2e6da'; ctx.fillRect(0, 0, 320, 320);
-    ctx.translate(160, 160); ctx.scale(scale, scale); ctx.translate(-position.x, -position.z);
+    ctx.clearRect(0, 0, width, height); ctx.save();
+    ctx.fillStyle = night ? '#111f2a' : '#e2e6da'; ctx.fillRect(0, 0, width, height);
+    ctx.translate(centerX, centerY); ctx.scale(scale, scale); ctx.translate(-position.x, -position.z);
     const drawPath = (points, closed = false) => {
       if (!points?.length) return;
       ctx.beginPath(); points.forEach(([x, z], index) => index ? ctx.lineTo(x, z) : ctx.moveTo(x, z));
@@ -133,18 +618,34 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     for (const road of city.roads || []) { ctx.lineWidth = Math.max(5, road.width || 7); drawPath(road.points); ctx.stroke(); }
     ctx.fillStyle = night ? '#3c505a' : '#9ba8a5';
     for (const building of city.buildings) {
-      if (Math.abs(building.center.x - position.x) > 380 || Math.abs(building.center.z - position.z) > 380) continue;
+      if (Math.abs(building.center.x - position.x) > buildingRangeX || Math.abs(building.center.z - position.z) > buildingRangeZ) continue;
       drawPath(building.footprint, true); ctx.fill();
     }
     for (const place of places) {
       const [x,z]=place.point;
-      ctx.fillStyle=place.kind==='pigeons' ? '#b77b35' : '#715d88';
-      ctx.strokeStyle='#fff8e1'; ctx.lineWidth=3;
-      ctx.beginPath();ctx.arc(x,z,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+      if (place.kind==='locker') {
+        const r=9;
+        ctx.fillStyle='#eb1f27'; ctx.strokeStyle='#ffffff'; ctx.lineWidth=2.5;
+        ctx.beginPath();
+        ctx.moveTo(x,z-r); ctx.lineTo(x+r,z); ctx.lineTo(x,z+r); ctx.lineTo(x-r,z); ctx.closePath();
+        ctx.stroke(); ctx.fill();
+      } else {
+        ctx.fillStyle=place.kind==='pigeons' ? '#b77b35' : place.kind==='deer' ? '#a96b3d' : '#715d88';
+        ctx.strokeStyle='#fff8e1'; ctx.lineWidth=3;
+        ctx.beginPath();ctx.arc(x,z,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+      }
       ctx.fillStyle=night ? '#d8e6ed' : '#244353';ctx.font='bold 14px sans-serif';ctx.textAlign='left';
-      ctx.fillText(place.label,x+11,z+5);
+      ctx.fillText(place.label,x+12,z+5);
     }
     if (defense) {
+      // Daytime donation jars ("банки")
+      for (const j of defense.jars || []) {
+        ctx.strokeStyle = 'rgba(255, 224, 118, 0.9)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(j.x, j.z, 13, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#38e898';
+        ctx.beginPath(); ctx.arc(j.x, j.z, 7.5, 0, Math.PI * 2); ctx.fill();
+      }
       // Dynamic defense targets
       for (const target of defense.targets || []) {
         if (target.alarm) {
@@ -173,15 +674,20 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         ctx.beginPath(); ctx.arc(t.x, t.z, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
     }
+    if (patrol && patrol.phase !== 'off') {
+      const { x, z } = patrol.van;
+      ctx.fillStyle = '#403c2b'; ctx.fillRect(x - 12, z - 8, 24, 16);
+      ctx.strokeStyle = '#ffcb75'; ctx.lineWidth = 3; ctx.strokeRect(x - 12, z - 8, 24, 16);
+      ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left'; ctx.fillText('ТЦК', x + 16, z + 6);
+    }
     ctx.restore();
     if (defense?.drones?.length) {
+      const edgeX = centerX - 24, edgeY = centerY - 24;
       for (const d of defense.drones) {
-        let sx = (d.x - position.x) * scale;
-        let sz = (d.z - position.z) * scale;
-        const dist = Math.hypot(sx, sz);
-        if (dist > 142) { sx = sx / dist * 142; sz = sz / dist * 142; }
+        const sx = (d.x - position.x) * scale, sz = (d.z - position.z) * scale;
+        const clamp = Math.max(1, Math.abs(sx) / edgeX, Math.abs(sz) / edgeY);
         ctx.save();
-        ctx.translate(160 + sx, 160 + sz);
+        ctx.translate(centerX + sx / clamp, centerY + sz / clamp);
         ctx.rotate(-d.heading);
         if (d.diving) {
           ctx.strokeStyle = 'rgba(255, 59, 48, 0.78)';
@@ -195,20 +701,210 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         ctx.restore();
       }
     }
-    ctx.save(); ctx.translate(160, 160); ctx.rotate(-heading);
-    ctx.fillStyle = night ? '#f3d182' : '#244e63'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    const arrowScale = Math.min(2.35, 1 + Math.log2(Math.max(1, playerScale)) * 0.28);
+    ctx.save(); ctx.translate(centerX, centerY); ctx.rotate(-heading); ctx.scale(arrowScale, arrowScale);
+    ctx.fillStyle = night ? '#f3d182' : '#244e63'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 / arrowScale;
     ctx.beginPath(); ctx.moveTo(0, 13); ctx.lineTo(-8, -8); ctx.lineTo(0, -3); ctx.lineTo(8, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
 
+  function updateMarkers(state, camera, defense = null) {
+    const anchor = state.anchor || state.candidateAnchor;
+    $('anchor-range').textContent = anchor?.distanceTo ? `${Math.round(anchor.distanceTo(state.position))} м` : '';
+    const point = anchor && camera ? anchor.clone().project(camera) : null;
+    const visible = point && point.z > -1 && point.z < 1 && Math.abs(point.x) < .96 && Math.abs(point.y) < .94;
+    $('anchor-marker').hidden = !visible;
+    if (visible) {
+      $('anchor-marker').style.left = `${(point.x + 1) * 50}%`;
+      $('anchor-marker').style.top = `${(1 - point.y) * 50}%`;
+    }
+
+    const droneLine = state.droneLine;
+    const droneTarget = droneLine && ['cast', 'tow', 'reel'].includes(droneLine.phase) ? droneLine.anchor : state.droneAim;
+    const fishTarget = !anchor ? (droneTarget || state.fishingAnchor || state.fishingCandidate) : null;
+    const fishPoint = fishTarget && camera ? fishTarget.clone().project(camera) : null;
+    const fishVis = !!(fishPoint && fishPoint.z > -1 && fishPoint.z < 1 && Math.abs(fishPoint.x) < 0.96 && Math.abs(fishPoint.y) < 0.94);
+    const fishMarker = $('fish-marker');
+    fishMarker.hidden = !fishVis;
+    if (fishVis) {
+      const fPhase = state.fishingPhase || 'idle';
+      fishMarker.classList.toggle('is-cast', !!state.fishingAnchor || !!droneLine);
+      fishMarker.classList.toggle('is-bite', fPhase === 'bite' || droneLine?.phase === 'tow');
+      fishMarker.classList.toggle('is-reel', fPhase === 'reel' || droneLine?.phase === 'reel');
+      fishMarker.style.left = `${(fishPoint.x + 1) * 50}%`;
+      fishMarker.style.top = `${(1 - fishPoint.y) * 50}%`;
+      $('fish-range').textContent = droneTarget
+        ? (droneLine && droneLine.phase !== 'cast'
+          ? `${droneLine.spinning ? 'РОЗКРУТКА!' : droneLine.phase === 'tow' ? 'ТЯГНЕ!' : 'СТЯГУЄМО!'} · ${Math.round(droneTarget.distanceTo(state.position))} м`
+          : `ШАХЕД · ${Math.round(droneTarget.distanceTo(state.position))} м`)
+        : fPhase === 'bite'
+        ? 'КЛЮЄ!'
+        : fPhase === 'reel'
+          ? 'Є РИБА!'
+          : state.fishingAnchor
+            ? 'Чекаємо…'
+            : (fishTarget.distanceTo ? `${Math.round(fishTarget.distanceTo(state.position))} м` : '');
+    }
+
+    // Daytime hryvnia wads on-screen pips & off-screen directional chevrons
+    let jarPipIdx = 0;
+    let jarArrowIdx = 0;
+    if (defense?.phase === 'day' && defense?.jars?.length && camera) {
+      for (const j of defense.jars) {
+        if (jarPipIdx >= jarPipPool.length) break;
+        const dist = Math.hypot(j.x - state.position.x, (j.y || 0) - state.position.y, j.z - state.position.z);
+        if (dist < 14 || dist > 460) continue;
+        const jp = state.position.clone().set(j.x, (j.y || 0) + 1.0, j.z).project(camera);
+        if (jp.z > -1 && jp.z < 1 && Math.abs(jp.x) < 0.9 && Math.abs(jp.y) < 0.88) {
+          const el = jarPipPool[jarPipIdx++];
+          el.hidden = false;
+          el.classList.toggle('is-window', j.kind === 'window');
+          el.style.left = `${(jp.x + 1) * 50}%`;
+          el.style.top = `${(1 - jp.y) * 50}%`;
+          el.querySelector('b').textContent = `${Math.round(dist)} м`;
+        }
+      }
+      const offscreenJars = computeOffscreenJarMarkers(defense.jars, state.position, camera);
+      const minDim = Math.min(window.innerWidth || 1280, window.innerHeight || 720);
+      const radius = Math.max(96, Math.min(182, minDim * 0.25));
+      for (const m of offscreenJars) {
+        if (jarArrowIdx >= jarArrowPool.length) break;
+        const el = jarArrowPool[jarArrowIdx++];
+        el.hidden = false;
+        el.classList.toggle('is-window', m.kind === 'window');
+        const ox = (m.ux * radius).toFixed(1);
+        const oy = (m.uy * radius).toFixed(1);
+        const scale = (0.86 + m.closeness * 0.28).toFixed(3);
+        el.style.opacity = (0.42 + m.closeness * 0.48).toFixed(3);
+        el.style.transform = `translate(calc(-50% + ${ox}px), calc(-50% + ${oy}px))`;
+        el.querySelector('svg').style.transform = `rotate(${m.angle.toFixed(4)}rad) scale(${scale})`;
+        el.querySelector('b').textContent = `${Math.round(m.dist)}м`;
+      }
+    }
+    for (let i = jarPipIdx; i < jarPipPool.length; i++) jarPipPool[i].hidden = true;
+    for (let i = jarArrowIdx; i < jarArrowPool.length; i++) jarArrowPool[i].hidden = true;
+
+    // Nearest turret marker during dusk & night alert when not mounted
+    const showTurretMarkers = !!(defense?.deployed && !defense.mounted && (defense.phase === 'night' || defense.dusk));
+    const nearestPos = showTurretMarkers ? defense.nearestTurret?.position : null;
+    if (nearestPos && camera) {
+      const dist = Math.round(nearestPos.distanceTo(state.position));
+      const p = nearestPos.clone().add({ x: 0, y: 2.2, z: 0 }).project(camera);
+      let nx = p.x, ny = p.y;
+      if (p.z > 1) { nx = -nx; ny = -Math.max(0.86, Math.abs(ny)); }
+      nx = Math.max(-0.9, Math.min(0.9, nx));
+      ny = Math.max(-0.86, Math.min(0.86, ny));
+      $('turret-marker').hidden = false;
+      $('turret-marker').style.left = `${(nx + 1) * 50}%`;
+      $('turret-marker').style.top = `${(1 - ny) * 50}%`;
+      $('turret-range').textContent = `Турель · ${dist} м`;
+    } else {
+      $('turret-marker').hidden = true;
+    }
+
+    // Subtle rooftop pips for the remaining turrets in the circle around the player
+    let turretPipIdx = 0;
+    if (showTurretMarkers && camera) {
+      for (const t of defense.turrets || []) {
+        if (t.nearest || t.occupied || turretPipIdx >= turretPipPool.length) continue;
+        const tp = state.position.clone().set(t.x, (t.y || 0) + 2.4, t.z).project(camera);
+        if (tp.z > -1 && tp.z < 1 && Math.abs(tp.x) < 0.92 && Math.abs(tp.y) < 0.88) {
+          const el = turretPipPool[turretPipIdx++];
+          el.hidden = false;
+          el.classList.toggle('is-alarm', !!t.alarm || !!t.disabled);
+          el.style.left = `${(tp.x + 1) * 50}%`;
+          el.style.top = `${(1 - tp.y) * 50}%`;
+        }
+      }
+    }
+    for (let i = turretPipIdx; i < turretPipPool.length; i++) turretPipPool[i].hidden = true;
+
+    // Subtle minimal diamond pips on close Shaheds during night alert (clear of center crosshair)
+    let dronePipIdx = 0;
+    if (defense?.phase === 'night' && camera) {
+      for (const d of defense.drones || []) {
+        if (dronePipIdx >= dronePipPool.length) break;
+        const dist = Math.hypot(d.x - state.position.x, (d.y || 0) - state.position.y, d.z - state.position.z);
+        if (dist > 320 || dist < 12) continue;
+        const dp = state.position.clone().set(d.x, d.y || 0, d.z).project(camera);
+        if (dp.z > -1 && dp.z < 1 && Math.abs(dp.x) < 0.94 && Math.abs(dp.y) < 0.90) {
+          // Keep center crosshair completely clear
+          if (Math.hypot(dp.x, dp.y) < 0.045) continue;
+          const el = dronePipPool[dronePipIdx++];
+          el.hidden = false;
+          el.classList.toggle('is-diving', !!d.diving);
+          el.style.left = `${(dp.x + 1) * 50}%`;
+          el.style.top = `${(1 - dp.y) * 50}%`;
+        }
+      }
+    }
+    for (let i = dronePipIdx; i < dronePipPool.length; i++) dronePipPool[i].hidden = true;
+
+    // Unobtrusive directional chevrons for off-screen / behind Shaheds
+    let droneArrowIdx = 0;
+    if (defense?.phase === 'night' && camera) {
+      const offscreen = computeOffscreenDroneMarkers(defense.drones, state.position, camera);
+      const minDim = Math.min(window.innerWidth || 1280, window.innerHeight || 720);
+      const radius = Math.max(88, Math.min(168, minDim * (defense?.mounted?.aiming ? 0.19 : 0.23)));
+      for (const m of offscreen) {
+        if (droneArrowIdx >= droneArrowPool.length) break;
+        const el = droneArrowPool[droneArrowIdx++];
+        el.hidden = false;
+        el.classList.toggle('is-diving', m.diving);
+        const ox = (m.ux * radius).toFixed(1);
+        const oy = (m.uy * radius).toFixed(1);
+        const scale = (0.86 + m.closeness * 0.32 + (m.diving ? 0.12 : 0)).toFixed(3);
+        el.style.opacity = (m.diving ? (0.58 + m.closeness * 0.32) : (0.24 + m.closeness * 0.44)).toFixed(3);
+        el.style.transform = `translate(calc(-50% + ${ox}px), calc(-50% + ${oy}px)) rotate(${m.angle.toFixed(4)}rad) scale(${scale})`;
+      }
+    }
+    for (let i = droneArrowIdx; i < droneArrowPool.length; i++) droneArrowPool[i].hidden = true;
+
+    // Mavic locked-target reticle when a Shahed enters the seeker cone (on turret or night hand-launch ready)
+    const mounted = defense?.mounted;
+    const seekerLock = $('seeker-lock');
+    const hasMissiles = (mounted ? mounted.missiles : defense?.missiles) > 0;
+    const handLockReady = !mounted && defense?.phase === 'night' && defense?.canHandLaunch !== false && hasMissiles;
+    if ((mounted || handLockReady) && camera && defense.lockedDrone) {
+      const locked = defense.lockedDrone;
+      const lp = state.position.clone().set(locked.x, locked.y, locked.z).project(camera);
+      const lockVis = lp.z > -1 && lp.z < 1 && Math.abs(lp.x) < 0.96 && Math.abs(lp.y) < 0.94;
+      seekerLock.hidden = !lockVis;
+      if (lockVis) {
+        seekerLock.classList.toggle('is-armed', hasMissiles);
+        seekerLock.style.left = `${(lp.x + 1) * 50}%`;
+        seekerLock.style.top = `${(1 - lp.y) * 50}%`;
+        $('seeker-dist').textContent = hasMissiles
+          ? `ЗАХВАТ · ${locked.dist || 0} м`
+          : `${locked.dist || 0} м`;
+      }
+    } else {
+      seekerLock.hidden = true;
+    }
+
+    // Subtle optical lead pip when holding Shift zoom on turret
+    const lead = defense?.leadPoint && camera ? defense.leadPoint.clone().project(camera) : null;
+    const leadVisible = lead && lead.z > -1 && lead.z < 1 && Math.abs(lead.x) < 0.96 && Math.abs(lead.y) < 0.94;
+    $('lead-marker').hidden = !leadVisible;
+    if (leadVisible) {
+      $('lead-marker').style.left = `${(lead.x + 1) * 50}%`;
+      $('lead-marker').style.top = `${(1 - lead.y) * 50}%`;
+    }
+  }
+
   return {
+    updatePatrol,
     loading(text, progress) { $('loading-text').textContent = text; $('loading-progress').style.width = `${progress * 100}%`; },
     ready(value, localPlaces = []) { city = value; places = localPlaces; host.classList.add('ready'); $('character').disabled=false; },
     character(value) {
       character=value; $('character').value=value;
-      $('tether-key').textContent=value==='boxer'?'бинт':'коса';
-      $('tether-control').textContent=value==='boxer'?'Бинти й підтягування':'Коса й підтягування';
-      $('intro').innerHTML=value==='boxer'?'Каштани цвітуть. Район живе.<br>Сьогодні у важкій вазі — весь лівий берег.':'Каштани цвітуть. Район живе.<br>У когось сьогодні дуже довга коса.';
+      $('tether-key').textContent=value==='boxer'?'бинт':value==='lera'?'ліска':'коса';
+      $('tether-control').textContent=value==='boxer'?'Бинти й підтягування':value==='lera'?'Вудочка, ліска й підтягування':'Коса й підтягування';
+      $('intro').innerHTML=value==='boxer'
+        ? 'Каштани цвітуть. Район живе.<br>Сьогодні у важкій вазі — весь лівий берег.'
+        : value==='lera'
+          ? 'Каштани цвітуть. Район живе.<br>Хтось сьогодні вийшов на Позняки з вудочкою.'
+          : 'Каштани цвітуть. Район живе.<br>У когось сьогодні дуже довга коса.';
     },
     paused(value, hasPlayed) {
       host.classList.toggle('paused', value); host.classList.toggle('playing', !value);
@@ -217,31 +913,71 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     },
     error(message) { $('fatal').hidden = false; $('fatal').textContent = message; host.querySelector('.loading').hidden = true; },
     toast(text, seconds = 4) { $('toast').textContent = text; toastUntil = performance.now() + seconds * 1000; $('toast').classList.add('show'); },
-    signal(type, payload = {}) {
+    signal(type, payload = {}, camera = null) {
       if (type === 'droneHit') {
         triggerClass($('crosshair-hit'), 'is-hit', 180, (t) => t !== undefined ? (hitTimer = t) : hitTimer);
       } else if (type === 'droneKill') {
         triggerClass($('crosshair-hit'), 'is-kill', 420, (t) => t !== undefined ? (hitTimer = t) : hitTimer);
         triggerClass($('defense-signal'), 'signal-kill', 850, (t) => t !== undefined ? (signalTimer = t) : signalTimer);
         triggerClass($('air-status'), 'is-kill', 900, (t) => t !== undefined ? (statusTimer = t) : statusTimer);
+        triggerClass($('tactical-dash'), 'is-kill', 750, (t) => t !== undefined ? (dashTimer = t) : dashTimer);
+        spawnOrbToHud(payload, camera);
       } else if (type === 'targetHit') {
         triggerClass($('defense-signal'), 'signal-hit', 1150, (t) => t !== undefined ? (signalTimer = t) : signalTimer);
         triggerClass($('air-status'), 'is-hit', 1150, (t) => t !== undefined ? (statusTimer = t) : statusTimer);
+      } else if (type === 'playerHit') {
+        triggerClass($('defense-signal'), 'signal-hit', 1150, (t) => t !== undefined ? (signalTimer = t) : signalTimer);
       } else if (type === 'allClear' && (payload.intact || 0) > 0) {
         triggerClass($('defense-signal'), 'signal-kill', 950, (t) => t !== undefined ? (signalTimer = t) : signalTimer);
+      } else if (type === 'jarPickup') {
+        triggerClass($('tactical-dash'), payload.completed ? 'is-missile-gain' : 'is-jar-gain', 750, (t) => t !== undefined ? (dashTimer = t) : dashTimer);
+        const jarTarget = targetCenter('dash-jar-val', (window.innerWidth || 1280) - 95, 76);
+        spawnBoomFx(jarTarget.x, jarTarget.y, '+1', false);
+        popElement(jarTarget.el);
+        if (payload.completed) {
+          const missileTarget = targetCenter('dash-missiles', (window.innerWidth || 1280) - 95, 108);
+          setTimeout(() => {
+            spawnBoomFx(missileTarget.x, missileTarget.y, '+1 Мавік', true);
+            popElement(missileTarget.el);
+          }, 90);
+        }
+      } else if (type === 'missileLaunch') {
+        triggerClass($('tactical-dash'), 'is-missile-fire', 600, (t) => t !== undefined ? (dashTimer = t) : dashTimer);
+      } else if (type === 'fishCatch') {
+        triggerClass($('tactical-dash'), 'is-fish-gain', 820, (t) => t !== undefined ? (dashTimer = t) : dashTimer);
+        triggerClass($('crosshair-hit'), 'is-kill', 420, (t) => t !== undefined ? (hitTimer = t) : hitTimer);
+        const fishTarget = targetCenter('dash-scale', (window.innerWidth || 1280) - 95, 168);
+        spawnBoomFx(fishTarget.x, fishTarget.y, `+50% · ${formatScale(payload.scale)}`, true);
+        popElement(fishTarget.el);
       }
     },
+    updateMarkers,
     update(state, now, interaction = '', camera, defense = null) {
+      const pScale = state.scale || 1;
       const speed = Math.round((state.speed || 0) * 3.6);
-      $('speed').textContent = speed; $('speed-bar').style.width = `${Math.min(100, speed / 1.8)}%`;
-      $('motion-label').textContent = character==='boxer' && state.mode==='swing' ? 'Бинти тримають' : modeNames[state.mode] || 'Позняки під ногами';
-      const charging = state.mode === 'slingshot';
-      const charge = charging ? Math.max(0, Math.min(1, state.slingshotCharge || 0)) : 0;
+      $('speed').textContent = speed; $('speed-bar').style.width = `${Math.min(100, speed / (1.8 * pScale))}%`;
+      $('motion-label').textContent = state.droneLine
+        ? (state.droneLine.spinning ? 'У закруті з шахедом!' : state.droneLine.phase === 'tow' ? 'Хто кого зловив?!' : state.droneLine.phase === 'reel' ? 'Стягуємо з неба!' : state.droneLine.phase === 'miss' ? (character === 'lera' ? 'Не клюнуло!' : 'Промах!') : (character === 'lera' ? 'Повітряна риболовля' : 'Полювання на шахед'))
+        : state.fishingPhase === 'bite'
+        ? 'Клює! Підсікай!'
+        : state.fishingPhase === 'reel'
+          ? 'Тягнемо рибину!'
+          : state.fishingPhase === 'wait' || state.fishingPhase === 'cast'
+            ? 'Рибалимо на озері'
+            : character==='boxer' && state.mode==='swing'
+              ? 'Бинти тримають'
+              : character==='lera' && state.mode==='swing'
+                ? 'Ліска тримає'
+                : character==='lera' && state.mode==='pull'
+                  ? 'Підсікаємо до даху'
+                  : modeNames[state.mode] || 'Позняки під ногами';
       host.classList.toggle('has-anchor', !!state.anchor);
       host.classList.toggle('has-candidate', !!state.candidateAnchor);
-      host.classList.toggle('slingshot-charging', charging);
-      host.classList.toggle('slingshot-ready', charging && charge >= 0.96);
-      host.style.setProperty('--slingshot-charge', charge.toFixed(3));
+      host.classList.toggle('has-fish-candidate', !!state.droneAim || !!(state.fishingCandidate && !state.fishingAnchor && !state.anchor));
+      host.classList.toggle('is-fishing', !!state.fishingAnchor || !!state.droneLine);
+      host.classList.toggle('is-fish-bite', state.fishingPhase === 'bite');
+      host.classList.toggle('can-climb', !!(state.actions?.wallClimb && !state.actions?.wallClimbing));
+      host.classList.toggle('is-climbing', !!state.actions?.wallClimbing);
       host.classList.toggle('on-turret', !!defense?.mounted);
       host.classList.toggle('aiming', !!defense?.mounted?.aiming);
       host.classList.toggle('overheated', !!defense?.mounted?.overheated);
@@ -249,80 +985,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       host.classList.toggle('dusk-mode', !!defense?.dusk);
       host.classList.toggle('alert-mode', defense?.phase === 'night');
 
-      const anchor = state.anchor || state.candidateAnchor;
-      $('anchor-range').textContent = anchor?.distanceTo ? `${Math.round(anchor.distanceTo(state.position))} м` : '';
-      const point = anchor && camera ? anchor.clone().project(camera) : null;
-      const visible = point && point.z > -1 && point.z < 1 && Math.abs(point.x) < .96 && Math.abs(point.y) < .94;
-      $('anchor-marker').hidden = !visible;
-      if (visible) {
-        $('anchor-marker').style.left = `${(point.x + 1) * 50}%`;
-        $('anchor-marker').style.top = `${(1 - point.y) * 50}%`;
-      }
-
-      // Nearest turret marker during dusk & night alert when not mounted
-      const showTurretMarkers = !!(defense?.deployed && !defense.mounted && (defense.phase === 'night' || defense.dusk));
-      const nearestPos = showTurretMarkers ? defense.nearestTurret?.position : null;
-      if (nearestPos && camera) {
-        const dist = Math.round(nearestPos.distanceTo(state.position));
-        const p = nearestPos.clone().add({ x: 0, y: 2.2, z: 0 }).project(camera);
-        let nx = p.x, ny = p.y;
-        if (p.z > 1) { nx = -nx; ny = -Math.max(0.86, Math.abs(ny)); }
-        nx = Math.max(-0.9, Math.min(0.9, nx));
-        ny = Math.max(-0.86, Math.min(0.86, ny));
-        $('turret-marker').hidden = false;
-        $('turret-marker').style.left = `${(nx + 1) * 50}%`;
-        $('turret-marker').style.top = `${(1 - ny) * 50}%`;
-        $('turret-range').textContent = `Турель · ${dist} м`;
-      } else {
-        $('turret-marker').hidden = true;
-      }
-
-      // Subtle rooftop pips for the remaining turrets in the circle around the player
-      let turretPipIdx = 0;
-      if (showTurretMarkers && camera) {
-        for (const t of defense.turrets || []) {
-          if (t.nearest || t.occupied || turretPipIdx >= turretPipPool.length) continue;
-          const tp = state.position.clone().set(t.x, (t.y || 0) + 2.4, t.z).project(camera);
-          if (tp.z > -1 && tp.z < 1 && Math.abs(tp.x) < 0.92 && Math.abs(tp.y) < 0.88) {
-            const el = turretPipPool[turretPipIdx++];
-            el.hidden = false;
-            el.classList.toggle('is-alarm', !!t.alarm || !!t.disabled);
-            el.style.left = `${(tp.x + 1) * 50}%`;
-            el.style.top = `${(1 - tp.y) * 50}%`;
-          }
-        }
-      }
-      for (let i = turretPipIdx; i < turretPipPool.length; i++) turretPipPool[i].hidden = true;
-
-      // Subtle minimal diamond pips on close Shaheds during night alert (clear of center crosshair)
-      let dronePipIdx = 0;
-      if (defense?.phase === 'night' && camera) {
-        for (const d of defense.drones || []) {
-          if (dronePipIdx >= dronePipPool.length) break;
-          const dist = Math.hypot(d.x - state.position.x, (d.y || 0) - state.position.y, d.z - state.position.z);
-          if (dist > 320 || dist < 12) continue;
-          const dp = state.position.clone().set(d.x, d.y || 0, d.z).project(camera);
-          if (dp.z > -1 && dp.z < 1 && Math.abs(dp.x) < 0.94 && Math.abs(dp.y) < 0.90) {
-            // Keep center crosshair completely clear
-            if (Math.hypot(dp.x, dp.y) < 0.045) continue;
-            const el = dronePipPool[dronePipIdx++];
-            el.hidden = false;
-            el.classList.toggle('is-diving', !!d.diving);
-            el.style.left = `${(dp.x + 1) * 50}%`;
-            el.style.top = `${(1 - dp.y) * 50}%`;
-          }
-        }
-      }
-      for (let i = dronePipIdx; i < dronePipPool.length; i++) dronePipPool[i].hidden = true;
-
-      // Subtle optical lead pip when holding RMB zoom on turret
-      const lead = defense?.leadPoint && camera ? defense.leadPoint.clone().project(camera) : null;
-      const leadVisible = lead && lead.z > -1 && lead.z < 1 && Math.abs(lead.x) < 0.96 && Math.abs(lead.y) < 0.94;
-      $('lead-marker').hidden = !leadVisible;
-      if (leadVisible) {
-        $('lead-marker').style.left = `${(lead.x + 1) * 50}%`;
-        $('lead-marker').style.top = `${(1 - lead.y) * 50}%`;
-      }
+      updateMarkers(state, camera, defense);
 
       // Barrel heat bar
       const mounted = defense?.mounted;
@@ -332,7 +995,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         $('heat-label').textContent = mounted.overheated ? 'ПЕРЕГРІВ!' : 'Нагрів стволів';
       }
 
-      // Air defense status banner & target integrity dots
+      // Air defense status banner & target integrity dots + permanent top-right dashboard
       if (defense) {
         if (defense.phase === 'day') {
           const secs = Math.ceil(defense.dayRemaining || 0);
@@ -356,9 +1019,76 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         } else {
           targetsEl.innerHTML = '';
         }
+
+        const dash = $('tactical-dash');
+        const jarBank = defense.jarBank || 0;
+        const jarsPerMissile = defense.jarsPerMissile || 3;
+        const jarsCollected = defense.jarsCollected || 0;
+        const missiles = defense.missiles || 0;
+        const totalKilled = defense.totalShotDown || 0;
+        const totalDrones = defense.totalWaveDrones || 0;
+        const pct = totalDrones > 0 ? Math.round((totalKilled / totalDrones) * 100) : 0;
+        const lockReady = (mounted || (defense.phase === 'night' && defense.canHandLaunch !== false)) && defense.lockedDrone && missiles > 0;
+
+        dash.classList.toggle('has-missiles', missiles > 0);
+        dash.classList.toggle('is-locked', !!lockReady);
+        dash.classList.toggle('is-night', defense.phase === 'night');
+
+        $('dash-badge').textContent = defense.phase === 'night'
+          ? `ТРИВОГА · ХВ.${defense.wave}`
+          : defense.dusk
+            ? 'СУТІНКИ · ППО'
+            : defense.phase === 'clear'
+              ? 'СВІТАНОК'
+              : `ДЕНЬ · ЗБІР (${defense.jars?.length || 0})`;
+
+        const pips = $('dash-jar-pips').children;
+        const fullFlash = dash.classList.contains('is-missile-gain');
+        for (let i = 0; i < pips.length; i++) pips[i].classList.toggle('filled', fullFlash || i < jarBank);
+        const fillRatio = fullFlash ? 1 : Math.max(0, Math.min(1, jarBank / jarsPerMissile));
+        const fillH = +(18.7 * fillRatio).toFixed(2);
+        const fillRect = $('dash-jar-fill');
+        fillRect.setAttribute('y', String(+(27.2 - fillH).toFixed(2)));
+        fillRect.setAttribute('height', String(fillH));
+        $('dash-jar-val').textContent = `${fullFlash ? jarsPerMissile : jarBank}/${jarsPerMissile}`;
+        $('dash-jar-sub').textContent = jarsCollected > 0 ? `зібрано пачок: ${jarsCollected}` : '3 пачки = 1 «Мавік»';
+
+        const killBank = defense.killBank || 0;
+        const killsPerMissile = defense.killsPerMissile || 3;
+        $('dash-missiles').textContent = missiles;
+        $('dash-missile-sub').textContent = mounted
+          ? (defense.lockedDrone && missiles > 0 ? 'ціль захоплена!' : missiles > 0 ? 'готові до запуску' : `збий ще ${killsPerMissile - killBank} шахед${killsPerMissile - killBank === 1 ? '' : 'и'}`)
+          : (missiles > 0
+            ? (defense.phase === 'night'
+              ? (defense.lockedDrone ? 'ціль захоплена · ПКМ з руки!' : 'ПКМ — запустити з руки!')
+              : 'готові · ПКМ вночі з руки')
+            : defense.phase === 'night' ? `до «Мавіка»: ${killBank}/${killsPerMissile} шахедів` : '3 пачки або 3 шахеди');
+        $('dash-missile-key').textContent = lockReady ? 'ЗАХВАТ' : 'ПКМ';
+
+        $('dash-killed').textContent = totalKilled;
+        $('dash-total').textContent = totalDrones;
+        $('dash-pct').textContent = totalDrones > 0 ? `${pct}%` : '—';
+        $('dash-wave-sub').textContent = defense.phase === 'night'
+          ? `Хвиля ${defense.wave} · в небі ${defense.drones?.length || 0}`
+          : defense.wave > 0
+            ? `Хвиль пройдено: ${defense.wavesCleared || 0}`
+            : 'Очікування ночі';
       }
 
-      const hints = actionHints(state, interaction, character);
+      const fishCaught = state.fishCaught || 0;
+      const milkedCount = state.milkedCount || 0;
+      const targetScale = state.targetScale || pScale;
+      $('tactical-dash').classList.toggle('has-growth', Math.abs(targetScale - 1) > 0.05 || fishCaught > 0 || milkedCount > 0);
+      $('dash-scale').textContent = formatScale(targetScale);
+      $('dash-fish-count').textContent = `${fishCaught}`;
+      $('dash-fish-sub').textContent = (fishCaught > 0 || milkedCount > 0)
+        ? `рибин: ${fishCaught} · надоїв: ${milkedCount} · ${(1.8 * targetScale).toFixed(1)} м`
+        : 'риба ÷1.5 · олень ×1.5';
+
+      const hintState = defense?.mounted
+        ? { ...state, turret: { ...(state.turret || {}), missiles: defense.mounted.missiles } }
+        : state;
+      const hints = actionHints(hintState, interaction, character, defense);
       const signature = hints.map((item) => `${item.id}:${item.key}:${item.label}:${item.featured ? 1 : 0}`).join('|');
       if (signature !== lastActionsSignature) {
         lastActionsSignature = signature;
@@ -369,10 +1099,29 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
           .map((item) => `<div class="action-item${item.featured ? ' featured' : ''}"><kbd>${escapeHTML(item.key)}</kbd><span>${escapeHTML(item.label)}</span></div>`)
           .join('');
       }
+      const cHint = crosshairHint(hintState, defense, character);
+      const cSig = cHint ? `${cHint.id}:${cHint.key}:${cHint.label}:${cHint.secondaryKey || ''}:${cHint.secondaryLabel || ''}` : '';
+      if (cSig !== lastCrosshairSignature) {
+        lastCrosshairSignature = cSig;
+        const hintEl = $('crosshair-hint');
+        if (!cHint) {
+          hintEl.hidden = true;
+          hintEl.className = 'crosshair-hint';
+          hintEl.innerHTML = '';
+        } else {
+          hintEl.hidden = false;
+          hintEl.className = `crosshair-hint is-${cHint.id}`;
+          hintEl.innerHTML = `<kbd>${escapeHTML(cHint.key)}</kbd><span>${escapeHTML(cHint.label)}</span>${
+            cHint.secondaryKey
+              ? `<i class="hint-sep">·</i><kbd class="is-dim">${escapeHTML(cHint.secondaryKey)}</kbd><span class="is-dim">${escapeHTML(cHint.secondaryLabel)}</span>`
+              : ''
+          }`;
+        }
+      }
       $('interaction').textContent = interaction; $('interaction').classList.toggle('show', !!interaction);
       if (now > toastUntil) $('toast').classList.remove('show');
       if (city) $('place-name').textContent = locationName(city,state.position);
-      if (now - mapLast > 160) { map(state.position, state.heading || 0, defense); mapLast = now; }
+      if (now - mapLast > 160) { map(state.position, state.heading || 0, defense, pScale); mapLast = now; }
     },
   };
 }
