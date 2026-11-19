@@ -45,7 +45,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     pneumatic: null, pneumaticScale: 1, pneumaticPop: 0,
     knockbackImpulse: null, knockbackOrigin: null, knockbackLocalHit: null, knockbackStrength: 0, knockbackPhase: null, fallProgress: null,
     ragdoll: null,
-    grabbed: false, grabDragVel: null, grabStruggle: 0, grabStruggleDir: null,
+    grabbed: false, patrolLegSide: 0, grabDragVel: null, grabStruggle: 0, grabStruggleDir: null,
     actions: {
       wallClimb: false, wallClimbing: false, wallRun: false, wallJump: false,
       mantle: false, tether: false, pull: false, fish: false,
@@ -290,7 +290,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
 
     const forwardBest = searchAnchors(0.35);
     if (forwardBest) return forwardBest;
-    if (state.grabbed) return searchAnchors(-1);
+    if (state.grabbed || state.patrolLegSide) return searchAnchors(-1);
     return null;
   };
   const detach = () => {
@@ -1318,7 +1318,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       v.z = dz * scale + sideZ + (dir ? dir.z * kick : 0);
       state.mode = 'dragged';
     } else {
-      const targetSpeed = 18 * moveScale;
+      const targetSpeed = (state.patrolLegSide ? 9 : 18) * moveScale;
       const curAirSpeed = AIR_SPEED * moveScale;
       const curBaseAirAccel = BASE_AIR_ACCEL * moveScale;
       const horizontal = new THREE.Vector3(v.x, 0, v.z);
@@ -1823,7 +1823,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     state.fishingEvent = null;
     state.justCaughtFish = null;
     wasHoldingLmb = false;
-    state.grabbed = false; state.grabDragVel = null; state.grabStruggle = 0; state.grabStruggleDir = null;
+    state.grabbed = false; state.patrolLegSide = 0; state.grabDragVel = null; state.grabStruggle = 0; state.grabStruggleDir = null;
     state.turret = null; state.mavicLaunch = null; state.ejectImpulse = null; state.turretReturnPosition = null; wasOnTurret = false; wasSwimming = false;
     state.pneumatic = null; state.pneumaticScale = 1; state.pneumaticPop = 0;
     knockbackActive = false; knockbackTimer = 0; fallTimer = 0; knockbackFacing = 0;

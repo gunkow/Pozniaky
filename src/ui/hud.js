@@ -575,17 +575,18 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
   function updatePatrol(value) {
     patrol = value;
     const dragging = value.phase === 'drag';
-    const active = dragging || value.phase === 'chase';
+    const latched = value.phase === 'latch';
+    const active = dragging || latched || value.phase === 'chase';
     if (active === panel.hidden) panel.hidden = !active;
     if (!active) return;
     if (grip.hidden === dragging) grip.hidden = !dragging;
-    const title = dragging
+    const title = dragging || latched
       ? value.feedback || 'Виривайся з хватки!'
       : value.waiting
         ? 'ТЦК чекає, поки додоїш…'
         : 'ТЦК наздоганяє!';
     if (patrolTitle.textContent !== title) patrolTitle.textContent = title;
-    const range = `${dragging ? 'До буса' : 'Патруль'} · ${Math.ceil(value.distance)} м`;
+    const range = `${dragging ? 'До буса' : latched ? 'Підмога' : 'Патруль'} · ${Math.ceil(value.distance)} м`;
     if (patrolDistance.textContent !== range) patrolDistance.textContent = range;
     if (dragging) {
       const progress = value.tethered ? (value.tetherAir || 0) : (value.struggle || 0);

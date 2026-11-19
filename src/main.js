@@ -201,7 +201,7 @@ function render(now) {
     const free = patrol.state.phase !== 'drag';
     if (free && input.pressed.has('KeyR')) reset();
     if (free && input.pressed.has('KeyN')) defense.triggerNight();
-    let interact = free && input.pressed.has('KeyE');
+    let interact = free && !player.state.patrolLegSide && input.pressed.has('KeyE');
     const result = fixedSteps(accumulator, dt, step => {
       if (interact) {
         interact = false;
@@ -274,7 +274,7 @@ function render(now) {
   if (now - hudTime > 95) {
     const state = player.state;
     const tram = city.skyTram;
-    const interaction = patrol.state.phase === 'drag' || state.tram ? ''
+    const interaction = patrol.state.phase === 'drag' || state.patrolLegSide || state.tram ? ''
       : tram.canBoard(state) ? 'E — Сісти в Трамвай-Змій'
       : defense.getInteraction(state) || life.getInteraction(state);
     hud.update(player.state, now, interaction, camera, defenseState);

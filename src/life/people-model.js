@@ -75,15 +75,17 @@ export function createPeopleModel(group, people) {
       const rest=!rag && p.mode==='getup' && p.ragdollRest ? p.ragdollRest : null;
       const poseBlend=rest ? THREE.MathUtils.smoothstep(p.getup||0,0,0.72) : 1;
       const down=p.mode==='fall'?1:p.mode==='getup'?1-p.getup:0;
-      const stride=(p.mode==='walk'||p.mode==='return') && p.moving?Math.sin(time*(p.cadence||7)+p.phase):0;
+      const stride=(p.mode==='walk'||p.mode==='return') && p.moving?Math.sin(p.stridePhase??time*(p.cadence||7)+p.phase):0;
       const flail=Math.sin(p.fallTime*10+p.phase)*Math.min(1,(p.impact||0)/12)*Math.exp(-p.fallTime*.5);
+      const legGrip=p.legGrip||0, stumble=(p.stumble||0)/.29;
       if(rag) {
         torsoShift.set(0,-0.16*s,0).applyQuaternion(rag.torso);
         position.copy(rag.torsoPos).add(torsoShift);
         torso.compose(position,rag.torso,scale.set(s,s,s));
         boneQ(headBone,torso,0,.62,0,rag.head);
       } else {
-        root.compose(p.position,p.rotation,scale.set(s,s,s));
+        qTarget.setFromEuler(euler.set(legGrip*1.38+stumble*.48,0,0));
+        root.compose(p.position,quaternion.copy(p.rotation).multiply(qTarget),scale.set(s,s,s));
         const ty=rest ? THREE.MathUtils.lerp(-0.16,-0.04,poseBlend) : -0.04;
         bone(torso,root,0,ty,0,rest ? 0 : down*(.12+.08*flail));
         if(rest) bone(headBone,torso,0,.62,0,0,0,0,rest.head,poseBlend);
@@ -130,13 +132,15 @@ export function createPeopleModel(group, people) {
             bone(joint,root,sign*.11*w,-.08,0,swing*.45-down*(.3+sign*flail*.22),sign*down*.18);
           }
           put(legs,i*4+side*2,joint,0,-.19,0,.095*w,.38,.105);
-          bone(elbow,joint,0,-.38,0,Math.max(0,-swing)*.48+down*(.65+sign*flail*.25),0,0,rest?.[shinKey],poseBlend);
+          const skid=legGrip*(.2+.15*Math.sin(time*19+sign));
+          bone(elbow,joint,0,-.38,0,Math.max(0,-swing)*.48+down*(.65+sign*flail*.25)+skid,0,0,rest?.[shinKey],poseBlend);
           put(legs,i*4+side*2+1,elbow,0,-.18,0,.078*w,.36,.087);
           put(shoes,i*2+side,elbow,0,-.36,.05,.096*w,.067,.165);
           const holding=p.gripSide===sign;
-          bone(joint,torso,sign*.255*w,.52,0,holding?-.5:-swing*.38+down*(-1+sign*flail*.55),sign*(holding?1.06:.08+down*(.8+.25*flail)),0,rest?.[armKey],poseBlend);
+          const reach=holding?-.5:-swing*.38+down*(-1+sign*flail*.55)-stumble*1.3;
+          bone(joint,torso,sign*.255*w,.52,0,THREE.MathUtils.lerp(reach,-2.3,legGrip),sign*(holding?1.06:.08+down*(.8+.25*flail)-legGrip*.38+stumble*.5),0,rest?.[armKey],poseBlend);
           put(arms,i*4+side*2,joint,0,-.155,0,.073*w,.31,.08);
-          bone(elbow,joint,0,-.31,0,holding?-.65:-.12-down*(.8+sign*flail*.4),0,0,rest?.[foreKey],poseBlend);
+          bone(elbow,joint,0,-.31,0,holding?-.65:-.12-down*(.8+sign*flail*.4)-legGrip*.4,0,0,rest?.[foreKey],poseBlend);
           put(arms,i*4+side*2+1,elbow,0,-.135,0,.061*w,.27,.065);
           put(hands,i*2+side,elbow,0,-.29,.005,.065,.085,.061);
         }

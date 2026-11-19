@@ -8,6 +8,7 @@ import { createRagdollPool } from '../physics/ragdoll.js';
 const UP = new THREE.Vector3(0, 1, 0), IDENTITY = new THREE.Quaternion(), ZERO = new THREE.Vector3();
 const NPC_GROUPS = 0x00020001;
 const DOOR_OFFSET = 3.55;
+const GRAB_REACH = 1.45, LATCH_WINDOW = 2.8;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = p => [p.x, p.z];
 
@@ -42,7 +43,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
   const officerHandles = new Set();
   const ragdolls = createRagdollPool({ world, RAPIER, maxActive: 2 });
   const officers = [0, 1].map(i => {
-    const appearance = { ...personAppearance(() => .38 + i * .26, i), height: 1.84 + i * .08, width: 1.12,
+    const appearance = { ...personAppearance(() => .38 + i * .26, i), height: 1.84 + i * .08, width: i ? 1.21 : 1.04,
       shirt: i ? '#696f4c' : '#556246', pants: '#434b39', bag: false, hat: true, beard: !!i, style: 1 };
     const halfHeight = appearance.height / 2;
     const radius = 0.34;
@@ -54,9 +55,9 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       mass: 84 + i * 6,
       shape: new RAPIER.Capsule(halfHeight - radius, radius),
       position: new THREE.Vector3(), previous: new THREE.Vector3(), rotation: new THREE.Quaternion(),
-      velocity: new THREE.Vector3(), phase: i * 2.1,
+      velocity: new THREE.Vector3(), phase: i * 2.1, stridePhase: i * 2.1, route: [], repathAt: 0, stumble: 0, legGrip: 0,
       mode: 'walk', moving: false, fallTime: 0, getup: 0, impact: 0, settled: 0,
-      rehitCooldown: 0, gripSide: 0, tetherHeld: false, recovering: false, body: null, collider: null,
+      rehitCooldown: 0, gripSide: 0, tetherHeld: false, body: null, collider: null,
       ragdoll: null, ragdollPose: null, ragdollRest: null,
       restPosition: new THREE.Vector3(), restRotation: new THREE.Quaternion(),
       standPosition: new THREE.Vector3(), standRotation: new THREE.Quaternion(), groundY: 0,
@@ -64,6 +65,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
   });
   const model = createPeopleModel(group, officers);
   const center = new THREE.Vector3(), door = new THREE.Vector3(), velocity = new THREE.Vector3();
+  const chaseVelocity = new THREE.Vector3(), chaseStep = new THREE.Vector3(), boot = new THREE.Vector3();
   const sweepOrigin = new THREE.Vector3(), sweepDelta = new THREE.Vector3();
   const nextPosition = new THREE.Vector3(), nextRotation = new THREE.Quaternion(), axis = new THREE.Vector3();
   const clearance = new RAPIER.Ball(.88), parkingBox = new RAPIER.Cuboid(1.35, 1.06, 3.65);
@@ -75,8 +77,8 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
     phase: 'off', van: van.root.position, door, officers: officers.map(o => o.position),
     distance: 0, waiting: false, tethered: false, tetherAir: 0, struggle: 0, canTether: false, feedback: '',
   };
-  let collider, held, route = [], heading = 0, time = 0, age = 0, retry = 1, lost = 0;
-  let dragSpeed = 0, opening = 0, patrolHits = 0, wasDown = false;
+  let collider, held, legHolder, route = [], heading = 0, time = 0, age = 0, retry = 1, lost = 0;
+  let dragSpeed = 0, opening = 0, patrolHits = 0, chaseStart = 0;
   let tetherActive = false, tetherTime = 0, tetherAirTime = 0;
   let cachedVehicleShape = null, cachedShapeDims = '';
 
@@ -105,7 +107,8 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       o.moving = false;
       o.gripSide = 0;
       o.tetherHeld = false;
-      o.recovering = false;
+      o.legGrip = 0;
+      o.stumble = 0;
       o.fallTime = 0;
       o.getup = 0;
       o.impact = 0;
@@ -131,7 +134,6 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       o.velocity.set(0, 0, 0);
       o.moving = false;
       o.gripSide = 0;
-      o.recovering = false;
     });
   }
 
@@ -140,22 +142,12 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       !world.intersectionWithShape(sweepOrigin.set(x, 1.13, z), IDENTITY, clearance, flags, undefined, player.collider, player.body);
   }
 
-  function reconcileCenter(player) {
-    const a = officers[0].position, b = officers[1].position;
-    const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
-    if (clearSpot(mx, mz, player)) center.set(mx, 0, mz);
-    else if (clearSpot(a.x, a.z, player)) center.set(a.x, 0, a.z);
-    else if (clearSpot(b.x, b.z, player)) center.set(b.x, 0, b.z);
-    else center.set(mx, 0, mz);
-    const px = player.state.position.x, pz = player.state.position.z;
-    if (Math.hypot(px - center.x, pz - center.z) > 0.05) {
-      heading = Math.atan2(px - center.x, pz - center.z);
-    }
-    for (const o of officers) o.recovering = true;
-  }
-
   function phase(value) {
     state.phase = value; state.waiting = false; age = 0; retry = 0; lost = 0; route = [];
+    if (value === 'chase') {
+      chaseStart = time;
+      for (const o of officers) { o.route = []; o.repathAt = 0; o.stumble = 0; }
+    }
     if (value !== 'drag') {
       tetherActive = false; tetherTime = 0; tetherAirTime = 0;
       state.tethered = false; state.tetherAir = 0; state.struggle = 0; state.canTether = false;
@@ -165,7 +157,13 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
   function release() {
     for (const o of officers) o.tetherHeld = false;
     tetherActive = false; tetherTime = 0; tetherAirTime = 0;
+    if (legHolder) {
+      legHolder.legGrip = 0;
+      if (legHolder.mode === 'walk') legHolder.position.y = legHolder.halfHeight;
+      legHolder = null;
+    }
     if (!held) return;
+    held.state.patrolLegSide = 0;
     held.state.grabbed = false;
     held.state.grabDragVel = null;
     held.state.grabStruggle = 0;
@@ -176,7 +174,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
   }
 
   function reset() {
-    release(); resetOfficers(); phase('off'); retry = 1; wasDown = false;
+    release(); resetOfficers(); phase('off'); retry = 1;
     group.visible = false;
     if (collider) { world.removeCollider(collider, true); collider = null; }
   }
@@ -191,7 +189,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       collider = world.createCollider(RAPIER.ColliderDesc.cuboid(1.06, 1.10, 2.40)
         .setTranslation(site.x, 1.15, site.z).setRotation(van.root.quaternion));
       group.visible = true; center.copy(door); heading = site.yaw + Math.PI;
-      wasDown = false; snapFormation();
+      snapFormation();
       opening = 0; phase('watch');
       return true;
     }
@@ -357,7 +355,6 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
           removeOfficerBody(o);
           o.ragdollRest = null;
           o.mode = 'walk';
-          o.recovering = true;
           o.fallTime = 0;
           o.impact = 0;
           o.velocity.set(0, 0, 0);
@@ -366,58 +363,119 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
     }
   }
 
-  function pose(moving, dt, anyDown = false) {
-    const dragging = state.phase === 'drag', chasing = state.phase === 'chase';
-    const stepDt = dt || 1 / 60;
-    officers.forEach((o, i) => {
-      o.previous.copy(o.position);
-      if (o.mode !== 'walk') {
-        o.gripSide = 0;
-        o.moving = false;
-        return;
+  function pursue(o, player, dt) {
+    const s = player.state, p = s.position, pos = o.position;
+    o.previous.copy(pos);
+    if (time >= o.repathAt) {
+      o.route = path(pos, p, player) || o.route;
+      o.repathAt = time + (o.id ? .39 : .27);
+    }
+    while (o.route.length && Math.hypot(o.route[0][0] - pos.x, o.route[0][1] - pos.z) < .12) o.route.shift();
+
+    o.stumble = Math.max(0, o.stumble - dt);
+    chaseVelocity.set(0, 0, 0);
+    const waypoint = o.route[0];
+    const range = distance(pos, p);
+    if (waypoint && !o.stumble) {
+      chaseVelocity.set(waypoint[0] - pos.x, 0, waypoint[1] - pos.z);
+      const direct = o.route.length === 1 && range > 2.4 && range < 45;
+      const cycle = time - chaseStart;
+      const pulse = .5 + .5 * Math.cos(cycle * (o.id ? 2.7 : 3.2) + o.phase);
+      const pace = o.id ? 9 + 7 * pulse : 6.5 + 14 * pulse ** 2;
+      if (direct) {
+        const lateral = (o.id ? 2.6 : -.9) + Math.sin(cycle * 4.3 + o.phase) * 1.05;
+        const len = chaseVelocity.length() || 1;
+        const lead = o.id && s.grounded ? .23 : 0;
+        chaseVelocity.set(
+          chaseVelocity.x - chaseVelocity.z / len * lateral + s.velocity.x * lead,
+          0,
+          chaseVelocity.z + chaseVelocity.x / len * lateral + s.velocity.z * lead,
+        );
       }
-      if (anyDown && !dragging) {
-        o.gripSide = 0;
-        o.moving = false;
-        o.velocity.set(0, 0, 0);
-        return;
-      }
-      const side = i ? 1 : -1, spread = side * (dragging ? .65 : .56), fore = chasing ? side * .23 : 0;
-      const tx = center.x + Math.cos(heading) * spread + Math.sin(heading) * fore;
-      const ty = o.appearance.height / 2;
-      const tz = center.z - Math.sin(heading) * spread + Math.cos(heading) * fore;
-      if (o.recovering && !dragging) {
-        const moveX = chasing ? velocity.x * stepDt : 0;
-        const moveZ = chasing ? velocity.z * stepDt : 0;
-        o.position.x += moveX;
-        o.position.z += moveZ;
-        const dx = tx - o.position.x, dz = tz - o.position.z;
-        const dist = Math.hypot(dx, dz);
-        const catchup = (chasing ? 7.5 : 5.5) * stepDt;
-        if (dist <= catchup || dist >= 45) {
-          o.position.set(tx, ty, tz);
-          o.rotation.setFromAxisAngle(UP, heading);
-          o.moving = moving;
-          o.recovering = false;
-        } else {
-          const sx = (dx / dist) * catchup, sz = (dz / dist) * catchup;
-          o.position.x += sx;
-          o.position.z += sz;
-          o.position.y = ty;
-          const faceX = moveX + sx, faceZ = moveZ + sz;
-          if (Math.hypot(faceX, faceZ) > 1e-4) o.rotation.setFromAxisAngle(UP, Math.atan2(faceX, faceZ));
-          o.moving = true;
-        }
+      chaseVelocity.multiplyScalar(direct ? 1 / dt : 8).clampLength(0, pace);
+    }
+
+    // Keep the momentum on open ground, but take tight corners along the collision-checked route.
+    o.velocity.lerp(chaseVelocity, 1 - Math.exp(-dt * (o.route.length > 1 ? 28 : o.id ? 5.2 : 7.5)));
+    chaseStep.copy(pos).addScaledVector(o.velocity, dt);
+    if (o.velocity.lengthSq() > .01) {
+      if (groundClear(point(chaseStep), water, clearance.radius) && passable(point(pos), point(chaseStep), player)) {
+        pos.copy(chaseStep);
+        o.rotation.setFromAxisAngle(UP, Math.atan2(o.velocity.x, o.velocity.z));
       } else {
-        o.recovering = false;
-        o.position.set(tx, ty, tz);
+        if (o.velocity.lengthSq() > 44) o.stumble = .29;
+        o.velocity.set(0, 0, 0);
+      }
+    }
+    o.moving = o.velocity.lengthSq() > .5;
+    o.stridePhase += dt * (6 + o.velocity.length() * .62);
+  }
+
+  function canReach(o, p, player, reach = GRAB_REACH) {
+    return distance(o.position, p) < reach && passable(point(o.position), point(p), player);
+  }
+
+  function latch(o, player) {
+    phase('latch');
+    held = player;
+    legHolder = o;
+    o.stumble = 0;
+    const s = player.state;
+    s.patrolLegSide = o.id ? 1 : -1;
+    s.milking = null;
+    state.distance = distance(officers[1 - o.id].position, s.position);
+    state.feedback = 'Вчепився в ногу! Space або ЛКМ за дах — поки не добіг другий.';
+  }
+
+  function updateLatch(dt, player, street) {
+    const s = player.state, p = s.position, o = legHolder;
+    const side = s.patrolLegSide, dx = Math.sin(s.heading), dz = Math.cos(s.heading);
+    boot.set(p.x - dx * .94 + dz * side * .17 * s.scale, p.y - s.halfHeight + .48,
+      p.z - dz * .94 - dx * side * .17 * s.scale);
+    if (age >= LATCH_WINDOW || !street ||
+        !clearSpot(boot.x, boot.z, player) || !passable(point(o.position), point(boot), player)) {
+      scatterOfficer(o, s.velocity.x * .35 - dx * 3, 2.4, s.velocity.z * .35 - dz * 3,
+        { x: -4, y: side * 3, z: side * 4 });
+      finish('Струсили патрульного з ноги!');
+      return;
+    }
+    o.previous.copy(o.position);
+    o.position.lerp(boot, 1 - Math.exp(-dt * 24));
+    o.velocity.subVectors(o.position, o.previous).multiplyScalar(1 / dt);
+    o.rotation.setFromAxisAngle(UP, Math.atan2(p.x - o.position.x, p.z - o.position.z));
+    o.legGrip = Math.min(1, o.legGrip + dt * 7);
+    o.moving = false;
+
+    const partner = officers[1 - o.id];
+    state.distance = distance(partner.position, p);
+    if (canReach(partner, p, player)) {
+      partner.velocity.set(0, 0, 0);
+      partner.moving = false;
+      if (age >= .85) {
+        heading = Math.atan2(p.x - partner.position.x, p.z - partner.position.z);
+        if (!grab(player)) finish('Шлях до буса перекрито. Патруль відстав.');
+      }
+    } else pursue(partner, player, dt);
+  }
+
+  function pose(moving, dt) {
+    const dragging = state.phase === 'drag';
+    for (const o of officers) {
+      const side = o.id ? 1 : -1;
+      o.gripSide = dragging && o.mode === 'walk' ? -side : 0;
+      if (o.gripSide) {
+        o.previous.copy(o.position);
+        o.position.set(center.x + Math.cos(heading) * side * .65, o.halfHeight, center.z - Math.sin(heading) * side * .65);
         o.rotation.setFromAxisAngle(UP, heading);
         o.moving = moving;
+        o.stridePhase += 11 * dt;
+        o.velocity.subVectors(o.position, o.previous).multiplyScalar(1 / dt);
+      } else if (state.phase !== 'chase' && state.phase !== 'latch' && o.mode === 'walk') {
+        o.previous.copy(o.position);
+        o.velocity.set(0, 0, 0);
+        o.moving = false;
       }
-      o.gripSide = dragging ? -side : 0;
-      o.cadence = chasing ? 14 : 7;
-      if (dt > 0) o.velocity.subVectors(o.position, o.previous).multiplyScalar(1 / dt);
-    });
+    }
     model.render(time); van.setOpen(opening);
   }
 
@@ -429,6 +487,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
     const p = player.state.position;
     const back = path(p, door, player);
     if (!back) return false;
+    release();
     phase('drag'); route = back;
     let length = 0, prev = point(p);
     for (const waypoint of route) { length += Math.hypot(waypoint[0] - prev[0], waypoint[1] - prev[1]); prev = waypoint; }
@@ -698,7 +757,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
             o.settled = 0;
             o.rehitCooldown = 0.3;
             patrolHits++;
-            if (state.phase === 'chase' || state.phase === 'drag') {
+            if (state.phase === 'chase' || state.phase === 'latch' || state.phase === 'drag') {
               release();
               phase('rest');
             }
@@ -735,66 +794,69 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
     }
     advanceOfficers(dt);
     const anyDown = officers.some(o => o.mode !== 'walk');
-    if (anyDown) wasDown = true;
-    else if (wasDown) {
-      wasDown = false;
-      reconcileCenter(player);
-    }
     const p = player.state.position, s = player.state;
     const waitMilking = Boolean(s.milking && s.milking.progress >= 0.5);
-    const street = s.grounded && !s.turret && !s.anchor && s.mode !== 'drive' && s.mode !== 'swim' &&
-      p.y > .45 && p.y < s.halfHeight + .75;
-    const range = distance(center, p);
+    const street = s.grounded && !s.turret && !s.tram && !s.anchor && !s.knockbackImpulse &&
+      !['drive', 'swim', 'fall', 'knockback'].includes(s.mode) && p.y > .45 && p.y < s.halfHeight + .75;
+    const [a, b] = officers;
+    const range = Math.min(distance(a.position, p), distance(b.position, p));
     if (state.phase !== 'drag' && !anyDown && distance(door, p) > 115) { reset(); retry = 0.5; return false; }
+    if (state.phase !== 'drag') center.copy(a.position).lerp(b.position, .5);
     velocity.set(0, 0, 0);
     if (checkPigeonTorusImpact(player)) {
       opening = THREE.MathUtils.damp(opening, 0, 5, dt);
-      pose(false, dt, true);
+      pose(false, dt);
       return false;
     }
     if (state.phase === 'drag') drag(dt, player);
     else {
       age += dt;
       if ((state.phase === 'watch' || state.phase === 'chase') && !anyDown && !waitMilking && checkPlayerImpact(player)) {
-        pose(false, dt, true);
+        pose(false, dt);
         return false;
       }
-      if (state.phase === 'watch' && !anyDown && age > 0.35 && street && range < 98 && retry <= 0) {
-        const toward = path(center, p, player);
-        if (toward) { phase('chase'); route = toward; }
-        retry = toward ? .35 : .8;
+      if (state.phase === 'watch' && !anyDown && age > .35 && street && range < 98 && retry <= 0) {
+        if (officers.some(o => path(o.position, p, player))) phase('chase');
+        else retry = .8;
       }
       if (state.phase === 'chase') {
         const pScale = Math.max(s.scale || 1, s.targetScale || 1);
-        if (anyDown) {
-          phase('rest');
-        } else if (!waitMilking && pScale >= 2.2 && street && range < 1.6 * pScale) {
+        if (anyDown) phase('rest');
+        else if (!waitMilking && pScale >= 2.2 && street && officers.some(o => canReach(o, p, player, 1.6 * pScale))) {
           const fx = Math.sin(s.heading || heading), fz = Math.cos(s.heading || heading);
           scatterBoth(fx, fz, 7.2, 6.5, 5.0, p);
           finish('Ти вже завеликий для бусика! Патруль розбігся.');
-          pose(false, dt, true); return false;
-        } else if (waitMilking && street && range < 2.4 && passable(point(center), point(p), player)) {
-          lost = 0;
-          state.waiting = true;
-          state.distance = range;
-          if (range > 0.05) heading = Math.atan2(p.x - center.x, p.z - center.z);
-        } else if (!waitMilking && street && range < 1.1 && passable(point(center), point(p), player) &&
-            officers.every(o => o.mode === 'walk' && distance(o.position, p) < 1.9)) {
-          if (!grab(player)) finish('Шлях до буса перекрито. Патруль відстав.');
-          pose(false, dt, false); return state.phase === 'drag';
         } else {
-          state.waiting = false;
-          if (retry <= 0) { route = path(center, p, player) || route; retry = .35; }
-          lost = street && (route.length || waitMilking) ? 0 : lost + dt;
-          if (lost > 5.5 || distance(door, p) > 105) finish('Патруль відстав.');
-          else { walk(center, Math.min(20.2, 11.5 + age * 6.5), dt); center.addScaledVector(velocity, dt); state.distance = range; }
+          const catcher = street && !waitMilking && officers.find(o => canReach(o, p, player));
+          if (catcher) latch(catcher, player);
+          else {
+            state.waiting = false;
+            for (const o of officers) {
+              if (street && waitMilking && canReach(o, p, player, 2.4)) {
+                state.waiting = true;
+                o.previous.copy(o.position);
+                o.velocity.set(0, 0, 0);
+                o.moving = false;
+                o.rotation.setFromAxisAngle(UP, Math.atan2(p.x - o.position.x, p.z - o.position.z));
+              } else pursue(o, player, dt);
+            }
+            state.distance = range;
+            lost = street && (state.waiting || officers.some(o => o.route.length)) ? 0 : lost + dt;
+            if (lost > 5.5 || distance(door, p) > 105) finish('Патруль відстав.');
+            else if (range > GRAB_REACH && distance(a.position, b.position) < .76 &&
+                a.velocity.dot(b.velocity) < -25 && chaseStep.subVectors(a.position, b.position).dot(chaseVelocity.subVectors(a.velocity, b.velocity)) < -5) {
+              for (const o of officers) {
+                scatterOfficer(o, o.velocity.x * .42, 2.2, o.velocity.z * .42, { x: -5, y: o.id ? 4 : -4, z: 4 });
+              }
+              finish('Патрульні збили один одного!');
+            }
+          }
         }
-      } else if (state.phase === 'rest') {
-        if (!anyDown && age >= 2.2) phase('watch');
-      }
+      } else if (state.phase === 'latch') updateLatch(dt, player, street);
+      else if (state.phase === 'rest' && !anyDown && age >= 2.2) phase('watch');
     }
     opening = THREE.MathUtils.damp(opening, state.phase === 'drag' ? 1 : 0, 5, dt);
-    pose(velocity.lengthSq() > .01, dt, officers.some(o => o.mode !== 'walk'));
+    pose(velocity.lengthSq() > .01, dt);
     return state.phase === 'drag';
   }
 

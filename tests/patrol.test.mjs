@@ -222,25 +222,82 @@ test('street patrol cannot grab a rooftop player or drag through a wall', t => {
   assert.equal(g.seizures(), 1, 'escort reached the door via the detour');
 });
 
-test('officers stay synchronized during turning chase and physically reach player before grabbing', t => {
+test('officers trade pace independently in a turning chase and both physically reach the player to escort', t => {
   const g = street(t);
   g.until('chase');
   g.input.keys.add('KeyW');
-  let grabbed = false;
+  let grabbed = false, firstSurged = false, secondSurged = false, split = false, latchedAt = null;
   for (let i = 0; i < 600; i++) {
     g.input.yaw += 0.05;
     if (i > 120) g.input.keys.clear();
     const prevOfficers = g.state.officers.map(p => p.clone());
     g.step();
+    if (g.state.phase === 'chase') {
+      const [a, b] = g.patrol.snapshot().map(o => Math.hypot(o.velocity[0], o.velocity[2]));
+      firstSurged ||= a > b + 3;
+      secondSurged ||= b > a + 3;
+      split ||= g.state.officers[0].distanceTo(g.state.officers[1]) > 2.4;
+    }
+    if (g.state.phase === 'latch') latchedAt ??= i;
     if (g.state.phase === 'drag') {
       const p = g.player.state.position;
       const dists = prevOfficers.map(o => Math.hypot(o.x - p.x, o.z - p.z));
       assert.ok(dists.every(d => d < 1.9), `both officers must reach player before grab (${dists.map(d => d.toFixed(2)).join(', ')})`);
+      assert.ok(latchedAt !== null && (i - latchedAt) * dt >= .8, 'first contact gives time to react');
       grabbed = true;
       break;
     }
   }
   assert.ok(grabbed, 'patrol eventually catches player once player stops');
+  assert.ok(firstSurged && secondSurged && split, 'officers do not move as a fixed formation');
+});
+
+test('the first officer halves running speed and can be shaken off with a jump before the partner grabs', t => {
+  const g = street(t);
+  g.until('latch');
+  g.input.keys.add('KeyW');
+  for (let i = 0; i < 15; i++) g.step();
+  assert.equal(g.state.phase, 'latch');
+  assert.equal(g.player.state.grabbed, false);
+  assert.ok(Math.abs(g.player.state.velocity.z - 9) < .5);
+
+  g.input.pressed.add('Space');
+  g.step();
+  g.step();
+  assert.equal(g.state.phase, 'rest');
+  assert.equal(g.player.state.patrolLegSide, 0);
+  assert.equal(g.patrol.snapshot().filter(o => o.ragdoll).length, 1);
+  assert.ok(g.player.state.velocity.y > 4);
+});
+
+test('a roof tether and nightfall each release the first officer before an escort', t => {
+  const g = street(t, { withBuilding: true });
+  g.until('latch');
+  g.input.buttons.add(0);
+  g.step();
+  g.step();
+  assert.ok(g.player.state.anchor);
+  assert.equal(g.state.phase, 'rest');
+  assert.equal(g.player.state.patrolLegSide, 0);
+  assert.equal(g.seizures(), 0);
+
+  g.input.buttons.clear();
+  g.player.reset(new THREE.Vector3(0, 1.05, 0));
+  g.until('latch');
+  g.step(false);
+  assert.equal(g.state.phase, 'off');
+  assert.equal(g.player.state.patrolLegSide, 0);
+});
+
+test('the leg hold expires if the second officer is cut off', t => {
+  const g = street(t);
+  g.until('latch');
+  g.world.createCollider(RAPIER.ColliderDesc.cuboid(30, 1.5, .05).setTranslation(0, 1.5, 1.04));
+  for (let i = 0; i < 2.6 / dt; i++) g.step();
+  assert.equal(g.state.phase, 'latch');
+  g.until('rest', .4);
+  assert.equal(g.player.state.patrolLegSide, 0);
+  assert.equal(g.seizures(), 0);
 });
 
 test('after breaking free and recovering, patrol must physically walk up to player before grabbing again', t => {

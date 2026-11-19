@@ -371,7 +371,7 @@ export function attachWindowGlowShader(material, mode) {
 }
 
 const WALL_MODES = new Set(['wallclimb', 'wallrun', 'swing', 'pull']);
-const PATROL_ACTIVE = new Set(['arrive', 'chase', 'drag']);
+const PATROL_ACTIVE = new Set(['arrive', 'chase', 'latch', 'drag']);
 const tmpCamDir = new THREE.Vector3();
 
 function pointInRing(x, z, ring) {
