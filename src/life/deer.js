@@ -681,6 +681,9 @@ export function createDeer({ group, city, world = null, RAPIER = null, onMessage
 
     rig.root.position.set(deer.x, deer.y, deer.z);
     rig.root.rotation.y = deer.heading;
+    const playerScale = state?.scale || 1;
+    // shortcut: growth scales the model, enlarge the steering probes if giant deer need full obstacle clearance.
+    rig.root.scale.setScalar(0.72 * Math.min(playerScale, playerScale ** 0.95));
     rig.updatePose({
       time: deer.time,
       phase: deer.phase,
@@ -707,19 +710,20 @@ export function createDeer({ group, city, world = null, RAPIER = null, onMessage
     if (!canMilk(state) || deer.milkCooldown > 0 || deer.milkingPlayer) return null;
     const { x, z } = state.position;
     const distance = Math.hypot(x - deer.x, z - deer.z);
-    if (distance >= MILK_REACH) return null;
+    const playerScale = state.scale || 1;
+    const deerScale = rig.root.scale.x;
 
     const flankYaw = distance > 0.05 ? Math.atan2(x - deer.x, z - deer.z) : (state.heading || 0) + Math.PI;
     const side = Math.sin(flankYaw - deer.heading) < 0 ? -1 : 1;
     const deerHeading = normalizeAngle(flankYaw - side * Math.PI / 2);
-    // shortcut: cap the standing offset within interaction range, revisit the pose for giant characters.
-    const offset = 0.24 + 0.7 * Math.min(3.375, state.scale || 1);
+    const hipOffset = 0.24 * deerScale;
+    const offset = hipOffset + 0.7 * playerScale;
     const stand = new THREE.Vector3(
-      deer.x + Math.sin(flankYaw) * offset - Math.sin(deerHeading) * 0.24,
+      deer.x + Math.sin(flankYaw) * offset - Math.sin(deerHeading) * hipOffset,
       deer.y,
-      deer.z + Math.cos(flankYaw) * offset - Math.cos(deerHeading) * 0.24,
+      deer.z + Math.cos(flankYaw) * offset - Math.cos(deerHeading) * hipOffset,
     );
-    if (!isStepClear(x, z, stand.x, stand.z, 0.35)) return null;
+    if (Math.hypot(stand.x - x, stand.z - z) >= MILK_REACH || !isStepClear(x, z, stand.x, stand.z, 0.35)) return null;
     return { stand, heading: normalizeAngle(flankYaw + Math.PI), deerHeading, side, progress: 0, stroke: 0 };
   }
 

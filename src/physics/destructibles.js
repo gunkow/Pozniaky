@@ -908,8 +908,11 @@ export function createDestructibles({ scene, world, RAPIER, onSound = null } = {
     const s = st.scale || 1;
     const lv = player.velocity || player.body.linvel();
     const speed = Math.hypot(lv.x, lv.y * 0.45, lv.z);
+    const onFoot = st.mode === 'ground';
+    const canWalkThroughTrees = onFoot && st.milkedCount >= 2 && Math.hypot(lv.x, lv.z) > 0.1 * s;
     const giantCrush = s >= 2.2;
-    if (!giantCrush && speed < 5.2 / Math.min(2.6, Math.sqrt(s))) return 0;
+    const heavyImpact = giantCrush || speed >= 5.2 / Math.min(2.6, Math.sqrt(s));
+    if (!heavyImpact && !canWalkThroughTrees) return 0;
 
     const p = player.body.translation();
     const radius = 0.35 * s;
@@ -927,6 +930,8 @@ export function createDestructibles({ scene, world, RAPIER, onSound = null } = {
 
     for (const prop of candidates) {
       if (prop.broken) continue;
+      const tree = prop.kind === 'tree';
+      if (!heavyImpact && !tree) continue;
       const collider = prop.collider?.isValid() ? prop.collider : null;
       const propShape = collider?.shape ?? (prop.impactShape ??= new RAPIER.Cuboid(prop.hx, prop.hy, prop.hz));
       const propPos = collider?.translation() ?? prop;
@@ -936,11 +941,12 @@ export function createDestructibles({ scene, world, RAPIER, onSound = null } = {
 
       const effSpeed = Math.max(speed * powerMult, giantCrush ? 10 * Math.sqrt(s) : 0);
       const threshold = (BREAK_SPEED[prop.kind] ?? 5.0) * 1.15;
-      const playerCanBreakTree = prop.kind !== 'tree' || s >= 1.4;
-      if (playerCanBreakTree && effSpeed >= threshold) {
-        shatterProp(prop, lv.x || (prop.x - p.x), lv.z || (prop.z - p.z), effSpeed, 0.10);
+      const walkingTreeHit = tree && canWalkThroughTrees;
+      const canBreakOnImpact = (!tree || (!onFoot && s >= 1.4)) && effSpeed >= threshold;
+      if (walkingTreeHit || canBreakOnImpact) {
+        shatterProp(prop, lv.x || (prop.x - p.x), lv.z || (prop.z - p.z), walkingTreeHit ? Math.max(effSpeed, threshold) : effSpeed, 0.10);
         broken++;
-      } else if (prop.kind === 'tree') {
+      } else if (tree) {
         shakeTree(prop, lv.x || (prop.x - p.x), lv.z || (prop.z - p.z));
       }
     }

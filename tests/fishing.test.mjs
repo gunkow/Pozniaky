@@ -466,9 +466,10 @@ test('giants launch cars and crush props on contact while walking past nearby ob
     assert.ok(!life.trafficCars().some(car => car.id === tCar.id), 'traffic car is adopted on contact');
     assert.equal(life.parkedCars()[parkedCount].mode, 'skid', 'contact launches the traffic car');
 
-    // 4. Walking a 5-fish giant straight through trees, low obstacles, and cars crushes trees, scatters cars, and never launches upward.
+    // 4. After two milkings, the giant crushes trees in its path and steps over low obstacles.
     player.reset(new THREE.Vector3(-40, 1.05, -200));
     player.state.fishCaught = 5;
+    player.state.milkedCount = 2;
     player.state.targetScale = Math.pow(1.5, 5);
     player.state.scale = player.state.targetScale;
     stepSim(2);

@@ -98,6 +98,62 @@ test('tree light hit shakes foliage while high-speed hit shatters into ragdoll-j
   }
 });
 
+test('walking into a tree breaks it only after two completed milkings', () => {
+  const world = makeGroundWorld();
+  const d = createDestructibles({ scene: new THREE.Scene(), world, RAPIER });
+  try {
+    const collider = world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.45).setTranslation(0, 2, 0));
+    const tree = d.registerTree({ id: 'tree', x: 0, z: 0, scale: 1, rotation: 0, collider });
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(-1.1, 2.36, 0));
+    const state = { mode: 'ground', scale: 2.25, milkedCount: 0 };
+    const velocity = new THREE.Vector3(10, 0, 0);
+    const player = { state, body, velocity };
+    assert.equal(d.checkPlayerImpact(player, dt), 0);
+    state.milkedCount = 1;
+    assert.equal(d.checkPlayerImpact(player, dt), 0);
+    state.milkedCount = 2;
+    velocity.x = 0;
+    assert.equal(d.checkPlayerImpact(player, dt), 0, 'standing still leaves the tree intact');
+    velocity.x = 1;
+    assert.equal(d.checkPlayerImpact(player, dt), 1);
+    assert.equal(tree.broken, true);
+    assert.equal(collider.isValid(), false);
+  } finally {
+    d.dispose();
+    world.free();
+  }
+});
+
+test('forward input knocks down a tree at the third size only', () => {
+  for (const milkedCount of [0, 1, 2]) {
+    const world = makeGroundWorld();
+    const scene = new THREE.Scene();
+    const destructibles = createDestructibles({ scene, world, RAPIER });
+    const collider = world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.45).setTranslation(0, 2, 5));
+    const tree = destructibles.registerTree({ id: 'tree', x: 0, z: 5, scale: 1, rotation: 0, collider });
+    const city = { spawn: new THREE.Vector3(0, 1.05, 0), destructibles, buildings: [], anchorPoints: [], colliderBuildings: new Map() };
+    const input = { keys: new Set(['KeyW']), pressed: new Set(), buttons: new Set(), yaw: 0, pitch: 0 };
+    const player = createTraversal({ world, RAPIER, camera: new THREE.PerspectiveCamera(), scene, city, input });
+    try {
+      player.state.milkedCount = milkedCount;
+      player.state.targetScale = 1.5 ** milkedCount;
+      for (let i = 0; i < 120; i++) {
+        destructibles.checkPlayerImpact(player);
+        player.update(dt);
+        world.step();
+        destructibles.step(dt);
+        player.afterStep(dt);
+      }
+      assert.equal(tree.broken, milkedCount === 2);
+      if (milkedCount === 2) assert.ok(player.state.position.z > 5);
+    } finally {
+      player.dispose();
+      destructibles.dispose();
+      world.free();
+    }
+  }
+});
+
 test('fence bays break with domino chain reaction on violent impacts and form ragdoll link on medium hits', () => {
   const world = makeGroundWorld();
   const scene = new THREE.Scene();

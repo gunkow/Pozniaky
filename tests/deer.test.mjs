@@ -76,6 +76,8 @@ test('deer stalks player from Zhandarka, watches at safe distance, flees on appr
   const input = { keys: new Set(), pressed: new Set(), buttons: new Set(), yaw: 0, pitch: 0 };
   const player = createTraversal({ world, RAPIER, city, scene, input, camera: new THREE.PerspectiveCamera() });
   const hero = await createHero({ scene });
+  const deerModel = scene.getObjectByName('Lakeside deer');
+  const initialDeerScale = deerModel.scale.x;
   try {
     const m = life.metrics();
     assert.equal(m.deer, 1);
@@ -181,6 +183,35 @@ test('deer stalks player from Zhandarka, watches at safe distance, flees on appr
     assert.equal(life.metrics().deerMilked, 1);
     assert.equal(life.getInteraction(player.state), '', 'interaction goes on brief cooldown right after milking');
     assert.equal(life.deer().mode, 'flee');
+
+    for (let i = 0; i < 180; i++) {
+      player.update(step);
+      world.step();
+      player.afterStep(step);
+      t += step;
+      life.update(step, player.state, t);
+    }
+    const firstDeerScale = deerModel.scale.x;
+    assert.ok(firstDeerScale > initialDeerScale * 1.4 && firstDeerScale < initialDeerScale * 1.5);
+    const [x, y, z] = life.deer().position;
+    player.reset(new THREE.Vector3(x + 2, y + player.state.halfHeight, z));
+    world.step();
+    player.afterStep();
+    assert.equal(life.interact(player.state), true);
+    for (let i = 0; i < 210; i++) {
+      player.update(step);
+      world.step();
+      player.afterStep(step);
+      t += step;
+      life.update(step, player.state, t);
+    }
+    assert.equal(player.state.milkedCount, 2);
+    assert.equal(player.state.targetScale, 2.25);
+    assert.ok(deerModel.scale.x > firstDeerScale * 1.4 && deerModel.scale.x < firstDeerScale * 1.5);
+    player.reset();
+    life.resetPlayer();
+    life.update(step, player.state, t + step);
+    assert.equal(deerModel.scale.x, initialDeerScale);
   } finally {
     hero.dispose();
     player.dispose();
