@@ -1,11 +1,40 @@
 {
-  "usage": "Reference only. Photographs are not included in the game or repository. Facades are original approximate geometry and colors mapped through reusable style presets in src/world/facades.js.",
-  "license": "Domik.ua photographs and Google Street View user screenshots: reference only; do not redistribute or embed without permission.",
-  "limitations": "Historic photographs show only some elevations and can predate repainting or alterations. Window positions, unseen faces, ground-floor details and roof treatments are approximations; OSM footprint and height are retained.",
+  "usage": "Reference only. Photographs are not included in the game or repository. Facades and landmarks are original approximate procedural geometry and colors mapped through reusable style presets in src/world/facades.js and builders in src/world/places.js.",
+  "license": "Domik.ua photographs, Google Street View references, Proffice/RAU press photos, and Wikimedia Commons photos: reference only; do not redistribute or embed without permission.",
+  "limitations": "Reference photographs show selected elevations and may predate repainting or renovations. Window positions, unseen courtyard/rear faces, ground-floor shopfronts and roof details remain procedural approximations retaining OSM footprints and heights.",
   "styles": {
     "ktu-red-accents": "Style 1: Pale beige KTU panels, grey-mauve vertical strips, red-brown balcony bands, dark reddish plinth (Hryhorenka 16 & 14).",
-    "ktu-yellow-ochre": "Style 2: Warm sandy-cream KTU walls, alternating golden yellow-ochre and brick-terracotta balcony/vertical bays, terracotta top crown, and 2-level brick-brown plinth (Hryhorenka 12).",
-    "t25-terracotta": "Style 3: Brick/terracotta-red T-25 outer bays and crown contrasting with pale cream vertical loggia strips and dark charcoal spandrel panels (Hryhorenka 12-A)."
+    "ktu-yellow-ochre": "Style 2: Warm sandy-cream KTU walls, alternating golden yellow-ochre and brick-terracotta balcony/vertical bays, terracotta top crown, 2-level brick-brown plinth (Hryhorenka 12).",
+    "t25-terracotta": "Style 3: Brick/terracotta-red T-25 outer bays and crown contrasting with pale cream vertical loggia strips and dark charcoal spandrel panels (Hryhorenka 12-A).",
+    "apps-sand-tower": "Sand/brown brick-panel tower with repeating recessed dark core balconies and dark lower plinth (Hryhorenka 20).",
+    "ktu-dark-balcony": "Beige and grey-mauve KTU tower with projecting dark brown balcony stacks (Hryhorenka 20-A).",
+    "commercial-podium": "Pale/brown KTU facade with ochre accents over a 2-level dark glazed commercial podium (Hryhorenka 22/20).",
+    "apps-checker": "Checkerboard grey-white АППС panel facade with dark lower floor (Hryhorenka 18-A).",
+    "ktu-ochre-charcoal": "Light KTU panels with warm yellow-ochre aprons and dark charcoal core strips (Urlivska 24, 30).",
+    "ktu-olive-terracotta": "Olive-cream KTU walls with terracotta-orange stripes and brown core bays (Urlivska 34, 34-A).",
+    "ktu-warm-sand": "Warm pale-sand insulated KTU panels with golden-ochre bands and brown core (Urlivska 36, 36-A; Zdolbunivska 11).",
+    "ktu-stone-plaster": "Stone-grey insulated plaster with terracotta accents and charcoal core (Urlivska 38, 38-A).",
+    "urlivska-slate-blue": "22-story KTU/mono-frame house on Urlivska 23 with beige body, slate-blue central glazed core and wing pilasters.",
+    "pozniaky2-lime-ochre": "Pozniaky-2 T-25 towers with light grey-olive walls, ochre-mustard balcony strips and charcoal core (Urlivska 40, Akhmatovoi 34).",
+    "ktu-ivory-taupe": "Cream-ivory KTU panels with muted stone-taupe bays (Urlivska 15, 17, 19, 20; Hryhorenka 1-A, 7-B, 13-B).",
+    "urlivska-brick-plum": "Brick/rendered beige-grey Pozniaky specials with muted taupe-plum balcony bays (Urlivska 4, 4-A, 5, 7, 8, 8-A, 10-A, 12, 14, 16, 16/37).",
+    "akhmatovoi-cobalt-beige": "Insulated brick/panel building with warm beige center and cobalt-blue flanks (Akhmatovoi 24).",
+    "akhmatovoi-burgundy-core": "Sand-grey walls with burgundy-terracotta central loggia core and charcoal podium (Akhmatovoi 28, 32/18).",
+    "kmb-restrained-podium": "Restrained cream-coffee КМБ monolith-brick residential/commercial buildings with dark 2-floor stylobate (Akhmatovoi 13-V, 16-A, 22, 30; Urlivska 22, 44-A; Hryhorenka 5-A, 16-G, 26; Kniazhyi Zaton 2).",
+    "apps-slate-panel": "АППС / АППС-люкс light grey panels with muted slate-blue vertical core (Hryhorenka 1..13, Zdolbunivska 9-A/11-A/11-B, Akhmatovoi 16-B/V/G, 31..37).",
+    "panel-96-classic": "96-series light-grey residential panels with steel-grey loggias (Hryhorenka 3-V, 7-V, 19, 21; Zdolbunivska 3-B, 3-V, 5, 7-A, 9).",
+    "brick-sand-special": "Sand-ochre brick special-project houses with terracotta brick inserts (Hryhorenka 15, 24, 26-A, 28; Urlivska 11/44, 21, 21-A; Akhmatovoi 17, 18, 19, 21, 23, 25).",
+    "korona-silver-tower": "36-story monolithic silver-stone tower with dark slate podium (Sribnokilska 1, ЖК «Корона»).",
+    "abrikos-scanroc": "25-story Scanroc cream-sand tower with slate-glazed core and side wing (Hryhorenka 23, ТЖК «Абрикос»).",
+    "pozniaky8-espresso": "22-story sand-grey thermodom towers with dark espresso-brown core (Hryhorenka 28-A, 28-B, 28-V).",
+    "kt-olive-taupe": "16-story KT olive-taupe pebble-dash panel towers (Hryhorenka 19-A, 25, 27, 29; Kniazhyi Zaton 2-B, 2/30, 4, 4-A; Sribnokilska 1/2).",
+    "civic-clinic-stone": "Public clinic/school stone-cream walls with horizontal spandrel bands (Urlivska 13 Polyclinic, Hryhorenka 21-Zh Lyceum 309).",
+    "kindergarten-pastel": "Cream-peach kindergarten buildings with blue and green wing bands (ЗДО №550, ЗДО №7, ЗДО №113).",
+    "unfinished-priozernyi": "Unfinished monolithic concrete frame with scattered red-brick infill and dark unglazed voids (Zdolbunivska 11-V, ЖК «Приозерний»).",
+    "office-beige-glass": "5-story beige-sand ventilated office facade with dark bronze-charcoal horizontal window bands (Hryhorenka 23-A, БЦ Trinetix; Dniprovska nab. 21, 23-A, 23-V, 25-A, 25-B).",
+    "tradytsiia-yellow-orange": "Modern light-cream panels (#e6e2d8) with sunny yellow (#eab432) and bright orange (#e0702c) loggia towers over a dark charcoal base (ЖК «Традиція», Oleny Pchilky 3, 3-V, 3-Д, 7).",
+    "dniprovska-curved-sand": "Warm honey-sand insulated curved towers (#d4bc92) with taupe vertical cores (#8b7558) and decorative dark-brick podiums (#6f513d) along Dniprovska Naberezhna (19, 19-A, 19-V, 23, 25).",
+    "civic-logos-school": "3-story rose-cream school building (#d8ccc0) with slate-grey horizontal spandrels (#586868) and terracotta courtyard wings (Ліцей №329 «Логос», Urlivska 19-Б)."
   },
   "sources": [
     {
@@ -26,7 +55,7 @@
       "address": "проспект Петра Григоренка 14",
       "style": "ktu-red-accents",
       "reference": "User Google Street View screenshot (12 Petra Hryhorenka Ave, May 2015, left building)",
-      "observed": "Shares Style 1 (ktu-red-accents) with Hryhorenka 16: pale beige/grey-beige panel walls, grey-mauve vertical loggia columns, red-brown balcony bands, dark reddish lower plinth."
+      "observed": "Shares ktu-red-accents with Hryhorenka 16."
     },
     {
       "osm_id": "way/336648844",
@@ -34,7 +63,7 @@
       "address": "проспект Петра Григоренка 12",
       "style": "ktu-yellow-ochre",
       "reference": "User Google Street View screenshot (12 Petra Hryhorenka Ave, May 2015, middle building)",
-      "observed": "Style 2 (close-up inspected): warm sandy-cream base walls, alternating golden yellow-ochre and brick-terracotta balcony/vertical bays on main faces, terracotta top cornice crown, and 2-level brick-brown plinth."
+      "observed": "Warm sandy-cream base walls, alternating golden yellow-ochre and brick-terracotta balcony bays, terracotta crown and 2-level brick-brown plinth."
     },
     {
       "osm_id": "way/377556445",
@@ -42,7 +71,7 @@
       "address": "проспект Петра Григоренка 12-А",
       "style": "t25-terracotta",
       "reference": "User Google Street View screenshot (12 Petra Hryhorenka Ave, May 2015, right building)",
-      "observed": "Style 3: bright terracotta-red flanks and top crown contrasting with pale cream vertical balcony strips and dark charcoal spandrel panels."
+      "observed": "Brick terracotta-red outer bays and crown contrasting with pale cream loggia strips and dark charcoal spandrels."
     },
     {
       "osm_id": "way/51965645",
@@ -54,7 +83,7 @@
         "https://domik.ua/images/orig/full/00006138f4a00587f19f",
         "https://domik.ua/images/orig/full/00006138f4a029464b17"
       ],
-      "observed": "Brown and pale brick tower, repeating windows, deep dark central balconies and a dark lower level."
+      "observed": "Brown and pale brick tower, repeating windows, deep dark central balconies and dark lower level."
     },
     {
       "osm_id": "way/51965653",
@@ -66,7 +95,7 @@
         "https://domik.ua/images/orig/full/00006138f716076f3ecb",
         "https://domik.ua/images/orig/full/00006138f71641d084f5"
       ],
-      "observed": "Beige and grey-mauve tower with dark brown projecting balcony stacks and white glazing."
+      "observed": "Beige and grey-mauve tower with dark brown projecting balcony stacks."
     },
     {
       "osm_id": "way/51965403",
@@ -77,7 +106,192 @@
       "photo_urls": [
         "https://domik.ua/images/orig/full/00006138eee116d4ee79"
       ],
-      "observed": "Pale and brown facade, ochre bands and a dark glazed commercial podium; the available image mainly shows the lower levels."
+      "observed": "Pale and brown facade, ochre bands and dark glazed commercial podium."
+    },
+    {
+      "osm_id": "way/110551465",
+      "osm_url": "https://www.openstreetmap.org/way/110551465",
+      "address": "Урлівська вулиця 34",
+      "style": "ktu-olive-terracotta",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-urlovskaya-ul-34-7567.html",
+      "observed": "Olive-cream panels with terracotta stripes and brown central core (also mirrored on Urlivska 34-A)."
+    },
+    {
+      "osm_id": "way/110551456",
+      "osm_url": "https://www.openstreetmap.org/way/110551456",
+      "address": "Урлівська вулиця 36",
+      "style": "ktu-warm-sand",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-urlivska-vul-36-119784.html",
+      "observed": "Warm sand panels with golden-ochre accents (shared with 36-A and Zdolbunivska 11)."
+    },
+    {
+      "osm_id": "way/149100813",
+      "osm_url": "https://www.openstreetmap.org/way/149100813",
+      "address": "Урлівська вулиця 38",
+      "style": "ktu-stone-plaster",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-urlivska-vul-38-115859.html",
+      "observed": "Stone-grey insulated plaster with terracotta balcony accents (shared with 38-A)."
+    },
+    {
+      "osm_id": "way/336649892",
+      "osm_url": "https://www.openstreetmap.org/way/336649892",
+      "address": "Урлівська вулиця 40",
+      "style": "pozniaky2-lime-ochre",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-urlivska-vul-40-124198.html",
+      "observed": "Pozniaky-2 T-25 tower with pale lime-grey body and warm ochre-mustard strips (shared with Akhmatovoi 34)."
+    },
+    {
+      "osm_id": "way/34206617",
+      "osm_url": "https://www.openstreetmap.org/way/34206617",
+      "address": "Урлівська вулиця 4",
+      "style": "urlivska-brick-plum",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-urlivska-vul-4-119750.html",
+      "observed": "Beige-grey brick/render #bfb5a8 with muted plum-taupe balcony stacks #7d6b60 (shared with Urlivska 4-A..16/37; also Urlivska 8/12 Domik albums)."
+    },
+    {
+      "osm_id": "way/71001267",
+      "osm_url": "https://www.openstreetmap.org/way/71001267",
+      "address": "Урлівська вулиця 15",
+      "style": "ktu-ivory-taupe",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-urlovskaya-ul-15-7553.html",
+      "observed": "Ivory-cream KTU facade with stone-taupe bays (also Urlivska 17 Domik album & Hryhorenka 13-B)."
+    },
+    {
+      "osm_id": "way/177596907",
+      "osm_url": "https://www.openstreetmap.org/way/177596907",
+      "address": "Урлівська вулиця 13",
+      "style": "civic-clinic-stone",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-urlivska-vul-13-105222.html",
+      "observed": "Children's Polyclinic stone-cream facade with horizontal inter-window spandrel bands."
+    },
+    {
+      "osm_id": "way/71001263",
+      "osm_url": "https://www.openstreetmap.org/way/71001263",
+      "address": "вулиця Анни Ахматової 24",
+      "style": "akhmatovoi-cobalt-beige",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-anny-axmatovoj-ul-24-4584.html",
+      "observed": "Insulated warm beige central tower flanked by cobalt-blue painted wings."
+    },
+    {
+      "osm_id": "way/70828519",
+      "osm_url": "https://www.openstreetmap.org/way/70828519",
+      "address": "проспект Петра Григоренка 1",
+      "style": "apps-slate-panel",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-grigorenko-petra-pr-1-155.html",
+      "observed": "Light-grey АППС panel series with slate-blue central balcony shaft (also Zdolbunivska 9-A, 11-A, 11-B)."
+    },
+    {
+      "osm_id": "way/32256718",
+      "osm_url": "https://www.openstreetmap.org/way/32256718",
+      "address": "Здолбунівська вулиця 9",
+      "style": "panel-96-classic",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-zdolbunovskaya-ul-9-7863.html",
+      "observed": "Classic 96-series grey panel houses along northern Zdolbunivska & Hryhorenka."
+    },
+    {
+      "osm_id": "way/34407700",
+      "osm_url": "https://www.openstreetmap.org/way/34407700",
+      "address": "Срібнокільська вулиця 1 (ЖК «Корона»)",
+      "style": "korona-silver-tower",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-sribnokilska-vul-1-121918.html",
+      "observed": "36-story silver-stone monolithic tower (#c5c5c5 / #9e9e9c) with dark slate-grey commercial podium (#565e5e)."
+    },
+    {
+      "osm_id": "way/38666832",
+      "osm_url": "https://www.openstreetmap.org/way/38666832",
+      "address": "проспект Петра Григоренка 23 (ТЖК «Абрикос»)",
+      "style": "abrikos-scanroc",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-petra-grigorenka-prosp-23-95405.html",
+      "observed": "25-story cream-sand Scanroc ventilated facade (#c9c2b2) paired with glazed dark slate core (#4d565e)."
+    },
+    {
+      "osm_id": "way/318318097",
+      "osm_url": "https://www.openstreetmap.org/way/318318097",
+      "address": "проспект Петра Григоренка 23-А (БЦ Trinetix)",
+      "style": "office-beige-glass",
+      "page_url": "https://proffice.com.ua/ru/catalog/buildings/bc-grigorenko-23a",
+      "alt_page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-petra-grigorenka-prosp-23a-105147.html",
+      "observed": "5-story warm sand-beige ventilated office building (#d4c08e) with charcoal-bronze ribbon window bands."
+    },
+    {
+      "osm_id": "way/110342936",
+      "osm_url": "https://www.openstreetmap.org/way/110342936",
+      "address": "проспект Петра Григоренка 28-А",
+      "style": "pozniaky8-espresso",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-grigorenko-petra-pr-28a-187.html",
+      "observed": "22-story sand-grey Pozniaky-8 thermodom tower (#b5afa4) with dark espresso-brown core (#53412d), shared with 28-B and 28-V."
+    },
+    {
+      "osm_id": "way/34124856",
+      "osm_url": "https://www.openstreetmap.org/way/34124856",
+      "address": "вулиця Княжий Затон 2-Б",
+      "style": "kt-olive-taupe",
+      "page_url": "https://domik.ua/poleznoe/photoalbum/kiev-knyazhij-zaton-ul-2b-7998.html",
+      "observed": "16-story KT olive-taupe washed-gravel panel towers (#b6b3a6 / #828075)."
+    },
+    {
+      "osm_id": "way/404717687",
+      "osm_url": "https://www.openstreetmap.org/way/404717687",
+      "address": "Тальнівська вулиця 4 (Храм Успіння Пресвятої Богородиці)",
+      "style": "places.js custom sacred landmark",
+      "photo_url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Uspenie_Pozniaky_Kyiv.png",
+      "observed": "Cream masonry walls with arched gold-trimmed windows, dark blue roof base, 5 sky-blue onion domes (#1d78c2) and golden crosses."
+    },
+    {
+      "osm_id": "way/1373559951",
+      "osm_url": "https://www.openstreetmap.org/way/1373559951",
+      "address": "проспект Петра Григоренка 1-Г (McDonald's)",
+      "style": "places.js custom commercial landmark",
+      "page_url": "https://rau.ua/news/novyyi-mcdonalds-na-livomu-berezi-kyyeva/",
+      "observed": "Dark anthracite glazed lower body with ribbed warm wood-slat upper fascia and golden M arches."
+    },
+    {
+      "osm_id": "way/433138786",
+      "osm_url": "https://www.openstreetmap.org/way/433138786",
+      "address": "вулиця Олени Пчілки 3 (ЖК «Традиція»)",
+      "style": "tradytsiia-yellow-orange",
+      "page_url": "https://domik.ua/uk/novostroyki/zhk-tradiciya-kiyiv",
+      "alt_page_url": "https://lun.ua/new/kyiv/tradytsiia",
+      "photo_urls": [
+        "https://domik.ua/images/thumb/full/00005d95b484347ee77e.jpg"
+      ],
+      "observed": "Light off-white insulated towers accented with sunny yellow and orange vertical loggia stacks over a dark ground plinth (shared with Oleny Pchilky 3-V, 3-Д, 7)."
+    },
+    {
+      "osm_id": "way/62175609",
+      "osm_url": "https://www.openstreetmap.org/way/62175609",
+      "address": "Дніпровська набережна 19",
+      "style": "dniprovska-curved-sand",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-dniprovska-nab-19-109153.html",
+      "alt_page_url": "https://lun.ua/new/kyiv/dniprovska-naberezhna-st-19",
+      "photo_urls": [
+        "https://domik.ua/images/thumb/full/000061387cc616831aa9"
+      ],
+      "observed": "Curved honey-sand residential facade with warm taupe core bays and dark-brick stylized ground podium (shared with Dniprovska nab. 19-A, 19-V, 23, 25; companion Domik albums 19a-119953, 23-119892, 25-119338)."
+    },
+    {
+      "osm_id": "way/110342948",
+      "osm_url": "https://www.openstreetmap.org/way/110342948",
+      "address": "Урлівська вулиця 19-Б (Ліцей №329 «Логос»)",
+      "style": "civic-logos-school",
+      "page_url": "https://okna.ua/ua/prombudplast/photo-15198",
+      "observed": "Three-story rose-cream school building with slate-grey horizontal spandrel ribbons and terracotta courtyard wings."
+    },
+    {
+      "osm_id": "way/110342957",
+      "osm_url": "https://www.openstreetmap.org/way/110342957",
+      "address": "вулиця Анни Ахматової 46",
+      "style": "ktu-warm-sand",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-anni-ahmatovoyi-vul-46-119918.html",
+      "observed": "Warm sandy-cream insulated KTU facade with olive-taupe plinth (shared with Akhmatovoi 48 [105103], 50 [120764]; 41/43 [4539] use kt-olive-taupe, 47 [105082] uses ktu-stone-plaster)."
+    },
+    {
+      "osm_id": "way/110342942",
+      "osm_url": "https://www.openstreetmap.org/way/110342942",
+      "address": "вулиця Княжий Затон 16-А",
+      "style": "ktu-ivory-taupe",
+      "page_url": "https://domik.ua/uk/korysne/photoalbum/kiyiv-knyazhiy-zaton-vul-16a-114520.html",
+      "observed": "Cream-ivory KTU tower with muted stone-taupe bays (shared with Kniazhyi Zaton 16-Б, 16-В; adjacent Urlivska perimeter verified via Domik albums 3-105225, 18-7545, 9-121629, 11a-7561, 21b-101816, 23a-634589 and Zdolbunivska 3-93457, 5a-121410)."
     }
   ]
 }

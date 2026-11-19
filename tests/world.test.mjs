@@ -11,14 +11,21 @@ import { createTraversal } from '../src/player/traversal.js';
 const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
 await RAPIER.init();
 
-test('OSM data covers the planned district and preserves height provenance', () => {
+test('OSM data covers the expanded district and preserves height provenance', () => {
   assert.match(data.attribution, /OpenStreetMap/);
   assert.equal(data.sources.length, 5);
-  assert.ok(data.buildings.length > 1500);
+  const xs = data.boundary.map(([x]) => x), zs = data.boundary.map(([, z]) => z);
+  assert.ok(Math.max(...xs) - Math.min(...xs) >= 4800);
+  assert.ok(Math.max(...zs) - Math.min(...zs) >= 4000);
+  assert.ok(data.buildings.length > 3500);
   assert.ok(data.buildings.filter(b => b.priority === 1).length > 250);
   assert.ok(data.buildings.some(b => b.heightSource === 'assumed'));
   assert.ok(data.buildings.some(b => b.heightSource === 'levels' && b.height > 50));
-  assert.ok(data.roads.length > 1000 && data.paths.length > 500 && data.water.length > 0);
+  assert.ok(data.paths.length > 4500);
+  for (const street of ['Харківське шосе', 'вулиця Бориса Гмирі', 'проспект Павла Тичини']) {
+    assert.ok(data.roads.some(road => road.name === street), street);
+  }
+  assert.ok(data.water.some(lake => lake.name === 'Тельбін'));
   assert.deepEqual(lonLatToWorld(data.origin.lon, data.origin.lat, data.origin), [0, 0]);
   assert.ok(lonLatToWorld(data.origin.lon + 0.001, data.origin.lat, data.origin)[0] > 70);
   assert.ok(lonLatToWorld(data.origin.lon, data.origin.lat + 0.001, data.origin)[1] < -111);
@@ -82,6 +89,14 @@ test('city creates matching colliders and a safe spawn near Hryhorenka 12, then 
     assert.ok(facades.every(mesh=>mesh.visible), 'low detail keeps windows through textured facades');
     city.setQuality('high'); city.update(0,city.spawn);
     world.step();
+    for (const id of ['way/30172779', 'way/28220873']) {
+      const addedBuilding = city.buildings.find(b => b.id === id);
+      assert.ok(addedBuilding, `expanded district includes ${id}`);
+      const { x, z } = addedBuilding.center;
+      const roofRay = new RAPIER.Ray({ x, y: addedBuilding.height + 5, z }, { x: 0, y: -1, z: 0 });
+      const roofHit = world.castRay(roofRay, 6, true);
+      assert.equal(city.colliderBuildings.get(roofHit?.collider.handle), addedBuilding);
+    }
     const ray = new RAPIER.Ray({ x: city.spawn.x, y: city.spawn.y, z: city.spawn.z }, { x: 0, y: -1, z: 0 });
     const hit = world.castRay(ray, 2, true);
     assert.ok(hit && !city.colliderBuildings.has(hit.collider.handle), 'spawn must be above ground');

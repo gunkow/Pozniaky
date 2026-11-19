@@ -129,3 +129,64 @@ test('wall normals work for reversed outlines and courtyard holes', () => {
   assert.ok(courtyard>0);
   facades.dispose();
 });
+
+test('expanded P1 + P2 perimeter district styles and unfinished Priozernyi integrate cleanly', () => {
+  const mappedIds = Object.keys(BUILDING_STYLES);
+  assert.ok(mappedIds.length >= 173, `expected >=173 mapped buildings, got ${mappedIds.length}`);
+  for (const styleKey of [
+    'urlivska-slate-blue',
+    'pozniaky2-lime-ochre',
+    'akhmatovoi-cobalt-beige',
+    'unfinished-priozernyi',
+    'korona-silver-tower',
+    'abrikos-scanroc',
+    'pozniaky8-espresso',
+    'kindergarten-pastel',
+    'civic-clinic-stone',
+    'office-beige-glass',
+    'tradytsiia-yellow-orange',
+    'dniprovska-curved-sand',
+    'civic-logos-school',
+  ]) {
+    assert.ok(FACADE_STYLES[styleKey], `missing style ${styleKey}`);
+  }
+  assert.equal(BUILDING_STYLES['way/433138786'], 'tradytsiia-yellow-orange');
+  assert.equal(BUILDING_STYLES['way/62175609'], 'dniprovska-curved-sand');
+  assert.equal(BUILDING_STYLES['way/110342948'], 'civic-logos-school');
+  const mappedBuildings = data.buildings.filter(b => BUILDING_STYLES[b.id]).map(b => ({ ...b, footprint: b.points }));
+  assert.equal(mappedBuildings.length, mappedIds.length, 'every BUILDING_STYLES id exists in poz.json');
+
+  const scene = new THREE.Scene();
+  const facades = createLandmarkFacades({ scene, buildings: mappedBuildings });
+  assert.ok(facades.group.children.length >= mappedIds.length && facades.group.children.length <= mappedIds.length * 2);
+
+  const matrix = new THREE.Matrix4(), pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scale = new THREE.Vector3();
+  for (const b of mappedBuildings) {
+    const meshes = facades.group.children.filter(m => m.userData.buildingId === b.id);
+    assert.ok(meshes.length >= 1 && meshes.length <= 2, `${b.id} produces 1..2 facade meshes`);
+    assert.ok(meshes.some(m => m.name === 'landmark facade'), `${b.id} has permanent facade batch`);
+    assert.ok(meshes.reduce((s, m) => s + m.count, 0) < 16000, `${b.id} stays within instance budget`);
+    const rings = [b.footprint, ...(b.holes || [])];
+    const isPriozernyi = b.id === 'way/133887298';
+    for (const mesh of meshes) {
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        matrix.decompose(pos, rot, scale);
+        const dist = Math.min(...rings.flatMap(r => r.map((p, j) => segmentDistance([pos.x, pos.z], p, r[(j + 1) % r.length]))));
+        assert.ok(dist < 0.56, `${b.id} stays on OSM wall/hole: ${dist}`);
+        assert.ok(pos.y - scale.y / 2 >= -1e-4 && pos.y + scale.y / 2 <= b.height + 1e-4, `${b.id} within height`);
+        const n = new THREE.Vector3(0, 0, 1).applyQuaternion(rot);
+        const outPt = [pos.x + n.x * 0.4, pos.z + n.z * 0.4];
+        const hole = (b.holes || []).find(h => inRing([pos.x, pos.z], h));
+        if (hole) assert.ok(inRing(outPt, hole), `${b.id} courtyard faces inside hole`);
+        else assert.ok(!inRing(outPt, b.footprint), `${b.id} exterior faces outside footprint`);
+        if (isPriozernyi) {
+          assert.ok(!(scale.z > 0.0265 && scale.z < 0.034), `Priozernyi dark voids must not trigger night glow depth: ${scale.z}`);
+        }
+      }
+    }
+  }
+  facades.dispose();
+  assert.equal(scene.children.length, 0);
+});
+

@@ -5,7 +5,15 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createCity } from '../src/world/city.js';
 import { createLandmarkFacades } from '../src/world/facades.js';
-import { buildingNightScale, encodeWindowNightScale, lightingMix } from '../src/world/window-lighting.js';
+import {
+  HOUSE_MESSAGES,
+  attachWindowGlowShader,
+  buildingNightScale,
+  createPanopticonController,
+  encodeWindowMessage,
+  encodeWindowNightScale,
+  lightingMix,
+} from '../src/world/window-lighting.js';
 
 const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
 await RAPIER.init();
@@ -109,5 +117,85 @@ test('city night lighting drives P1 windows, farFacades emissiveMap, and landmar
   } finally {
     globalThis.fetch = oldFetch;
     world.free();
+  }
+});
+
+test('all house window messages and stamps encode cleanly into the bitmap font', () => {
+  for (const [group, items] of Object.entries(HOUSE_MESSAGES)) {
+    for (const entry of items) {
+      const encoded = encodeWindowMessage(entry);
+      assert.ok(encoded.width >= 3 && encoded.width <= 250, `${group} entry width in range`);
+      assert.ok(encoded.litPixels >= 5, `${group} entry lights up pixels`);
+      assert.equal(encoded.height, Array.isArray(entry) && entry.length > 1 ? 11 : 5);
+    }
+  }
+});
+
+test('talking windows scroll marquee under direct gaze, pick contextual lines, and fit 2-row stamps', () => {
+  const uniforms = {
+    uPanopticonOrigin: { value: new THREE.Vector3() },
+    uPanopticonAxis: { value: new THREE.Vector2() },
+    uPanopticonNormal: { value: new THREE.Vector2() },
+    uPanopticonStep: { value: new THREE.Vector2() },
+    uPanopticonBounds: { value: new THREE.Vector4() },
+    uPanopticonScroll: { value: new THREE.Vector3() },
+    uPanopticonBitmap: { value: null },
+  };
+  const tower = {
+    id: 'tower-25',
+    building: 'apartments',
+    height: 77.5,
+    center: new THREE.Vector3(0, 0, 80),
+    footprint: [[-25, 72], [25, 72], [25, 88], [-25, 88]],
+  };
+  // rng = 0.5 selects marquee (> 0.28) and contextual category (< 0.72)
+  const ctrl = createPanopticonController([tower], [uniforms], () => true, () => 0.5);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  camera.position.set(0, 25, 0);
+  camera.lookAt(0, 40, 80);
+  camera.updateMatrixWorld();
+
+  const playerState = { position: new THREE.Vector3(0, 25, 0), mode: 'wallclimb', patrolPhase: 'off', fishCaught: 0 };
+  for (let i = 0; i < 60; i++) ctrl.update(1 / 60, playerState, camera, 0, 0, 0);
+  const st1 = ctrl.getState();
+  assert.equal(st1.towerId, 'tower-25');
+  assert.equal(st1.mode, 'marquee');
+  assert.equal(st1.category, 'parkour');
+  assert.ok(HOUSE_MESSAGES.parkour.includes(st1.text), 'wallclimb picks parkour message');
+  assert.ok(uniforms.uPanopticonScroll.value.z > 0.85, 'direct gaze keeps display bright and readable');
+  assert.ok(uniforms.uPanopticonAxis.value.x < -0.9, 'text axis points to viewer right so glyphs are unmirrored');
+
+  const startScroll = uniforms.uPanopticonScroll.value.x;
+  for (let i = 0; i < 60; i++) ctrl.update(1 / 60, playerState, camera, 0, 0, 0);
+  assert.ok([5, 6].includes(uniforms.uPanopticonScroll.value.x - startScroll), 'marquee advances in whole window columns');
+
+  // Catching a fish finishes the active phrase and switches to a fish message
+  playerState.fishCaught = 1;
+  playerState.mode = 'ground';
+  for (let i = 0; i < 120; i++) ctrl.update(1 / 60, playerState, camera, 0, 0, 0);
+  assert.equal(ctrl.getState().category, 'fish');
+  assert.ok(HOUSE_MESSAGES.fish.includes(ctrl.getState().text));
+
+  // rng = 0.1 selects a 2-row stamp (< 0.28) on tall >= 17-floor towers
+  const stampCtrl = createPanopticonController([tower], [uniforms], () => true, () => 0.1);
+  for (let i = 0; i < 60; i++) stampCtrl.update(1 / 60, { position: new THREE.Vector3(0, 2, 0), mode: 'ground' }, camera, 0, 0, 0);
+  assert.equal(stampCtrl.getState().mode, 'stamp');
+  assert.equal(uniforms.uPanopticonScroll.value.y, 11, '2-row stamp spans 11 bitmap rows');
+});
+
+test('window glow shader samples one bitmap column per window in the vertex shader', () => {
+  for (const mode of ['landmark', 'city-window', 'city-balcony']) {
+    const mat = new THREE.MeshStandardMaterial();
+    attachWindowGlowShader(mat, mode);
+    const shader = {
+      uniforms: {},
+      vertexShader: '#include <common>\n#include <begin_vertex>',
+      fragmentShader: '#include <common>\n#include <color_fragment>\n#include <emissivemap_fragment>',
+    };
+    mat.onBeforeCompile(shader);
+    assert.match(shader.vertexShader, /float colIdx = floor\(gx \+ uPanopticonScroll.x \+ 0\.001\);/);
+    assert.match(shader.vertexShader, /texture2D\(uPanopticonBitmap, uv\)/);
+    assert.doesNotMatch(shader.fragmentShader, /uPanopticonBitmap/);
+    mat.dispose();
   }
 });
