@@ -355,6 +355,10 @@ async function boot() {
           if (payload?.shake > 0) follow?.addShake?.(payload.shake);
         }
         else if (type === 'droneHit') { sound.droneHit(); hud.signal('droneHit', payload); }
+        else if (type === 'tramWhip') {
+          sound.tramWhip(payload.phase);
+          if (payload.phase === 'throw') follow.addShake(.68);
+        }
         else if (type === 'droneCast') sound.fishCast?.(payload?.character || character);
         else if (type === 'droneHook') sound.fishBite?.();
         else if (type === 'droneKill') { sound.droneKilled(payload?.missileEarned); hud.signal('droneKill', payload, camera); }

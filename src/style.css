@@ -77,6 +77,8 @@
 .seeker-lock.is-armed i{border-color:#73ffbe;box-shadow:0 0 16px #4ef2a4aa;animation:pulse-alert .55s ease-in-out infinite}
 .seeker-lock b{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:#0e2634db;color:#e7f7ef;border:1px solid #ffffff30;text-shadow:none;white-space:nowrap}
 .seeker-lock.is-armed b{color:#86ffc6;border-color:#5ef2a885}
+.seeker-lock.is-whip i{border-color:#b0f0ff;box-shadow:0 0 14px #42bdffab}
+.seeker-lock.is-whip b{color:#b0f0ff;border-color:#42bdff85}
 .jar-pips,.jar-arrows{position:absolute;inset:0;pointer-events:none}
 .jar-pip{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px}
 .jar-pip[hidden]{display:none}

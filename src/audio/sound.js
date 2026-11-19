@@ -78,6 +78,15 @@ export function createSound() {
       tone(880, .75, .065, 'triangle');
       tone(1874, .33, .025);
     },
+    tramWhip(phase) {
+      if (phase === 'hook') {
+        tone(420, .21, .09, 'sawtooth', 810);
+        burst(.14, .1, 'bandpass', 2300, 1.3);
+      } else {
+        burst(.24, .32, 'highpass', 1250);
+        tone(162, .26, .18, 'triangle', 48);
+      }
+    },
     async start() {
       if (!context) {
         context = new AudioContext();

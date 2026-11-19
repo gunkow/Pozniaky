@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundClear, inRing, segmentDistance } from '../life/routes.js';
+import { createTramWhipEffect } from './tram-whip.js';
 
 export const DAY_DURATION = 75;
 export const DUSK_DEPLOY_LEAD = 16;
@@ -38,6 +39,11 @@ const SPIN_RADIUS_BASE = 11;
 const SPIN_OMEGA_BASE = 2.75;
 const SPIN_DESCENT_BASE = 7.5;
 const TURRET_HEIGHT = 18;
+const TRAM_WHIP_REACH = 285;
+const TRAM_WHIP_CONE = Math.cos(THREE.MathUtils.degToRad(25));
+const TRAM_WHIP_HOLD = .2;
+const TRAM_WHIP_RETRACT = .14;
+const TRAM_WHIP_COOLDOWN = 2;
 
 export function computePlayerMass(scale = 1) {
   return Math.pow(2, Math.log(Math.max(0.05, scale)) / LOG_DEER_SCALE);
@@ -1355,6 +1361,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       speed: 26,
       diving: false,
       falling: false,
+      tramThrown: false,
       smokeTimer: 0,
       phase: 0,
       inertiaTimer: 0,
@@ -1458,6 +1465,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
 
   const tallObstacles = (city.buildings || []).filter(b => b.height >= 20 && b.footprint?.length >= 3);
   let lineOwner = null, lineDrone = null, lineLmbDown = false;
+  let tramWhip = null, tramTarget = null, tramCooldown = 0, tramEffect = null;
+  const tramReleasePoint = new THREE.Vector3(), tramImpactPoint = new THREE.Vector3();
 
   function releaseHookedDrone(line, drone) {
     if (!drone?.active || !line) return;
@@ -1531,6 +1540,85 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     lineDrone = null;
   }
 
+  function aimTramWhip(state, camera, pressed) {
+    if (tramWhip || tramCooldown > 0 || state.knockbackImpulse) return;
+    const origin = state.tram.pantograph;
+    const eye = camera?.userData?.followActive ? camera.position : origin;
+    const yaw = input.yaw, pitch = input.pitch;
+    const aim = tmpM1.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    let nearest = TRAM_WHIP_REACH ** 2;
+    for (const drone of drones) {
+      if (!drone.active || drone.falling) continue;
+      const dist = drone.pos.distanceToSquared(origin);
+      if (dist < 6 ** 2 || dist > nearest) continue;
+      if (tmpM2.subVectors(drone.pos, eye).normalize().dot(aim) < TRAM_WHIP_CONE) continue;
+      if (castDroneObstacleImpact(origin, drone.pos)) continue;
+      nearest = dist;
+      tramTarget = drone;
+    }
+    if (!pressed || !tramTarget) return;
+    tramWhip = { owner: state, tram: state.tram, target: tramTarget, age: 0, released: false };
+    tramCooldown = TRAM_WHIP_COOLDOWN;
+    tramEffect ??= createTramWhipEffect(group);
+    spawnSparks(tramTarget.pos, null, '#9beaff');
+    onEvent('tramWhip', { phase: 'hook' });
+  }
+
+  function updateTramWhip(dt, state) {
+    tramCooldown = Math.max(0, tramCooldown - dt);
+    if (!tramWhip) return;
+    const { owner, tram, target } = tramWhip;
+    if (owner !== state || tram !== state.tram || state.knockbackImpulse ||
+        (!tramWhip.released && !target.active)) {
+      tramWhip = null;
+      tramEffect.hide();
+      return;
+    }
+    tramWhip.age += dt;
+    if (!tramWhip.released && tramWhip.age >= TRAM_WHIP_HOLD) {
+      tramWhip.released = true;
+      tramReleasePoint.copy(target.pos);
+      const yaw = input.yaw + (Math.random() - .5) * 1.4;
+      const dive = .42 + Math.random() * .36;
+      target.vel.set(Math.sin(yaw) * Math.cos(dive), -Math.sin(dive), Math.cos(yaw) * Math.cos(dive))
+        .multiplyScalar(102 + Math.random() * 26);
+      target.tramThrown = target.falling = true;
+      target.diving = false;
+      target.inertiaTimer = 0;
+      target.smokeTimer = 0;
+      spawnSparks(target.pos, null, '#a5eeff');
+      onEvent('tramWhip', { phase: 'throw' });
+    }
+    if (tramWhip.age >= TRAM_WHIP_HOLD + TRAM_WHIP_RETRACT) {
+      tramWhip = null;
+      tramEffect.hide();
+    }
+  }
+
+  function resolveTramImpact(drone, from, impact, state) {
+    let fraction = impact?.time_of_impact ?? 1;
+    const groundHit = drone.pos.y <= 1.2;
+    if (groundHit && from.y > 1.2) fraction = Math.min(fraction, (from.y - 1.2) / (from.y - drone.pos.y));
+    tramImpactPoint.copy(from).lerp(drone.pos, fraction);
+    let chained = null, nearest = Infinity;
+    for (const other of drones) {
+      if (other === drone || !other.active || other.falling) continue;
+      const dist = from.distanceToSquared(other.pos);
+      if (dist >= nearest || !segmentSphereHit(from, tramImpactPoint, other.pos, DRONE_HIT_RADIUS)) continue;
+      chained = other;
+      nearest = dist;
+    }
+    if (!chained && !impact && !groundHit) return;
+    if (chained) {
+      const segment = tmpM1.subVectors(tramImpactPoint, from);
+      const t = tmpM2.subVectors(chained.pos, from).dot(segment) / Math.max(segment.lengthSq(), 1e-6);
+      tramImpactPoint.copy(from).addScaledVector(segment, THREE.MathUtils.clamp(t, 0, 1));
+    }
+    drone.pos.copy(tramImpactPoint);
+    killDrone(drone, state, 'tram-whip');
+    if (chained) killDrone(chained, state, 'tram-chain');
+  }
+
   function beforeStep(dt, player, camera) {
     lastPlayerCollider = player?.collider || null;
     lastPlayerBody = player?.body || null;
@@ -1542,7 +1630,13 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     state.droneAim = null;
     state.droneAimNear = false;
     if (!held) state.droneCastHeld = false;
-    if (state.turret || state.tram || state.grabbed || state.anchor || state.pneumatic || state.milking || state.ragdoll ||
+    tramTarget = null;
+    if (state.tram) {
+      clearDroneLine();
+      aimTramWhip(state, camera, pressed);
+      return;
+    }
+    if (state.turret || state.grabbed || state.anchor || state.pneumatic || state.milking || state.ragdoll ||
         state.knockbackImpulse || ['wallclimb', 'wallrun', 'mantle', 'vault', 'knockback', 'fall', 'drive'].includes(state.mode) || state.fishingAnchor) {
       clearDroneLine();
       return;
@@ -2382,6 +2476,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     drone.speed = 24 + Math.min(5, wave * 1.1) + Math.random() * 4;
     drone.diving = false;
     drone.falling = false;
+    drone.tramThrown = false;
     drone.smokeTimer = 0;
     drone.phase = Math.random() * Math.PI * 2;
     drone.inertiaTimer = 0;
@@ -2472,6 +2567,11 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   function killDrone(hitDrone, playerState, source = 'gun') {
     if (!hitDrone.active) return;
     if (hitDrone === lineDrone) retractDroneLine(false);
+    if (hitDrone === tramTarget) tramTarget = null;
+    if (hitDrone === tramWhip?.target && !tramWhip.released) {
+      tramWhip = null;
+      tramEffect.hide();
+    }
     hitDrone.active = false;
     hitDrone.inertiaTimer = 0;
     hitDrone.inertiaMax = 0;
@@ -2489,12 +2589,14 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     const isMissile = source === 'missile';
     const isGiant = source === 'giant';
     const isFishing = source === 'fishing';
-    spawnSparks(hitDrone.pos, null, isMissile ? '#5ef2a8' : '#4cf596');
-    spawnExplosion(hitDrone.pos, isMissile ? 1.45 : isFishing ? 1.2 : 1.0, 'kill');
+    const isWhip = source === 'tram-whip';
+    spawnSparks(hitDrone.pos, null, isWhip ? '#9cefff' : isMissile ? '#5ef2a8' : '#4cf596');
+    spawnExplosion(hitDrone.pos, isWhip ? 1.9 : isMissile ? 1.45 : isFishing ? 1.2 : 1.0, isWhip ? 'impact' : 'kill');
+    if (isWhip) spawnShockRing(hitDrone.pos, lastPlayerPos, 1.8, '#73caff');
     if (!isGiant) {
-      const blastRadius = isFishing ? BLAST_KNOCKBACK_RADIUS : KILL_BLAST_KNOCKBACK_RADIUS;
-      const blastHoriz = isFishing ? 21 : 17;
-      const blastUp = isFishing ? 12 : 10;
+      const blastRadius = isWhip ? 22 : isFishing ? BLAST_KNOCKBACK_RADIUS : KILL_BLAST_KNOCKBACK_RADIUS;
+      const blastHoriz = isWhip ? 28 : isFishing ? 21 : 17;
+      const blastUp = isWhip ? 14 : isFishing ? 12 : 10;
       applyBlastKnockback(playerState, hitDrone.pos, blastRadius, blastHoriz, blastUp, hitDrone.vel, false);
     }
     onEvent('droneKill', {
@@ -2511,7 +2613,11 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     });
     const killMsg = isMissile
       ? `«Мавік» перехопив «Шахед»! (${waveShotDown}/${waveTotal})`
-      : source === 'fishing'
+      : source === 'tram-chain'
+        ? `Подвійне збиття електрохлистом! (${waveShotDown}/${waveTotal})`
+      : isWhip
+        ? `Електрохлист збив «Шахед»! (${waveShotDown}/${waveTotal})`
+      : isFishing
         ? `Виловлено з неба! (${waveShotDown}/${waveTotal})`
       : isGiant
         ? `Збито голіруч у польоті! (${waveShotDown}/${waveTotal})`
@@ -2861,6 +2967,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
 
     const playerPos = playerState?.position || spawn;
     lastPlayerPos.copy(playerPos);
+    updateTramWhip(dt, playerState);
     handLaunchAllowed = canHandLaunchState(playerState);
     if (playerState?.mavicLaunch) {
       playerState.mavicLaunch.timer -= dt;
@@ -3177,9 +3284,10 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
 
       const line = d === lineDrone ? lineOwner?.droneLine : null;
       const hooked = line?.phase === 'tow' || line?.phase === 'reel';
+      const caughtByWhip = d === tramWhip?.target && !tramWhip.released;
 
       // Keep clear of tall building roofs during normal undisturbed autopilot flight
-      if (!hooked && !d.falling && (d.inertiaTimer || 0) <= 0 && (!d.diving || distToGoal > 26)) {
+      if (!caughtByWhip && !hooked && !d.falling && (d.inertiaTimer || 0) <= 0 && (!d.diving || distToGoal > 26)) {
         for (const b of tallObstacles) {
           if (Math.abs(b.center.x - d.pos.x) > 85 || Math.abs(b.center.z - d.pos.z) > 85) continue;
           if (d.pos.y < b.height + 10 && (
@@ -3194,7 +3302,11 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       }
 
       const desiredVel = tmpDir.multiplyScalar(desiredSpeed);
-      if (d.falling) {
+      if (caughtByWhip) {
+        d.diving = false;
+        d.vel.multiplyScalar(Math.exp(-dt * 16));
+        d.vel.addScaledVector(tmpM1.subVectors(tramWhip.tram.pantograph, d.pos).normalize(), 22 * dt);
+      } else if (d.falling) {
         d.vel.y -= 40 * dt;
       } else if (hooked) {
         d.diving = false;
@@ -3279,16 +3391,17 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         d.visual.root.lookAt(tmpA);
       }
       if (d.falling) d.visual.root.rotateZ(elapsed * 7 + d.phase);
+      else if (caughtByWhip) d.visual.root.rotateZ(Math.sin(elapsed * 70) * .3);
       else if (hooked) d.visual.root.rotateZ(Math.sin(line.time * 19) * 0.32);
       else if (d.inertiaTimer > 0 && d.inertiaMax > 0) {
         const inertiaFrac = d.inertiaTimer / d.inertiaMax;
         const rollAmp = Math.min(1.4, (0.45 + 0.65 * (d.instability || 0)) * inertiaFrac);
         d.visual.root.rotateZ(Math.sin(d.wobblePhase || elapsed * 8) * rollAmp);
       }
-      d.visual.prop.rotation.z += dt * (d.falling ? 9 : d.diving ? 58 : 42);
+      d.visual.prop.rotation.z += dt * (caughtByWhip ? 4 : d.falling ? 9 : d.diving ? 58 : 42);
       const strobeFreq = d.diving ? 14 : 8;
-      d.visual.strobe.visible = Math.sin(elapsed * strobeFreq + d.phase) > 0.15;
-      d.visual.exhaustMat.opacity = 0.55 + 0.3 * Math.sin(elapsed * 24 + d.phase);
+      d.visual.strobe.visible = caughtByWhip || Math.sin(elapsed * strobeFreq + d.phase) > 0.15;
+      d.visual.exhaustMat.opacity = caughtByWhip || d.tramThrown ? 0 : 0.55 + 0.3 * Math.sin(elapsed * 24 + d.phase);
 
       // Damaged or destabilized smoke trail
       if (d.hp < d.maxHp || d.inertiaTimer > 0.25) {
@@ -3320,11 +3433,22 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         nearestDroneDiving = d.diving;
       }
 
-      if (d.falling || hooked) {
+      if (d.tramThrown || caughtByWhip || d.falling || hooked) {
         const impact = castDroneObstacleImpact(tmpPrev, d.pos);
-        if (impact || d.pos.y <= 1.2) {
+        if (d.tramThrown) {
+          d.smokeTimer -= dt;
+          if (d.smokeTimer <= 0) {
+            d.smokeTimer = .025;
+            const drift = tmpA.copy(d.vel).multiplyScalar(.06);
+            spawnSmoke(d.pos, drift, 1.3, 5.6, .85, '#83adbf', '#273045', .54, 1.3, 1.7);
+            spawnFire(d.pos, drift, .68, 2.8, .29, .95, 6, 0, '#f1fcff', '#45d7ff', '#3656ff');
+            spawnSpark(d.pos, tmpB.set((Math.random() - .5) * 9, 2, (Math.random() - .5) * 9),
+              .78, .33, '#e3fbff', '#3786ff', 5);
+          }
+          resolveTramImpact(d, tmpPrev, impact, playerState);
+        } else if (impact || d.pos.y <= 1.2) {
           if (impact) d.pos.copy(tmpPrev).lerp(d.pos, impact.time_of_impact);
-          killDrone(d, playerState, 'fishing');
+          killDrone(d, playerState, caughtByWhip ? 'tram-whip' : 'fishing');
         }
         continue;
       }
@@ -3412,6 +3536,14 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
             : '\u0412\u0438\u0431\u0443\u0445\u043e\u0432\u0430 \u0445\u0432\u0438\u043b\u044f \u0432\u0456\u0434\u043a\u0438\u043d\u0443\u043b\u0430 \u0442\u0435\u0431\u0435!');
         }
       }
+    }
+
+    if (tramWhip) {
+      const { age, target, tram, released } = tramWhip;
+      const reach = released
+        ? 1 - smoothstep(TRAM_WHIP_HOLD, TRAM_WHIP_HOLD + TRAM_WHIP_RETRACT, age)
+        : smoothstep(0, .08, age);
+      tramEffect.draw(tram.pantograph, released ? tramReleasePoint : target.pos, reach, elapsed);
     }
 
     // Update bullets & swept collisions
@@ -3907,7 +4039,16 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         nearestMavicSpeed = m.speed;
       }
     }
+    const whipTarget = tramWhip && !tramWhip.released ? tramWhip.target : tramTarget;
     return {
+      tramWhip: {
+        holding: !!(tramWhip && !tramWhip.released),
+        cooldown: tramCooldown,
+        target: whipTarget?.active ? {
+          x: whipTarget.pos.x, y: whipTarget.pos.y, z: whipTarget.pos.z,
+          dist: Math.round(whipTarget.pos.distanceTo(listenerPos)),
+        } : null,
+      },
       phase,
       phaseTimer,
       dayRemaining: phase === 'day' ? Math.max(0, DAY_DURATION - phaseTimer) : 0,
@@ -3999,6 +4140,9 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   }
 
   function resetPlayer(playerState) {
+    tramWhip = tramTarget = null;
+    tramCooldown = 0;
+    tramEffect?.hide();
     clearDroneLine(false);
     lineLmbDown = false;
     if (playerState) {
@@ -4018,6 +4162,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   }
 
   function dispose() {
+    tramEffect?.dispose();
     clearDroneLine(false);
     lastPlayerCollider = null;
     lastPlayerBody = null;

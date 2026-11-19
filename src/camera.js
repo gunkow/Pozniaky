@@ -87,10 +87,12 @@ export function createFollowCamera(camera, world, RAPIER, input) {
         target.x -= Math.sin(tram.heading) * 5;
         target.z -= Math.cos(tram.heading) * 5;
         target.y += 2;
-        desired.copy(target).addScaledVector(look, -(14 + input.zoom * .8));
-        desired.x -= Math.cos(input.yaw) * 12;
-        desired.z += Math.sin(input.yaw) * 12;
-        desired.y += 5;
+        desired.copy(target).addScaledVector(look, -(20 + input.zoom * .9));
+        desired.x -= Math.cos(input.yaw) * 8;
+        desired.z += Math.sin(input.yaw) * 8;
+        desired.y += 3.2;
+        desired.x += Math.sin(shakeClock * 47) * explosionShake * .28;
+        desired.y += Math.cos(shakeClock * 53) * explosionShake * .32;
       } else {
         const desiredYOffset = (state.ragdoll ? 0.35 : state.mode === 'fall' ? 0.85 : (1.45 - landing)) * s;
         targetYOffset = initialized
@@ -136,7 +138,6 @@ export function createFollowCamera(camera, world, RAPIER, input) {
         const obstruction = world.castShape(target,rotation,segment,clearance,0,length,false,undefined,undefined,collider,body);
         if (obstruction) camera.position.copy(target).addScaledVector(segment, Math.max(0, obstruction.time_of_impact - 0.04));
       }
-      if (tram) look.subVectors(target, camera.position).normalize();
       if (milkView > 0) look.lerp(milkEye.subVectors(milkFocus, camera.position).normalize(), milkView).normalize();
       camera.lookAt(target.copy(camera.position).add(look));
       camera.userData.followActive = true;

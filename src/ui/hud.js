@@ -98,12 +98,18 @@ function formatScale(scale = 1) {
 export function actionHints(state, interaction = '', character = 'hero', defense = null) {
   const actions = state?.actions;
   const items = [];
-  if (state?.mode === 'tram') return [
-    { id: 'tram-speed', key: 'W / S', label: 'Газ / гальмо', featured: false },
-    { id: 'tram-turn', key: 'A / D', label: 'Поворот', featured: false },
-    { id: 'tram-altitude', key: 'Space / C', label: 'Вище / нижче', featured: false },
-    { id: 'tram-exit', key: 'E', label: 'Зістрибнути', featured: true },
-  ];
+  if (state?.mode === 'tram') {
+    const whip = defense?.tramWhip;
+    const label = whip?.holding ? 'Хлист тримає ціль'
+      : whip?.cooldown > 0 ? `Перезарядка · ${Math.ceil(whip.cooldown)} с` : 'Електрохлист';
+    return [
+      { id: 'tram-whip', key: 'ЛКМ', label, featured: !!whip?.target },
+      { id: 'tram-speed', key: 'W / S', label: 'Газ / гальмо', featured: false },
+      { id: 'tram-turn', key: 'A / D', label: 'Поворот', featured: false },
+      { id: 'tram-altitude', key: 'Space / C', label: 'Вище / нижче', featured: false },
+      { id: 'tram-exit', key: 'E', label: 'Зістрибнути', featured: true },
+    ];
+  }
   if (state?.mode === 'turret') {
     const missiles = Math.max(0, state?.turret?.missiles ?? defense?.missiles ?? 0);
     items.push({ id: 'turret-fire', key: 'ЛКМ', label: 'Кулемет (черги)', featured: true });
@@ -866,23 +872,24 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     }
     for (let i = droneArrowIdx; i < droneArrowPool.length; i++) droneArrowPool[i].hidden = true;
 
-    // Mavic locked-target reticle when a Shahed enters the seeker cone (on turret or night hand-launch ready)
+    // Preview the active weapon's target in the same HUD bracket.
     const mounted = defense?.mounted;
     const seekerLock = $('seeker-lock');
     const hasMissiles = (mounted ? mounted.missiles : defense?.missiles) > 0;
     const handLockReady = !mounted && defense?.phase === 'night' && defense?.canHandLaunch !== false && hasMissiles;
-    if ((mounted || handLockReady) && camera && defense.lockedDrone) {
-      const locked = defense.lockedDrone;
+    const whipLock = state.tram ? defense?.tramWhip?.target : null;
+    const locked = state.tram ? whipLock : (mounted || handLockReady) && defense?.lockedDrone;
+    if (camera && locked) {
       const lp = state.position.clone().set(locked.x, locked.y, locked.z).project(camera);
       const lockVis = lp.z > -1 && lp.z < 1 && Math.abs(lp.x) < 0.96 && Math.abs(lp.y) < 0.94;
       seekerLock.hidden = !lockVis;
       if (lockVis) {
-        seekerLock.classList.toggle('is-armed', hasMissiles);
+        seekerLock.classList.toggle('is-armed', !whipLock && hasMissiles);
+        seekerLock.classList.toggle('is-whip', !!whipLock);
         seekerLock.style.left = `${(lp.x + 1) * 50}%`;
         seekerLock.style.top = `${(1 - lp.y) * 50}%`;
-        $('seeker-dist').textContent = hasMissiles
-          ? `ЗАХВАТ · ${locked.dist || 0} м`
-          : `${locked.dist || 0} м`;
+        const distance = `${locked.dist || 0} м`;
+        $('seeker-dist').textContent = whipLock ? `ХЛИСТ · ${distance}` : hasMissiles ? `ЗАХВАТ · ${distance}` : distance;
       }
     } else {
       seekerLock.hidden = true;

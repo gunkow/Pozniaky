@@ -471,3 +471,113 @@ test('all three characters (lera, hero, boxer) hook, tow, spin, and bring down S
   }
 });
 
+
+function mountTramFixture(env) {
+  const { camera, city, input, player } = env;
+  const seat = new THREE.Vector3(0, 74, 0);
+  player.reset(seat.clone().add(new THREE.Vector3(0, 1.05, 0)));
+  player.state.mode = 'tram';
+  city.skyTram = player.state.tram = {
+    seat, heading: 0, velocity: new THREE.Vector3(), anchors: new Map(), group: { visible: false },
+    pantograph: seat.clone().add(new THREE.Vector3(0, 2, 0)),
+  };
+  camera.position.set(-8, 82, -30);
+  input.yaw = 0;
+  input.pitch = 0;
+}
+
+function placeWhipDrone(drone, x, y, z, speed = 0) {
+  drone.active = drone.visual.root.visible = true;
+  drone.falling = drone.tramThrown = false;
+  drone.pos.set(x, y, z);
+  drone.vel.set(speed, 0, 0);
+  drone.waypoint.set(600, y, z);
+  drone.speed = speed;
+}
+
+test('the tram whip locks a visible target, stalls and throws it, and credits the world impact once', () => {
+  const env = setup();
+  const { defense, drone, events, input, step, scene } = env;
+  try {
+    mountTramFixture(env);
+    placeWhipDrone(drone, 0, 76, 105, 22);
+    placeWhipDrone(defense.drones[1], 85, 76, 25); // nearer, outside the aim cone
+    placeWhipDrone(defense.drones[2], 0, 76, 293); // beyond the wire
+    env.world.createCollider(RAPIER.ColliderDesc.cuboid(4, 12, 2).setTranslation(-5, 76, 44));
+    placeWhipDrone(defense.drones[3], -8, 76, 82); // nearer, occluded by the wall
+    env.world.step();
+    step();
+    assert.equal(defense.getState().tramWhip.target?.z, 105);
+    input.buttons.add(0);
+    step(6);
+    assert.equal(defense.getState().tramWhip.holding, true);
+    assert.ok(scene.getObjectByName('Трамвай · електрохлист').visible);
+    assert.ok(drone.vel.length() < 8, 'the wire arrests its flight before release');
+    assert.equal(drone.falling, false);
+    input.buttons.delete(0);
+    step(8);
+    assert.equal(drone.tramThrown, true);
+    assert.ok(drone.active && drone.vel.length() > 100 && drone.vel.y < -30);
+    assert.deepEqual(events.filter(e => e.type === 'tramWhip').map(e => e.payload.phase), ['hook', 'throw']);
+    assert.ok(defense.getState().tramWhip.cooldown > 1.7);
+    const hint = actionHints(env.player.state, '', 'lera', defense.getState()).find(h => h.id === 'tram-whip');
+    assert.match(hint.label, /Перезарядка/);
+
+    const obstacle = drone.pos.clone().addScaledVector(drone.vel, .35);
+    env.world.createCollider(RAPIER.ColliderDesc.cuboid(9, 9, 9).setTranslation(...obstacle.toArray()));
+    env.world.step();
+    input.buttons.add(0);
+    step(105);
+    const shot = events.filter(e => e.type === 'droneKill' && e.payload.source === 'tram-whip');
+    assert.equal(shot.length, 1);
+    assert.ok(obstacle.distanceTo(shot[0].payload.pos) < 16, 'the throw detonates at the solid obstacle');
+    assert.equal(drone.active, false);
+    assert.equal(scene.getObjectByName('Трамвай · електрохлист').visible, false);
+    placeWhipDrone(defense.drones[1], 0, 76, 110);
+    step(12);
+    assert.equal(defense.getState().tramWhip.cooldown, 0);
+    assert.equal(events.filter(e => e.type === 'tramWhip' && e.payload.phase === 'hook').length, 1);
+    input.buttons.delete(0);
+    step();
+    input.buttons.add(0);
+    step();
+    assert.equal(defense.getState().tramWhip.holding, true);
+  } finally { env.dispose(); }
+});
+
+test('a thrown drone hits a second drone in its path and counts both interceptions', () => {
+  const env = setup();
+  const { defense, drone, events, step, input } = env;
+  try {
+    mountTramFixture(env);
+    placeWhipDrone(drone, 0, 76, 105);
+    input.buttons.add(0);
+    step(14);
+    assert.equal(drone.tramThrown, true);
+    const second = defense.drones[1];
+    const point = drone.pos.clone().addScaledVector(drone.vel, .075);
+    placeWhipDrone(second, ...point.toArray());
+    step(12);
+    assert.equal(drone.active, false);
+    assert.equal(second.active, false);
+    assert.deepEqual(events.filter(e => e.type === 'droneKill').map(e => e.payload.source), ['tram-whip', 'tram-chain']);
+  } finally { env.dispose(); }
+});
+
+test('leaving the controls before the snap releases the catch without a throw', () => {
+  const env = setup();
+  const { defense, drone, events, step, input, player } = env;
+  try {
+    mountTramFixture(env);
+    placeWhipDrone(drone, 0, 76, 105);
+    input.buttons.add(0);
+    step(5);
+    assert.equal(defense.getState().tramWhip.holding, true);
+    player.interactTram();
+    step(22);
+    assert.equal(defense.getState().tramWhip.holding, false);
+    assert.equal(drone.tramThrown, false);
+    assert.ok(drone.active);
+    assert.deepEqual(events.filter(e => e.type === 'tramWhip').map(e => e.payload.phase), ['hook']);
+  } finally { env.dispose(); }
+});

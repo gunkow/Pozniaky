@@ -96,7 +96,7 @@ test('E boards at a stop, flight controls bend the train, and dismount inherits 
   withTram('lera', ({ player, input, tram, step }) => {
     assert.equal(player.interactTram(), true);
     assert.equal(player.state.mode, 'tram');
-    assert.deepEqual(actionHints(player.state).map(h => h.key), ['W / S', 'A / D', 'Space / C', 'E']);
+    assert.deepEqual(actionHints(player.state).map(h => h.key), ['ЛКМ', 'W / S', 'A / D', 'Space / C', 'E']);
     for (const key of ['KeyW', 'Space', 'KeyD']) input.keys.add(key);
     step(120);
     assert.equal(tram.phase, 'piloted');

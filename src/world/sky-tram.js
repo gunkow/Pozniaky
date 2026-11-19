@@ -141,6 +141,7 @@ export function createSkyTram({ scene, world, RAPIER, cruiseY = 124, stops = TRA
   const position = cab.position;
   const velocity = new THREE.Vector3();
   const seat = new THREE.Vector3();
+  const pantograph = new THREE.Vector3();
   const trail = [];
   const start = new THREE.Vector3(), next = new THREE.Vector3(), tangent = new THREE.Vector3();
   const front = new THREE.Vector3(), rear = new THREE.Vector3(), sweep = new THREE.Vector3();
@@ -191,6 +192,7 @@ export function createSkyTram({ scene, world, RAPIER, cruiseY = 124, stops = TRA
       body.setNextKinematicRotation(mesh.quaternion);
     });
     seat.copy(cars[0].anchor);
+    pantograph.set(0, 3.32, -.70).applyQuaternion(cab.quaternion).add(position);
   }
 
   function reset() {
@@ -375,7 +377,7 @@ export function createSkyTram({ scene, world, RAPIER, cruiseY = 124, stops = TRA
 
   reset();
   return {
-    group, anchors, position, velocity, seat, stops, canBoard, step, reset,
+    group, anchors, position, velocity, seat, pantograph, stops, canBoard, step, reset,
     get heading() { return heading; },
     get phase() { return phase; },
     get stop() { return stops[stopIndex]; },
