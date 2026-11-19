@@ -7,6 +7,7 @@ const IDENTITY_ROT = { x: 0, y: 0, z: 0, w: 1 };
 const WALK_SPEED = 1.45;
 const STALK_CLOSE_SPEED = 3.2;
 const STALK_FAR_SPEED = 9.2;
+const CATCH_UP_SPEED = 60;
 const FLEE_SPEED = 11.8;
 const DEER_CLEAR_RADIUS = 0.95;
 const STEER_BALL_RADIUS = 0.72;
@@ -497,11 +498,16 @@ export function createDeer({ group, city, world = null, RAPIER = null, onMessage
         milking.stroke = Math.sin(strokes * Math.PI);
         rig.updateMilking(milking.side, milking.progress, strokes);
         if (deer.milkTimer === 0) {
+          const prevScale = state.targetScale || 1;
+          const nextScale = Math.min(64, prevScale * 1.5);
+          state.targetScale = nextScale;
+          state.milkedCount = (state.milkedCount || 0) + 1;
           resetPlayer();
           deer.postMilkFleeTimer = 2;
           deer.milkedCount++;
           const line = MILK_LINES[deer.msgIdx++ % MILK_LINES.length];
-          onMessage(`${line} (Надоєно: ${deer.milkedCount})`);
+          const mult = nextScale < 10 ? +nextScale.toFixed(2) : Math.round(nextScale);
+          onMessage(`${line} (Зріст ×${mult} · Надоєно: ${deer.milkedCount})`);
         }
       }
     }
@@ -588,9 +594,11 @@ export function createDeer({ group, city, world = null, RAPIER = null, onMessage
         const toPlayer = Math.atan2(playerPos.x - deer.x, playerPos.z - deer.z);
         const steered = pickSteerHeading(toPlayer, Math.min(7.5, Math.max(3.5, playerDist - SAFE_TARGET_DIST + 2)));
         const farFactor = THREE.MathUtils.clamp((playerDist - SAFE_MAX_DIST) / 50, 0, 1);
+        const catchUpFactor = THREE.MathUtils.clamp((playerDist - 80) / 160, 0, 1);
         if (steered !== null) {
           desiredHeading = steered;
           targetSpeed = THREE.MathUtils.lerp(STALK_CLOSE_SPEED, STALK_FAR_SPEED, farFactor);
+          targetSpeed = THREE.MathUtils.lerp(targetSpeed, CATCH_UP_SPEED, catchUpFactor);
         } else {
           desiredHeading = toPlayer;
           targetSpeed = 0;

@@ -33,7 +33,7 @@ test('both heroes hit a person swept between frames, with bounded directional la
       assert.ok(f.player.state.position.x>2,'the hero crossed the whole person in one step');
       assert.equal(f.people.metrics().npcHits,1);assert.equal(p.mode,'fall');
       assert.ok(p.velocity[0]>15 && p.velocity[0]<28 && p.velocity[1]>3);
-      assert.ok(p.impact>250);assert.equal(f.world.bodies.len(),2);
+      assert.ok(p.impact>250);assert.equal(f.people.metrics().npcBodies,1);assert.equal(f.world.bodies.len(),11);
       f.step(5);assert.equal(f.people.metrics().npcHits,1,'one contact cannot pinball repeatedly');
       assert.ok(f.people.snapshot()[0].position[0]>1,'the body actually travels');
     } finally {f.dispose();}
@@ -182,8 +182,14 @@ test('a fallen person beyond a long building gets up and returns without crossin
     f.world.createCollider(RAPIER.ColliderDesc.cuboid(1,5,20).setTranslation(2,5,0));
     f.player.body.setLinvel({x:0,y:0,z:0},true);f.world.step();f.player.body.setLinvel({x:300,y:0,z:0},true);
     f.step();assert.equal(f.people.metrics().npcHits,1);
-    const body=f.world.getRigidBody(f.people.snapshot()[0].bodyHandle);
-    body.setTranslation({x:4.5,y:2,z:0},true);body.setLinvel({x:0,y:0,z:0},true);body.setAngvel({x:0,y:0,z:0},true);
+    const anchor=f.world.getRigidBody(f.people.snapshot()[0].bodyHandle).translation();
+    const dx=4.5-anchor.x, dy=2-anchor.y, dz=-anchor.z;
+    f.world.forEachRigidBody(b=>{
+      if(b.handle===f.player.body.handle) return;
+      const t=b.translation();
+      b.setTranslation({x:t.x+dx,y:t.y+dy,z:t.z+dz},true);
+      b.setLinvel({x:0,y:0,z:0},true);b.setAngvel({x:0,y:0,z:0},true);
+    });
     f.people.afterStep(dt,f.player);f.player.reset(new THREE.Vector3(-20,1.05,0));f.people.resetPlayer();
     let previous=f.people.snapshot()[0].position,getup=false,returning=false;
     for(let i=0;i<4200;i++) {

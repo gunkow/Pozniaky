@@ -176,6 +176,8 @@ test('deer stalks player from Zhandarka, watches at safe distance, flees on appr
     assert.equal(messages.length, 1);
     assert.match(messages[0], /подоєно|молока|молоко/i);
     assert.equal(life.deer().milkedCount, 1);
+    assert.equal(player.state.milkedCount, 1);
+    assert.equal(player.state.targetScale, 1.5);
     assert.equal(life.metrics().deerMilked, 1);
     assert.equal(life.getInteraction(player.state), '', 'interaction goes on brief cooldown right after milking');
     assert.equal(life.deer().mode, 'flee');
@@ -186,6 +188,49 @@ test('deer stalks player from Zhandarka, watches at safe distance, flees on appr
     world.free();
   }
   assert.equal(scene.children.length, 0);
+});
+
+test('distant deer accelerates to catch a running player and slows back to watching distance', () => {
+  const deer = createDeer({
+    group: new THREE.Group(),
+    city: { waterAreas: [{ id: 'pond', points: [[-20, -20], [20, -20], [20, 20], [-20, 20]] }] },
+  });
+  const state = { position: new THREE.Vector3(), mode: 'ground' };
+  const step = 1 / 60;
+  try {
+    const speeds = [];
+    for (const distance of [50, 100, 240, 600]) {
+      for (let i = 0; i < 120; i++) {
+        const { position } = deer.snapshot();
+        state.position.set(position[0] + distance, 1.05, position[2]);
+        deer.update(step, state);
+      }
+      speeds.push(deer.snapshot().speed);
+    }
+    assert.ok(speeds[0] > 3.2 && speeds[0] < 9.3, 'ordinary following keeps its existing speed');
+    assert.ok(speeds[1] > speeds[0] + 3, 'falling farther behind increases pursuit speed');
+    assert.ok(speeds[2] > 41.7, 'distant deer can outrun even a car at its maximum speed');
+    assert.ok(speeds[3] <= 60, 'catch-up speed stays capped');
+
+    const start = deer.snapshot().position;
+    state.position.set(start[0] + 240, 1.05, start[2]);
+    for (let i = 0; i < 600; i++) {
+      state.position.x += 18 * step;
+      deer.update(step, state);
+    }
+    const following = deer.snapshot();
+    const gap = state.position.x - following.position[0];
+    assert.ok(gap > 0 && gap < 140, `deer closes the gap on a running player (${gap.toFixed(1)}m)`);
+
+    for (let i = 0; i < 1800; i++) deer.update(step, state);
+    const watching = deer.snapshot();
+    const watchDistance = Math.hypot(state.position.x - watching.position[0], state.position.z - watching.position[2]);
+    assert.equal(watching.mode, 'watch');
+    assert.ok(watchDistance >= 14 && watchDistance <= 22, 'deer slows to its safe watching distance');
+    assert.ok(watching.speed < 0.05, 'deer stops after catching up');
+  } finally {
+    deer.dispose();
+  }
 });
 
 test('deer handles synthetic lake loops and empty cities safely', () => {

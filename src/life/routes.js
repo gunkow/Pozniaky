@@ -147,3 +147,105 @@ export function trafficStep(position, direction, wanted, cars, pedestrians) {
   for(const person of pedestrians) step=Math.min(step,Math.max(0,ahead(person,1.5)-4.5));
   return step;
 }
+
+export function createWalkRouteIndex({ roads = [], paths = [], obstacles = [], cellSize = 150 } = {}) {
+  const obstacleGrid = new Map();
+  const cellKey = (gx, gz) => `${gx},${gz}`;
+  const addToGrid = (grid, minX, maxX, minZ, maxZ, item) => {
+    const x0 = Math.floor(minX / cellSize), x1 = Math.floor(maxX / cellSize);
+    const z0 = Math.floor(minZ / cellSize), z1 = Math.floor(maxZ / cellSize);
+    for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+      const key = cellKey(gx, gz);
+      let bucket = grid.get(key);
+      if (!bucket) grid.set(key, bucket = []);
+      bucket.push(item);
+    }
+  };
+  for (const o of obstacles || []) {
+    const ring = o.footprint || o.points;
+    if (!ring?.length) continue;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, z] of ring) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    addToGrid(obstacleGrid, minX - 2, maxX + 2, minZ - 2, maxZ + 2, o);
+  }
+  const segmentList = [];
+  const segmentGrid = new Map();
+  for (const [lines, kind] of [[paths, 'path'], [roads, 'walk']]) {
+    for (const line of lines || []) {
+      const pts = line.points || [];
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 8) continue;
+        const pad = kind === 'path' ? 1 : (line.width || 7) / 2 + 2;
+        const minX = Math.min(a[0], b[0]) - pad, maxX = Math.max(a[0], b[0]) + pad;
+        const minZ = Math.min(a[1], b[1]) - pad, maxZ = Math.max(a[1], b[1]) + pad;
+        const segIdx = segmentList.length;
+        segmentList.push({ a, b, line, index: i, kind, minX, maxX, minZ, maxZ, routes: null });
+        addToGrid(segmentGrid, minX, maxX, minZ, maxZ, segIdx);
+      }
+    }
+  }
+  const seenStamp = new Int32Array(segmentList.length);
+  let stamp = 0;
+
+  function computeSegmentRoutes(seg) {
+    if (seg.routes !== null) return seg.routes;
+    const x0 = Math.floor(seg.minX / cellSize), x1 = Math.floor(seg.maxX / cellSize);
+    const z0 = Math.floor(seg.minZ / cellSize), z1 = Math.floor(seg.maxZ / cellSize);
+    const localObsSet = new Set();
+    for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+      const bucket = obstacleGrid.get(cellKey(gx, gz));
+      if (bucket) for (const o of bucket) localObsSet.add(o);
+    }
+    const localObs = localObsSet.size ? [...localObsSet] : [];
+    const offsets = seg.kind === 'path' ? [0] : [-((seg.line.width || 7) / 2 + 1), (seg.line.width || 7) / 2 + 1];
+    const out = [];
+    for (const offset of offsets) {
+      for (const [p, q] of safeSegments(seg.a, seg.b, offset, localObs, 0.5)) {
+        const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (length < 8) continue;
+        out.push({
+          a: p,
+          b: q,
+          length,
+          line: seg.line,
+          index: seg.index,
+          direction: offset < 0 ? 1 : -1,
+          midX: (p[0] + q[0]) / 2,
+          midZ: (p[1] + q[1]) / 2,
+        });
+      }
+    }
+    seg.routes = out;
+    return out;
+  }
+
+  function routesNear(x, z, radius = 220) {
+    if (!segmentList.length) return [];
+    stamp++;
+    const x0 = Math.floor((x - radius) / cellSize), x1 = Math.floor((x + radius) / cellSize);
+    const z0 = Math.floor((z - radius) / cellSize), z1 = Math.floor((z + radius) / cellSize);
+    const results = [];
+    for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+      const bucket = segmentGrid.get(cellKey(gx, gz));
+      if (!bucket) continue;
+      for (const segIdx of bucket) {
+        if (seenStamp[segIdx] === stamp) continue;
+        seenStamp[segIdx] = stamp;
+        const seg = segmentList[segIdx];
+        if (seg.maxX < x - radius || seg.minX > x + radius || seg.maxZ < z - radius || seg.minZ > z + radius) continue;
+        for (const r of computeSegmentRoutes(seg)) {
+          const distance = Math.hypot(r.midX - x, r.midZ - z);
+          if (distance <= radius) results.push({ ...r, distance });
+        }
+      }
+    }
+    return results;
+  }
+
+  return { routesNear, segmentCount: segmentList.length };
+}
+

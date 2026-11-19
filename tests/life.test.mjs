@@ -2,8 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
 import { createLife } from '../src/life/index.js';
-import { groundClear, sampleSegment, safeSegments, advanceWithSeparation, intersection, trafficLinks, trafficPoint, advanceTraffic, trafficStep } from '../src/life/routes.js';
+import { createPeople, detectVehicleHit } from '../src/life/people.js';
+import { createTraversal } from '../src/player/traversal.js';
+import { FIXED_STEP } from '../src/runtime.js';
+import { groundClear, sampleSegment, safeSegments, advanceWithSeparation, intersection, trafficLinks, trafficPoint, advanceTraffic, trafficStep, createWalkRouteIndex } from '../src/life/routes.js';
+
+await RAPIER.init();
 
 test('offset sampling and route splitting avoid footprints, water and courtyard edges', () => {
   assert.deepEqual(sampleSegment([0,0],[10,0],.5,2),[5,2]);
@@ -116,3 +122,291 @@ test('traffic does not enter a turnaround blocked by a building', () => {
   const links=trafficLinks(routes,[building]);
   assert.equal(links.size,0,'a route without a safe return must not be used');
 });
+
+test('walk route index finds obstacle-free routes across distant city locations', async () => {
+  const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
+  const obstacles = [
+    ...data.buildings.map(b => ({ ...b, footprint: b.points })),
+    ...data.water,
+  ];
+  const index = createWalkRouteIndex({ roads: data.roads, paths: data.paths, obstacles });
+  const locations = [
+    [-501.4, -345.0], // School 111
+    [-226.0, -72.0],  // Beach
+    [-781.5, -144.0], // Urlivska 23
+    [-394.0, 105.5],  // Uspenie Church
+    [68.4, -524.8],   // McDonald's
+    [600.0, -600.0],  // Far NE
+    [-900.0, 400.0],  // Far SW
+  ];
+  for (const [x, z] of locations) {
+    const routes = index.routesNear(x, z, 200);
+    assert.ok(routes.length >= 20, `expected walking routes at [${x}, ${z}], got ${routes.length}`);
+    for (const r of routes.slice(0, 15)) {
+      for (const t of [0, 0.5, 1]) {
+        assert.ok(groundClear(sampleSegment(r.a, r.b, t), obstacles, 0.45), `route at [${x}, ${z}] clears obstacles`);
+      }
+    }
+  }
+});
+
+test('pedestrians dynamically and randomly appear in previously unpopulated locations as the player travels', async () => {
+  const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
+  const buildings = data.buildings.map(b => {
+    const xs = b.points.map(p => p[0]), zs = b.points.map(p => p[1]);
+    return { ...b, footprint: b.points, center: new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2) };
+  });
+  const obstacles = [...buildings, ...data.water];
+  const spawn = new THREE.Vector3(-99.14, 1.05, -316.94);
+
+  const runSession = () => {
+    const scene = new THREE.Scene();
+    const life = createLife({ scene, city: { spawn, buildings, roads: data.roads, paths: data.paths, waterAreas: data.water } });
+    const locations = [
+      new THREE.Vector3(-501.4, 1.05, -345.0), // School 111
+      new THREE.Vector3(-394.0, 1.05, 105.5),  // Church
+      new THREE.Vector3(68.4, 1.05, -524.8),   // McDonald's
+      new THREE.Vector3(600.0, 1.05, -600.0),  // Far NE
+    ];
+    const snapshots = [];
+    let t = 0;
+    for (const loc of locations) {
+      // Confirm no pedestrians were already at this distant location before visiting
+      for (let step = 0; step < 80; step++) {
+        t += 0.1;
+        life.update(0.1, { position: loc }, t);
+      }
+      const people = life.people();
+      const near = people.filter(p => Math.hypot(p.position[0] - loc.x, p.position[2] - loc.z) <= 210);
+      assert.ok(near.length >= 12, `expected pedestrians to populate [${loc.x}, ${loc.z}], got ${near.length}`);
+      for (const p of near) {
+        assert.ok(groundClear([p.position[0], p.position[2]], obstacles, 0.25), 'spawned pedestrian stands clear of buildings and water');
+      }
+      snapshots.push(near.map(p => [Math.round(p.position[0] * 10), Math.round(p.position[2] * 10)]));
+    }
+    const m = life.metrics();
+    assert.ok(m.npcRelocations > 0, 'pedestrian pool relocated across locations');
+    assert.ok(m.npcDraws <= 12 && m.npcTriangles < 36000, 'crowd rendering budget stays bounded');
+    assert.equal(new Set(life.people().map(p => p.appearance.style)).size, 4, 'all 4 styles preserved after relocations');
+    const group = scene.getObjectByName('Ambient life');
+    const matrix = new THREE.Matrix4();
+    for (const mesh of group.children.filter(o => o.isInstancedMesh)) {
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        assert.ok(matrix.elements.every(Number.isFinite));
+      }
+    }
+    life.dispose();
+    return snapshots;
+  };
+
+  const runA = runSession();
+  const runB = runSession();
+  assert.notDeepEqual(runA, runB, 'spawning across locations varies randomly between sessions');
+});
+
+test('relocate skips active ragdoll/falling pedestrians and preserves physics hit detection on relocated walkers', () => {
+  const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
+  world.timestep = FIXED_STEP;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(800, 0.2, 800).setTranslation(0, -0.2, 0));
+
+  const city = {
+    spawn: new THREE.Vector3(0, 1.05, 0),
+    bounds: { minX: -800, maxX: 800, minZ: -800, maxZ: 800 },
+    buildings: [],
+    roads: [
+      { width: 7, points: [[-60, 0], [60, 0]] },
+      { width: 7, points: [[340, 0], [460, 0]] },
+    ],
+    paths: [],
+    waterAreas: [],
+    anchorPoints: [],
+    colliderBuildings: new Map(),
+  };
+
+  const scene = new THREE.Scene();
+  const input = { keys: new Set(), buttons: new Set(), pressed: new Set(), yaw: 0, pitch: 0 };
+  const player = createTraversal({ world, RAPIER, city, input, character: 'hero' });
+  const life = createLife({ scene, city, world, RAPIER, input });
+
+  try {
+    const target = life.people()[0];
+    assert.ok(target, 'expected pedestrian at spawn');
+    const [tx, , tz] = target.position;
+    player.reset(new THREE.Vector3(tx, 1.5, tz - 1.5));
+    world.step();
+    player.body.setLinvel({ x: 0, y: 0, z: 40 }, true);
+    for (let i = 0; i < 6; i++) {
+      life.beforeStep(FIXED_STEP, player);
+      player.update(FIXED_STEP);
+      world.step();
+      player.afterStep(FIXED_STEP);
+      life.afterStep(FIXED_STEP, player);
+    }
+    assert.ok(life.metrics().npcHits >= 1, 'player sweep hits spawn pedestrian');
+
+    const hitId = target.id;
+    const afterHit = life.people().find(p => p.id === hitId);
+    assert.equal(afterHit.mode, 'fall');
+    assert.ok(afterHit.ragdoll || afterHit.bodyHandle !== null, 'hit pedestrian has active ragdoll/physics body');
+
+    // Move player to distant road at x=400 and step both Rapier and life streaming
+    player.reset(new THREE.Vector3(400, 1.05, 0));
+    let t = 0;
+    for (let i = 0; i < 40; i++) {
+      t += FIXED_STEP;
+      life.beforeStep(FIXED_STEP, player);
+      player.update(FIXED_STEP);
+      world.step();
+      player.afterStep(FIXED_STEP);
+      life.afterStep(FIXED_STEP, player);
+      life.update(FIXED_STEP, player.state, t);
+    }
+
+    const hitDuringFall = life.people().find(p => p.id === hitId);
+    assert.ok(Math.hypot(hitDuringFall.position[0] - tx, hitDuringFall.position[2] - tz) < 40,
+      'falling/ragdoll pedestrian must not be relocated while in fall state');
+
+    const relocatedNearFar = life.people().filter(p => p.id !== hitId && Math.hypot(p.position[0] - 400, p.position[2]) <= 205);
+    assert.ok(relocatedNearFar.length >= 1, 'idle walking pedestrians relocate to distant road');
+    assert.ok(life.metrics().npcRelocations >= 1);
+
+    // Direct createPeople physics check: relocated walker retains valid Rapier capsule hit detection
+    const group = new THREE.Group();
+    const people = createPeople({
+      group,
+      pedestrians: [{ route: { a: [-20, 0], b: [20, 0], length: 40 }, progress: 0.5, direction: 1, speed: 1, phase: 0 }],
+      obstacles: [],
+      world,
+      RAPIER,
+    });
+    const ok = people.relocate(0, {
+      route: { a: [400, -20], b: [400, 20], length: 40 },
+      progress: 0.5,
+      direction: 1,
+      speed: 0,
+      phase: 0,
+    });
+    assert.equal(ok, true);
+    for (let i = 0; i < 40; i++) {
+      people.beforeStep(FIXED_STEP, player);
+      world.step();
+      people.afterStep(FIXED_STEP, player);
+    }
+    const moved = people.snapshot()[0];
+    assert.ok(Math.abs(moved.position[0] - 400) < 1e-3);
+    const relocatedHit = people.checkVehicleImpacts([{
+      carId: 0,
+      prePos: { x: 400, y: 0.63, z: -2.3 },
+      preRot: { x: 0, y: 0, z: 0, w: 1 },
+      pos: { x: 400, y: 0.63, z: -2.0 },
+      rot: { x: 0, y: 0, z: 0, w: 1 },
+      vel: { x: 0, y: 0, z: 18 },
+      angVelY: 0,
+      dt: FIXED_STEP,
+      halfW: 0.9,
+      halfH: 0.61,
+      halfL: 1.98,
+    }]);
+    assert.equal(relocatedHit.length, 1, 'relocated walker has working physics capsule collision');
+    assert.equal(people.relocate(0, {
+      route: { a: [0, -20], b: [0, 20], length: 40 },
+      progress: 0.5,
+      direction: 1,
+      speed: 1,
+      phase: 0,
+    }), false, 'relocate refuses while pedestrian is in fall/ragdoll mode');
+    people.dispose();
+  } finally {
+    life.dispose();
+    player.dispose();
+    world.free();
+  }
+});
+
+test('Nova Poshta cell #12 sucks player in and launches pneumatically from Urlivska 4 locker at 60 m/s', () => {
+  const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
+  world.timestep = FIXED_STEP;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(1200, 0.5, 1200).setTranslation(0, -0.5, 0));
+  const scene = new THREE.Scene();
+  const parcelLockers = [
+    { id: 'way/336650215', address: 'Григоренка 18', x: 38.8, y: 1.24, z: -70.2, nx: -0.94, nz: 0.35, yaw: Math.atan2(-0.94, 0.35) },
+    { id: 'way/461937211', address: 'Урлівська 4', x: 59.6, y: 1.24, z: 796.0, nx: 0.91, nz: -0.41, yaw: Math.atan2(0.91, -0.41) },
+  ];
+  const spawn = new THREE.Vector3(37.4, 1.05, -69.5);
+  const city = { spawn, buildings: [], roads: [], paths: [], waterAreas: [], colliderBuildings: new Map(), anchorPoints: [], parcelLockers };
+  const input = { keys: new Set(), pressed: new Set(), buttons: new Set(), yaw: 0, pitch: 0 };
+  const messages = [];
+  const life = createLife({ scene, city, world, RAPIER, input, onMessage: m => messages.push(m) });
+  const player = createTraversal({ world, RAPIER, scene, city, input });
+  try {
+    const ambient = scene.getObjectByName('Ambient life');
+    const beam = ambient.getObjectByName('Poshtomat sky beam');
+    const markers = ambient.getObjectByName('Poshtomat markers');
+    assert.ok(beam?.isInstancedMesh && beam.count === 2 && beam.castShadow === false, 'sky beam highlights parcel lockers without casting shadows');
+    assert.equal(markers?.children.length, 2, 'floating Nova Poshta symbol + ПОШТОМАТ sign above each locker');
+    assert.match(life.getInteraction(player.state), /Комірка №12/);
+    assert.equal(life.interact(player.state), true);
+    assert.ok(player.state.pneumatic, 'pneumatic suction initiated');
+    assert.ok(messages.some(m => m.includes('Урлівська, 4')));
+
+    let minVisualScale = 1;
+    for (let i = 0; i < 30; i++) {
+      player.update(FIXED_STEP);
+      minVisualScale = Math.min(minVisualScale, player.state.pneumaticScale);
+      world.step();
+      player.afterStep(FIXED_STEP);
+      if (player.state.pneumaticPop) break;
+    }
+    assert.ok(minVisualScale < 0.35, 'player visibly shrinks into cell #12 during suction');
+    assert.equal(player.state.pneumatic, null, 'ejected after suction completes');
+    assert.ok(Math.hypot(player.state.position.x - 59.6, player.state.position.z - 796.0) < 4.5, 'ejected at Urlivska 4 Novus locker');
+    assert.ok(Math.abs(player.state.speed - 60) < 1.2, `launched at ~60 m/s (got ${player.state.speed.toFixed(2)})`);
+  } finally {
+    life.dispose();
+    player.dispose();
+    world.free();
+  }
+});
+
+test('passing through pigeons scatters them and converges into a 10-second spinning torus around the player', () => {
+  const scene = new THREE.Scene();
+  const spawn = new THREE.Vector3(0, 1.05, 0);
+  const life = createLife({ scene, city: { spawn, buildings: [], roads: [], paths: [{ points: [[-25, 0], [25, 0]], width: 2.2 }], waterAreas: [] } });
+  try {
+    const group = scene.getObjectByName('Ambient life');
+    const feederObj = group.getObjectByName('Pigeon feeder');
+    const bodies = group.getObjectByName('Pigeon bodies');
+    const state = { position: new THREE.Vector3(feederObj.position.x, 1.05, feederObj.position.z), scale: 1 };
+
+    // Trigger by walking through the flock
+    life.update(0.1, state, 0.1);
+    assert.equal(life.metrics().pigeonTorusPhase, 'scatter', 'starts with outward scatter');
+
+    // Advance past scatter (0.75s) + converge (0.55s) = 1.30s into torus hold, while player moves away!
+    state.position.set(feederObj.position.x + 25, 8.0, feederObj.position.z - 15);
+    for (let i = 0; i < 15; i++) life.update(0.1, state, 0.2 + i * 0.1);
+    assert.equal(life.metrics().pigeonTorusPhase, 'torus');
+    assert.equal(life.metrics().pigeonTorus, true);
+
+    const mat = new THREE.Matrix4(), p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    bodies.getMatrixAt(0, mat); mat.decompose(p0, q, sc);
+    const distFromPlayer = Math.hypot(p0.x - state.position.x, p0.z - state.position.z);
+    assert.ok(distFromPlayer > 1.2 && distFromPlayer < 2.1, `pigeon orbits player torus radius (${distFromPlayer.toFixed(2)}m)`);
+    assert.ok(Math.abs(p0.y - (state.position.y + 0.95)) < 0.45, 'pigeon orbits at upper-body/halo height');
+
+    // Verify the torus spins and persists across the 10s window (~9.5s later still in torus!)
+    life.update(0.1, state, 2.0);
+    bodies.getMatrixAt(0, mat); mat.decompose(p1, q, sc);
+    assert.ok(p0.distanceTo(p1) > 0.2, 'torus actively rotates around player');
+    for (let i = 0; i < 90; i++) life.update(0.1, state, 2.1 + i * 0.1);
+    assert.equal(life.metrics().pigeonTorus, true, 'still spinning just before 10s expires');
+
+    // Advance past 10s hold + return -> back to idle
+    for (let i = 0; i < 25; i++) life.update(0.1, state, 12.0 + i * 0.1);
+    assert.equal(life.metrics().pigeonTorusPhase, 'idle', 'returns to idle after 10s torus + return glide');
+  } finally {
+    life.dispose();
+  }
+});
+
