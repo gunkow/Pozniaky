@@ -354,10 +354,10 @@ export async function createHero({ scene, character = 'hero' }) {
     const run = state.mode === 'ground' && groundSpeed > .15 && moving && state.rollProgress == null;
     const walkBlend = THREE.MathUtils.smoothstep(charScale, 1.5, 3);
     if (run) runPhase += dt * Math.min(30, relGroundSpeed * 1.3);
-    const stride = run
+    const stride = state.tram ? 0 : run
       ? Math.sin(runPhase) * THREE.MathUtils.clamp(relGroundSpeed / 4, 0.45 * walkBlend, 1)
       : Math.sin(time * (relSpeed > 4 ? 11 : 7)) * Math.min(relSpeed / 4, 1);
-    const air=!state.grounded, swing=state.mode==='swing', pull=state.mode==='pull', wallrun=state.mode==='wallrun', wallclimb=state.mode==='wallclimb', vault=state.mode==='vault', mantle=state.mode==='mantle' || vault;
+    const air=!state.grounded && !state.tram, swing=state.mode==='swing', pull=state.mode==='pull', wallrun=state.mode==='wallrun', wallclimb=state.mode==='wallclimb', vault=state.mode==='vault', mantle=state.mode==='mantle' || vault;
     const swim=state.mode==='swim', swimMoving=swim && relSpeed>.3;
     const climbMoving=wallclimb && relSpeed>.45;
     const knockback=state.mode==='knockback', fall=state.mode==='fall';
@@ -427,7 +427,7 @@ export async function createHero({ scene, character = 'hero' }) {
 
     const turret = state.mode === 'turret';
     const turretPitch = turret ? (state.turret?.pitch || 0) : 0;
-    const rodHolstered = lera && (milking || turret || (swim && !isFishing) || wallclimb || mantle || roll !== 0 || knockback || fall);
+    const rodHolstered = lera && (milking || turret || state.tram || (swim && !isFishing) || wallclimb || mantle || roll !== 0 || knockback || fall);
     const leraCarry = lera && !rodHolstered;
     const sL=Math.sin(climbPhase), cL=Math.cos(climbPhase), sR=-sL, cR=-cL;
     const climbMove=wallclimb ? THREE.MathUtils.clamp((relSpeed-0.35)/2.2, 0, 1) : 0;

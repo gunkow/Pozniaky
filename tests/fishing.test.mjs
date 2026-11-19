@@ -253,12 +253,12 @@ test('all three characters (lera, hero, boxer) catch fish in lake even with far 
   }
 });
 
-test('water under the crosshair takes priority over Sky Tsar-Carp within grapple range', () => {
+test('water under the crosshair takes priority over an airborne tram within grapple range', () => {
   const env = createLakeWorld();
   try {
-    const finAnchor = new THREE.Vector3(0, 12, 26);
+    const anchor = new THREE.Vector3(0, 12, 26);
     const collider = env.world.createCollider(RAPIER.ColliderDesc.ball(2).setTranslation(0, 12, 26));
-    env.city.skyCarp = { active: true, collider, colliderHandle: collider.handle, finAnchor };
+    env.city.skyTram = { group: { visible: true }, anchors: new Map([[collider.handle, { anchor, collider }]]) };
     env.world.step();
 
     env.step(2);
@@ -305,60 +305,6 @@ test('holding LMB through bite automatically hooks fish, and HUD hints surface c
     assert.ok(Math.abs(env.player.state.targetScale - 1 / 1.5) < 1e-4);
   } finally {
     env.dispose();
-  }
-});
-
-test('20m Sky Tsar-Carp rises to 16th-floor altitude and lets hero, boxer, and lera grapple its dorsal fin and ride across the sky', () => {
-  for (const character of ['hero', 'boxer', 'lera']) {
-    const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
-    world.timestep = dt;
-    world.createCollider(RAPIER.ColliderDesc.cuboid(600, 0.5, 600).setTranslation(0, -0.5, 0));
-    const scene = new THREE.Scene();
-    const zhandarka = {
-      points: [[-410, -340], [-280, -340], [-280, -210], [-410, -210]],
-    };
-    const fish = createFish({ scene, waterAreas: [zhandarka], world, RAPIER });
-    assert.ok(fish.skyCarp, 'skyCarp created over Zhandarka');
-    assert.equal(fish.skyCarp.mesh.scale.z, 20, '20-meter length');
-
-    // Advance Tsar-Carp into Hryhorenka canyon cruise (~16th floor altitude)
-    fish.skyCarp.cycleTime = 34;
-    fish.step(dt, 0);
-    world.step();
-    assert.ok(fish.skyCarp.active && fish.skyCarp.position.y > 44, `cruising high at y=${fish.skyCarp.position.y}`);
-
-    const fin = fish.skyCarp.finAnchor.clone();
-    const spawn = new THREE.Vector3(fin.x - 18, fin.y - 12, fin.z - 18);
-    const city = {
-      spawn,
-      colliderBuildings: new Map(),
-      anchorPoints: [],
-      waterAreas: [zhandarka],
-      fish,
-      skyCarp: fish.skyCarp,
-    };
-    const toFin = fin.clone().sub(spawn).normalize();
-    const yaw = Math.atan2(toFin.x, toFin.z);
-    const pitch = Math.asin(THREE.MathUtils.clamp(toFin.y, -0.99, 0.99));
-    const input = { keys: new Set(), pressed: new Set(), buttons: new Set([0]), yaw, pitch };
-    const player = createTraversal({ world, RAPIER, scene, city, input, character });
-    try {
-      const startPos = player.state.position.clone();
-      for (let i = 0; i < 90; i++) {
-        fish.step(dt, 0);
-        player.update(dt);
-        world.step();
-        player.afterStep(dt);
-      }
-      assert.ok(player.state.anchor, `${character} stays tethered to Sky Tsar-Carp dorsal fin`);
-      const movedHoriz = Math.hypot(player.state.position.x - startPos.x, player.state.position.z - startPos.z);
-      assert.ok(movedHoriz > 14, `${character} is towed across the district by Sky Tsar-Carp (${movedHoriz.toFixed(1)}m)`);
-      assert.ok(player.state.position.y > 35, `${character} stays airborne high in the canyon`);
-    } finally {
-      player.dispose();
-      fish.dispose();
-      world.free();
-    }
   }
 });
 

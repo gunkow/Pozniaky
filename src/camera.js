@@ -17,6 +17,7 @@ export function createFollowCamera(camera, world, RAPIER, input) {
       const s = state.scale || 1;
       const giant = !state.quietCamera && s >= 7.5;
       const turret = state.turret;
+      const tram = state.tram;
       const milking = !turret && state.mode === 'ground' ? state.milking : null;
       const milkView = milking ? THREE.MathUtils.smoothstep(milking.progress, 0.22, 0.44) *
         (1 - THREE.MathUtils.smoothstep(milking.progress, 0.80, 1)) : 0;
@@ -81,6 +82,15 @@ export function createFollowCamera(camera, world, RAPIER, input) {
           desired.y += Math.cos(shakeClock * 59) * amp * 1.1;
           desired.z += Math.sin(shakeClock * 43 + 1.1) * amp * 0.8;
         }
+      } else if (tram) {
+        target.copy(tram.position);
+        target.x -= Math.sin(tram.heading) * 5;
+        target.z -= Math.cos(tram.heading) * 5;
+        target.y += 2;
+        desired.copy(target).addScaledVector(look, -(14 + input.zoom * .8));
+        desired.x -= Math.cos(input.yaw) * 12;
+        desired.z += Math.sin(input.yaw) * 12;
+        desired.y += 5;
       } else {
         const desiredYOffset = (state.ragdoll ? 0.35 : state.mode === 'fall' ? 0.85 : (1.45 - landing)) * s;
         targetYOffset = initialized
@@ -126,6 +136,7 @@ export function createFollowCamera(camera, world, RAPIER, input) {
         const obstruction = world.castShape(target,rotation,segment,clearance,0,length,false,undefined,undefined,collider,body);
         if (obstruction) camera.position.copy(target).addScaledVector(segment, Math.max(0, obstruction.time_of_impact - 0.04));
       }
+      if (tram) look.subVectors(target, camera.position).normalize();
       if (milkView > 0) look.lerp(milkEye.subVectors(milkFocus, camera.position).normalize(), milkView).normalize();
       camera.lookAt(target.copy(camera.position).add(look));
       camera.userData.followActive = true;

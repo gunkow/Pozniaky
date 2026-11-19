@@ -1433,7 +1433,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   let handLaunchAllowed = true;
 
   function canHandLaunchState(playerState) {
-    if (!playerState || mountedTurret || playerState.turret || playerState.grabbed || playerState.pneumatic ||
+    if (!playerState || mountedTurret || playerState.turret || playerState.tram || playerState.grabbed || playerState.pneumatic ||
         playerState.milking || playerState.ragdoll || playerState.knockbackImpulse) {
       return false;
     }
@@ -1542,7 +1542,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     state.droneAim = null;
     state.droneAimNear = false;
     if (!held) state.droneCastHeld = false;
-    if (state.turret || state.grabbed || state.anchor || state.pneumatic || state.milking || state.ragdoll ||
+    if (state.turret || state.tram || state.grabbed || state.anchor || state.pneumatic || state.milking || state.ragdoll ||
         state.knockbackImpulse || ['wallclimb', 'wallrun', 'mantle', 'vault', 'knockback', 'fall', 'drive'].includes(state.mode) || state.fishingAnchor) {
       clearDroneLine();
       return;

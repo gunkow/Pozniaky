@@ -211,7 +211,8 @@
 .settings[open] summary::before{transform:rotate(90deg)}
 .settings[open]{border:1px solid #ffffff2b;border-radius:10px;backdrop-filter:blur(10px);margin-left:0;padding:16px 18px}
 .keys-turret{display:none}
-.on-turret .keys-foot{display:none}
+.on-turret .keys-foot,.on-tram .keys-foot{display:none}
+.on-tram .foot>a{margin-left:auto}
 .on-turret .keys-turret{display:flex}
 .can-climb .crosshair{border-color:#f3d182e0;box-shadow:0 0 0 4px #f3d18224}
 .is-climbing .crosshair{border-color:#7be6b4cc;box-shadow:0 0 0 4px #7be6b420}

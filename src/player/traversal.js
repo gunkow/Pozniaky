@@ -40,7 +40,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     fishingEvent: null, justCaughtFish: null,
     droneAim: null, droneAimNear: false, droneCastHeld: false, droneLine: null,
     ropeLength: 0, landImpact: 0, hardLandImpact: 0, waterImpact: 0, waterExit: 0, waterSkim: 0, rollProgress: null, wallNormal: null, message: '',
-    turret: null, ejectImpulse: null,
+    turret: null, tram: null, ejectImpulse: null,
     mavicLaunch: null,
     pneumatic: null, pneumaticScale: 1, pneumaticPop: 0,
     knockbackImpulse: null, knockbackOrigin: null, knockbackLocalHit: null, knockbackStrength: 0, knockbackPhase: null, fallProgress: null,
@@ -83,8 +83,9 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
   );
   const position = () => new THREE.Vector3().copy(body.translation());
   const isBuilding = hit => hit && city.colliderBuildings.has(hit.collider.handle);
-  const isSkyCarp = hit => !!(hit && city.skyCarp?.active && city.skyCarp.colliderHandle === hit.collider.handle);
-  const isGrappleTarget = hit => isBuilding(hit) || isSkyCarp(hit);
+  const getTramCar = handle => city.skyTram?.anchors.get(handle);
+  const tramCarHit = hit => hit && getTramCar(hit.collider.handle);
+  const isGrappleTarget = hit => isBuilding(hit) || tramCarHit(hit);
   const groundHit = p => {
     const groundTolerance = giantJump ? 0.05 : Math.min(0.16 * state.scale, 1.5);
     const hit = raycast(p, new THREE.Vector3(0, -1, 0), curHeight + groundTolerance);
@@ -211,16 +212,16 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       const camPos = camera.position;
       const camHit = raycast(camPos, look, reach + 35 * s);
       if (isGrappleTarget(camHit)) {
-        const hitCarp = isSkyCarp(camHit);
-        const hitPt = hitCarp ? city.skyCarp.finAnchor.clone() : camPos.clone().addScaledVector(look, camHit.timeOfImpact);
+        const tramCar = tramCarHit(camHit);
+        const hitPt = tramCar ? tramCar.anchor.clone() : camPos.clone().addScaledVector(look, camHit.timeOfImpact);
         const playerToHit = hitPt.clone().sub(p);
         const dist = playerToHit.length();
         const ahead = camHit.timeOfImpact > p.clone().sub(camPos).dot(look) + 0.5;
-        if (ahead && dist > 3 * s && dist <= reach && hitPt.y > (hitCarp ? 6.5 : minHeight)) {
+        if (ahead && dist > 3 * s && dist <= reach && hitPt.y > (tramCar ? 4.5 : minHeight)) {
           const dir = playerToHit.clone().multiplyScalar(1 / dist);
           const los = raycast(p, dir, dist + 0.15);
-          if (!los || (hitCarp && isSkyCarp(los)) || (city.colliderBuildings.get(los.collider.handle) === city.colliderBuildings.get(camHit.collider.handle) && Math.abs(los.timeOfImpact - dist) < 0.85)) {
-            return { point: hitPt, collider: camHit.collider, normal: hitCarp ? { x: 0, y: 1, z: 0 } : camHit.normal };
+          if (!los || (tramCar && tramCarHit(los)) || (city.colliderBuildings.get(los.collider.handle) === city.colliderBuildings.get(camHit.collider.handle) && Math.abs(los.timeOfImpact - dist) < 0.85)) {
+            return { point: hitPt, collider: camHit.collider, normal: tramCar ? { x: 0, y: 1, z: 0 } : camHit.normal };
           }
         }
       }
@@ -229,13 +230,13 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     // 2. Direct ray from player center along aim vector.
     const direct = raycast(p, look, reach);
     if (isGrappleTarget(direct) && direct.timeOfImpact > 3 * s) {
-      const hitCarp = isSkyCarp(direct);
+      const tramCar = tramCarHit(direct);
       const hitY = p.y + look.y * direct.timeOfImpact;
-      if (hitY > (hitCarp ? 6.5 : minHeight)) {
+      if (tramCar ? tramCar.anchor.y > 4.5 : hitY > minHeight) {
         return {
-          point: hitCarp ? city.skyCarp.finAnchor.clone() : p.clone().addScaledVector(look, direct.timeOfImpact),
+          point: tramCar ? tramCar.anchor.clone() : p.clone().addScaledVector(look, direct.timeOfImpact),
           collider: direct.collider,
-          normal: hitCarp ? { x: 0, y: 1, z: 0 } : direct.normal,
+          normal: tramCar ? { x: 0, y: 1, z: 0 } : direct.normal,
         };
       }
     }
@@ -243,20 +244,19 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     // 3. Fallback when crosshair misses or exceeds reach: pick the nearest reachable anchor in look direction (or anywhere nearby when grabbed).
     const searchAnchors = (minAlignment) => {
       let best = null, bestScore = -Infinity;
-      if (city.skyCarp?.active && city.skyCarp.collider) {
-        const fin = city.skyCarp.finAnchor;
-        const delta = new THREE.Vector3().subVectors(fin, p);
-        const distance = delta.length();
-        if (distance >= 3 * s && distance <= reach && fin.y > 6.5) {
-          delta.multiplyScalar(1 / distance);
-          const alignment = delta.dot(look);
-          if (alignment >= Math.min(minAlignment, 0.24)) {
-            const los = raycast(p, delta, distance - 2.2);
-            if (!los || isSkyCarp(los)) {
-              bestScore = alignment * 0.65 - (distance / reach) * 0.75 + 0.22;
-              best = { point: fin.clone(), collider: city.skyCarp.collider, normal: { x: 0, y: 1, z: 0 } };
-            }
-          }
+      if (city.skyTram?.group.visible) {
+        for (const { anchor, collider } of city.skyTram.anchors.values()) {
+          const delta = new THREE.Vector3().subVectors(anchor, p);
+          const distance = delta.length();
+          if (distance < 3 * s || distance > reach || anchor.y <= 4.5) continue;
+          const alignment = delta.multiplyScalar(1 / distance).dot(look);
+          if (alignment < Math.min(minAlignment, 0.24)) continue;
+          const score = alignment * 0.65 - (distance / reach) * 0.75 + 0.22;
+          if (score <= bestScore) continue;
+          const los = raycast(p, delta, distance - 1.5);
+          if (los && !tramCarHit(los)) continue;
+          bestScore = score;
+          best = { point: anchor.clone(), collider, normal: { x: 0, y: 1, z: 0 } };
         }
       }
       for (const point of city.anchorPoints) {
@@ -300,13 +300,13 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     orbiting = false;
   };
   const ropeClear = p => {
-    if (attachedCollider !== null && city.skyCarp?.colliderHandle === attachedCollider) {
-      if (!city.skyCarp.active) return false;
+    if (getTramCar(attachedCollider)) {
+      if (!city.skyTram.group.visible) return false;
       const delta = new THREE.Vector3().subVectors(state.anchor, p);
       const distance = delta.length();
       if (distance < 0.01) return true;
       const hit = raycast(p, delta.multiplyScalar(1 / distance), Math.max(0.05, distance - 1.8));
-      return !hit || isSkyCarp(hit);
+      return !hit || tramCarHit(hit);
     }
     const delta = new THREE.Vector3().subVectors(state.anchor, p);
     const distance = delta.length();
@@ -412,6 +412,58 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     state.speed = state.velocity.length();
   };
 
+  function leaveTram() {
+    state.tram = null;
+    state.mode = 'air';
+    body.setGravityScale(1, true);
+    collider.setEnabled(true);
+    body.wakeUp();
+  }
+
+  function interactTram() {
+    const tram = city.skyTram;
+    if (state.tram) {
+      leaveTram();
+      const velocity = tram.velocity.clone();
+      velocity.x -= Math.cos(tram.heading) * 5;
+      velocity.z += Math.sin(tram.heading) * 5;
+      velocity.y += 6;
+      body.setLinvel(velocity, true);
+      regrabDelay = .3;
+      lmbHoldBlocked = input.buttons.has(0);
+      airPeakY = state.position.y;
+      return true;
+    }
+    if (!tram?.canBoard(state)) return false;
+    const from = state.position;
+    const to = tram.seat.clone().addScaledVector(new THREE.Vector3(0, 1, 0), curHeight);
+    const travel = to.sub(from);
+    const distance = travel.length();
+    const hit = distance > .05 && world.castRay(
+      new RAPIER.Ray(from, travel.normalize()), distance, true,
+      RAPIER.QueryFilterFlags.ONLY_FIXED | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined, collider, body,
+    );
+    if (hit) return false;
+    detach();
+    cancelFishing();
+    mantle = null; vault = null; rollTime = 0; state.rollProgress = null;
+    wallClimb = false; wallNormal = null; wallTime = 0; wallUsed = false;
+    state.tram = tram;
+    state.mode = 'tram';
+    state.grounded = false;
+    groundedBeforeStep = false;
+    state.candidateAnchor = null;
+    state.fishingCandidate = null;
+    state.wallNormal = null;
+    Object.keys(state.actions).forEach(key => { state.actions[key] = false; });
+    input.yaw = tram.heading;
+    input.pitch = -.23;
+    body.setGravityScale(0, true);
+    collider.setEnabled(false);
+    return true;
+  }
+
   function update(dt) {
     lastDt = dt > 0 ? dt : (1 / 60);
     state.airSteer.set(0, 0, 0);
@@ -424,6 +476,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     const horizontalJumpScale = Math.min(jumpScale, moveScale);
     if (state.mode !== 'air' || state.knockbackImpulse || state.turret || state.pneumatic) giantJump = false;
     if (state.knockbackImpulse) {
+      if (state.tram) leaveTram();
       const imp = state.knockbackImpulse;
       const origin = state.knockbackOrigin;
       const localHit = state.knockbackLocalHit;
@@ -483,6 +536,14 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       } else {
         body.setLinvel(imp, true);
       }
+    }
+    if (state.tram) {
+      const { seat, heading } = state.tram;
+      body.setTranslation({ x: seat.x, y: seat.y + curHeight, z: seat.z }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      state.heading = heading;
+      giantJump = false;
+      return;
     }
     if (state.turret) {
       clearPlayerRagdoll();
@@ -617,9 +678,9 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     sweepBlockedRope = false;
     groundedBeforeStep = state.grounded;
     const hadAnchor = !!state.anchor;
-    if (state.anchor && attachedCollider !== null && city.skyCarp?.colliderHandle === attachedCollider) {
-      if (!city.skyCarp.active) detach();
-      else state.anchor.add(city.skyCarp.delta);
+    if (state.anchor && getTramCar(attachedCollider)) {
+      if (!city.skyTram.group.visible) detach();
+      else state.anchor.copy(getTramCar(attachedCollider).anchor);
     }
     const p = position();
     const v = new THREE.Vector3().copy(body.linvel());
@@ -1127,18 +1188,17 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
         orbitSign = input.keys.has('KeyA') || input.keys.has('KeyS') ? -1 : 1;
         state.ropeLength = Math.max(10 * s, state.ropeLength);
       }
-      const onSkyCarp = attachedCollider !== null && city.skyCarp?.colliderHandle === attachedCollider;
-      const minRope = (onSkyCarp ? 6.2 : orbiting ? 10 : 2.8) * s;
+      const onTram = !!getTramCar(attachedCollider);
+      const minRope = (orbiting && !onTram ? 10 : 2.8) * s;
       const reelSpeed = moveScale * (state.grabbed
         ? 7.6
         : state.ropeLength > 8 * s ? 18 : THREE.MathUtils.lerp(6, 18, Math.max(0, (state.ropeLength - minRope) / (8 * s - minRope))));
       state.ropeLength = Math.max(minRope, state.ropeLength - reelSpeed * dt);
-      if (onSkyCarp && dt > 0 && city.skyCarp?.delta) {
-        const carpVx = city.skyCarp.delta.x / dt;
-        const carpVz = city.skyCarp.delta.z / dt;
+      if (onTram) {
+        const { x, z } = city.skyTram.velocity;
         const blend = Math.min(1, dt * 3.2);
-        v.x = THREE.MathUtils.lerp(v.x, carpVx, blend);
-        v.z = THREE.MathUtils.lerp(v.z, carpVz, blend);
+        v.x = THREE.MathUtils.lerp(v.x, x, blend);
+        v.z = THREE.MathUtils.lerp(v.z, z, blend);
       }
       if (orbiting) {
         if (moving) {
@@ -1455,6 +1515,14 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     state.waterImpact = 0;
     state.waterExit = 0;
     state.waterSkim = 0;
+    if (state.tram) {
+      wasSwimming = false;
+      state.velocity.copy(state.tram.velocity);
+      state.speed = state.velocity.length();
+      state.landImpact = 0;
+      state.hardLandImpact = 0;
+      return;
+    }
     if (state.mode === 'dragged') {
       wasSwimming = false;
       clearPlayerRagdoll();
@@ -1735,6 +1803,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
   }
 
   function reset(destination = spawn, options = {}) {
+    if (state.tram) leaveTram();
     state.milking = null;
     detach();
     cancelFishing();
@@ -1786,5 +1855,5 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     sync();
   }
   function dispose() { cancelFishing(); clearPlayerRagdoll(); world.removeRigidBody(body); }
-  return { body, get collider() { return collider; }, state, update, afterStep, reset, dispose };
+  return { body, get collider() { return collider; }, state, update, afterStep, interactTram, reset, dispose };
 }

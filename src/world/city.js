@@ -5,6 +5,7 @@ import { createLandmarkFacades, hasLandmarkFacade } from './facades.js';
 import { createWater } from './water.js';
 import { createWaterSplashes } from './splashes.js';
 import { createFish } from './fish.js';
+import { createSkyTram } from './sky-tram.js';
 import { createPlaces, isBridgePath, placeClear, shorelineTrees } from './places.js';
 import { createDestructibles } from '../physics/destructibles.js';
 import {
@@ -585,13 +586,17 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const panopticon = createPanopticonController(buildings, [windowUniforms, balconyUniforms, landmarkFacades.uniforms], hasLandmarkFacade);
   const water = createWater({scene:group,city:{waterAreas,buildings,roads:data.roads,paths:data.paths,spawn}});
   const splashes = createWaterSplashes({scene:group,waterAreas});
-  const fish = createFish({scene:group,waterAreas,splashes,world,RAPIER});
+  const fish = createFish({scene:group,waterAreas,splashes});
+  const skyTram = createSkyTram({
+    scene: group, world, RAPIER,
+    cruiseY: Math.max(90, ...buildings.map(b => b.height + 12)),
+  });
   let curNight = 0, curDusk = 0, curBlackout = 0;
   const landmarks = [
     ...data.water.filter(w => w.name).map(w => ({ label: w.name, position: new THREE.Vector3(w.points[0][0], 0, w.points[0][1]) })),
     ...places.landmarks,
   ];
-  return { group, buildings, colliderBuildings, anchorPoints, roofServiceUnits: roofEquipment, spawn, spawnTarget, roads: data.roads, paths: data.paths, waterAreas, bounds, landmarks, origin: data.origin, destructibles, splashes, fish, skyCarp: fish.skyCarp, parcelLockers: places.parcelLockers || [], panopticon,
+  return { group, buildings, colliderBuildings, anchorPoints, roofServiceUnits: roofEquipment, spawn, spawnTarget, roads: data.roads, paths: data.paths, waterAreas, bounds, landmarks, origin: data.origin, destructibles, splashes, fish, skyTram, parcelLockers: places.parcelLockers || [], panopticon,
     setQuality(value) { quality = value; },
     setLighting(night = 0, blackout = 0, dusk = 0, flash = 0) {
       curNight = night;
@@ -606,14 +611,14 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       landmarkFacades.setLighting?.(night, blackout);
       splashes.setLighting(night, dusk, flash);
     },
-    step(dt) {
-      fish.step?.(dt, curDusk);
+    step(dt, state, input) {
+      skyTram.step(dt, state?.tram, input, curDusk > .15 || curNight > .12);
     },
     update(dt, playerPosition, playerState = null, camera = null) {
       landmarkFacades.update(dt,playerPosition,quality);
       water.update(dt,playerPosition,quality);
       splashes.update(dt,playerPosition,quality);
-      fish.update(dt,playerPosition,quality,curDusk);
+      fish.update(dt,playerPosition,quality);
       panopticon.update(dt, playerState || (playerPosition ? { position: playerPosition, mode: 'ground' } : null), camera, curDusk, curNight, curBlackout);
       if (!playerPosition) return;
       const facadeDistance = quality === 'high' ? 300 : 160;
@@ -628,6 +633,6 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         mesh.visible = Math.hypot(cx - playerPosition.x, cz - playerPosition.z) < limit * (quality === 'high' ? 1 : .65);
       }
     },
-    dispose() { destructibles.dispose(); landmarkFacades.dispose(); water.dispose(); splashes.dispose(); fish.dispose(); for (const collider of colliders) { if (collider?.isValid?.()) world.removeCollider(collider, true); } group.removeFromParent(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); }
+    dispose() { destructibles.dispose(); landmarkFacades.dispose(); water.dispose(); splashes.dispose(); fish.dispose(); skyTram.dispose(); for (const collider of colliders) { if (collider?.isValid?.()) world.removeCollider(collider, true); } group.removeFromParent(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); }
   };
 }

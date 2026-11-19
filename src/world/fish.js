@@ -88,24 +88,7 @@ function createFishGeometries() {
   return { bodyGeo, bellyGeo, dorsalGeo, tailGeo, eyeGeo };
 }
 
-const ZHANDARKA_SKY_WAYPOINTS = [
-  [-345, -275],
-  [-220, -455],
-  [25, -430],
-  [125, -180],
-  [205, 45],
-  [315, 295],
-  [185, 25],
-  [85, -210],
-  [-45, -450],
-  [-245, -435],
-];
-const SKY_CARP_ALTITUDE = 49.6; // ~16th floor along Hryhorenka canyon
-const SKY_CARP_FLIGHT_DUR = 104;
-const SKY_CARP_PAUSE_DUR = 18;
-const SKY_CARP_CYCLE = SKY_CARP_FLIGHT_DUR + SKY_CARP_PAUSE_DUR;
-
-export function createFish({ scene, waterAreas = [], splashes = null, world = null, RAPIER = null }) {
+export function createFish({ scene, waterAreas = [], splashes = null }) {
   const group = new THREE.Group();
   group.name = 'lake fish';
   scene.add(group);
@@ -224,170 +207,6 @@ export function createFish({ scene, waterAreas = [], splashes = null, world = nu
   }
 
   let activeAttractFish = null;
-
-  // 20m translucent Sky Tsar-Carp rising from Zhandarka and cruising the Hryhorenka canyon.
-  let skyCarp = null;
-  if (lakes.length > 0) {
-    const zhandarka = lakes.find((l) => inWaterArea([-345, -275], l.area));
-    const homeCenter = zhandarka
-      ? [-345, -275]
-      : [(lakes[0].bounds[0] + lakes[0].bounds[1]) * 0.5, (lakes[0].bounds[2] + lakes[0].bounds[3]) * 0.5];
-    const pts = (zhandarka
-      ? ZHANDARKA_SKY_WAYPOINTS
-      : [0, 1, 2, 3, 4, 5].map((k) => [
-          homeCenter[0] + Math.cos((k / 6) * Math.PI * 2) * 95,
-          homeCenter[1] + Math.sin((k / 6) * Math.PI * 2) * 95,
-        ])
-    ).map(([x, z], idx, arr) => {
-      const u = idx / arr.length;
-      const alt = idx === 0
-        ? WATER_Y - 4.5
-        : idx === 1 || idx === arr.length - 1
-          ? SKY_CARP_ALTITUDE * 0.62
-          : SKY_CARP_ALTITUDE + Math.sin(u * Math.PI * 4) * 3.2;
-      return new THREE.Vector3(x, alt, z);
-    });
-    const curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.5);
-
-    const tsarBodyMat = new THREE.MeshStandardMaterial({
-      color: 0xe6a23c, emissive: 0x5c3608, emissiveIntensity: 0.42,
-      roughness: 0.24, metalness: 0.14, transparent: true, opacity: 0.74,
-    });
-    const tsarBellyMat = new THREE.MeshStandardMaterial({
-      color: 0xfff0b8, emissive: 0x4a3310, emissiveIntensity: 0.30,
-      roughness: 0.32, transparent: true, opacity: 0.66,
-    });
-    const tsarFinMat = new THREE.MeshStandardMaterial({
-      color: 0xff7b29, emissive: 0x7a2b08, emissiveIntensity: 0.58,
-      roughness: 0.28, side: THREE.DoubleSide, transparent: true, opacity: 0.84,
-    });
-    materials.push(tsarBodyMat, tsarBellyMat, tsarFinMat);
-
-    const mesh = new THREE.Group();
-    mesh.name = 'sky-tsar-carp';
-    const body = new THREE.Mesh(shared.bodyGeo, tsarBodyMat);
-    const belly = new THREE.Mesh(shared.bellyGeo, tsarBellyMat);
-    const dorsal = new THREE.Mesh(shared.dorsalGeo, tsarFinMat);
-    dorsal.scale.set(1, 1.35, 1.25);
-    const tailPivot = new THREE.Group();
-    tailPivot.position.set(0, 0, -0.44);
-    tailPivot.add(new THREE.Mesh(shared.tailGeo, tsarFinMat));
-    for (const s of [-1, 1]) {
-      const pect = new THREE.Mesh(shared.dorsalGeo, tsarFinMat);
-      pect.position.set(s * 0.13, -0.06, 0.14);
-      pect.rotation.set(0.2, 0, s * 1.18);
-      pect.scale.set(0.8, 0.75, 0.75);
-      mesh.add(pect);
-      const eye = new THREE.Mesh(shared.eyeGeo, eyeMat);
-      eye.position.set(s * 0.11, 0.06, 0.34);
-      mesh.add(eye);
-    }
-    mesh.add(body, belly, dorsal, tailPivot);
-    mesh.scale.set(5.6, 6.2, 20.0);
-    mesh.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
-    group.add(mesh);
-
-    let kBody = null, kCollider = null;
-    if (world && RAPIER) {
-      kBody = world.createRigidBody(
-        RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(homeCenter[0], -40, homeCenter[1]),
-      );
-      kCollider = world.createCollider(
-        RAPIER.ColliderDesc.cuboid(1.65, 2.25, 6.4).setTranslation(0, 1.65, -0.4),
-        kBody,
-      );
-    }
-
-    const pos = new THREE.Vector3(homeCenter[0], WATER_Y - 4.5, homeCenter[1]);
-    const finAnchor = new THREE.Vector3(homeCenter[0], WATER_Y - 2.0, homeCenter[1]);
-    const prevFin = finAnchor.clone();
-    const delta = new THREE.Vector3();
-    const tangent = new THREE.Vector3(0, 0, 1);
-    const quat = new THREE.Quaternion();
-    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
-
-    skyCarp = {
-      mesh,
-      tailPivot,
-      curve,
-      homeCenter,
-      cycleTime: 0,
-      phase: 0,
-      active: false,
-      wasAboveWater: false,
-      stepped: false,
-      position: pos,
-      finAnchor,
-      delta,
-      heading: 0,
-      pitch: 0,
-      body: kBody,
-      collider: kCollider,
-      colliderHandle: kCollider ? kCollider.handle : null,
-      advance(dt, dusk = 0) {
-        if (!(dt > 0)) { delta.set(0, 0, 0); return; }
-        // Wake early if dusk approaches while resting underwater.
-        if (this.cycleTime > SKY_CARP_FLIGHT_DUR && dusk > 0.15) {
-          this.cycleTime = 0.05;
-        } else {
-          this.cycleTime = (this.cycleTime + dt) % SKY_CARP_CYCLE;
-        }
-        prevFin.copy(finAnchor);
-        if (this.cycleTime <= SKY_CARP_FLIGHT_DUR) {
-          const u = this.cycleTime / SKY_CARP_FLIGHT_DUR;
-          curve.getPointAt(u, pos);
-          curve.getTangentAt(u, tangent);
-          this.heading = Math.atan2(tangent.x, tangent.z);
-          this.pitch = THREE.MathUtils.clamp(-Math.asin(THREE.MathUtils.clamp(tangent.y, -0.85, 0.85)), -0.65, 0.65);
-          this.phase += dt * 2.35;
-          const sway = Math.sin(this.phase * 0.5) * 0.05;
-          mesh.visible = pos.y > WATER_Y - 3.8;
-          mesh.position.copy(pos);
-          euler.set(this.pitch, this.heading, sway, 'YXZ');
-          quat.setFromEuler(euler);
-          mesh.quaternion.copy(quat);
-          tailPivot.rotation.y = Math.sin(this.phase) * 0.30;
-
-          const above = pos.y > WATER_Y + 0.2;
-          if (above !== this.wasAboveWater) {
-            this.wasAboveWater = above;
-            splashes?.emitSplash?.({ x: pos.x, z: pos.z, vy: above ? 14 : -14 });
-          }
-          this.active = pos.y > 6.0;
-          finAnchor.set(0, 2.35, -0.35).applyQuaternion(quat).add(pos);
-          if (kBody) {
-            const targetPos = this.active ? pos : { x: homeCenter[0], y: -40, z: homeCenter[1] };
-            kBody.setTranslation(targetPos, true);
-            kBody.setRotation(quat, true);
-            kBody.setNextKinematicTranslation(targetPos);
-            kBody.setNextKinematicRotation(quat);
-          }
-        } else {
-          this.active = false;
-          this.wasAboveWater = false;
-          mesh.visible = false;
-          pos.set(homeCenter[0], WATER_Y - 5, homeCenter[1]);
-          finAnchor.copy(pos);
-          if (kBody) {
-            kBody.setTranslation({ x: homeCenter[0], y: -40, z: homeCenter[1] }, true);
-            kBody.setNextKinematicTranslation({ x: homeCenter[0], y: -40, z: homeCenter[1] });
-          }
-        }
-        delta.subVectors(finAnchor, prevFin);
-      },
-      dispose() {
-        if (kBody && world) {
-          world.removeRigidBody(kBody);
-          kBody = null;
-          kCollider = null;
-        }
-      },
-    };
-    // Start right as the Tsar-Carp begins breaching Zhandarka so players can spot it early.
-    skyCarp.cycleTime = 1.5;
-    skyCarp.advance(0.016, 0);
-    skyCarp.delta.set(0, 0, 0);
-  }
 
   function findLakeAt(x, z) {
     for (const lake of lakes) {
@@ -512,25 +331,10 @@ export function createFish({ scene, waterAreas = [], splashes = null, world = nu
       f.y = WATER_Y + f.baseDepth;
       f.mesh.visible = true;
     }
-    if (skyCarp) {
-      skyCarp.cycleTime = 1.5;
-      skyCarp.advance(0.016, 0);
-      skyCarp.delta.set(0, 0, 0);
-    }
   }
 
-  function step(dt, dusk = 0) {
-    if (!skyCarp) return;
-    skyCarp.stepped = true;
-    skyCarp.advance(dt, dusk);
-  }
-
-  function update(dt, playerPosition = null, quality = 'high', dusk = 0) {
+  function update(dt, playerPosition = null, quality = 'high') {
     const stepDt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0;
-    if (skyCarp) {
-      if (!skyCarp.stepped) skyCarp.advance(stepDt, dusk);
-      skyCarp.stepped = false;
-    }
     const cullDist = quality === 'low' ? 140 : quality === 'medium' ? 220 : 310;
 
     for (const f of fishes) {
@@ -609,22 +413,19 @@ export function createFish({ scene, waterAreas = [], splashes = null, world = nu
   return {
     group,
     fishes,
-    skyCarp,
     isWaterPoint: (x, z) => !!findLakeAt(x, z),
     attractTo,
     releaseAttract,
     startReel,
     catchFish,
     reset,
-    step,
     update,
     metrics() {
       let active = 0;
       for (const f of fishes) if (f.respawnTimer <= 0) active++;
-      return { total: fishes.length, active, lakes: lakes.length, skyCarp: !!skyCarp?.active };
+      return { total: fishes.length, active, lakes: lakes.length };
     },
     dispose() {
-      skyCarp?.dispose();
       group.removeFromParent();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

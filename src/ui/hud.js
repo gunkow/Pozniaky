@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { inRing, segmentDistance } from '../life/routes.js';
 
-const modeNames = { ground: 'На своїх двох', swim: 'Пливемо', air: 'Вільний політ', swing: 'Тримайся коси', pull: 'До самого даху', wallrun: 'По стіні', wallclimb: 'На стіні', mantle: 'На дах', vault: 'Через перешкоду', turret: 'Зенітна турель', knockback: 'Вибухова хвиля', fall: 'Падіння', drive: 'За кермом', dragged: 'У хватці ТЦК' };
+const modeNames = { ground: 'На своїх двох', swim: 'Пливемо', air: 'Вільний політ', swing: 'Тримайся коси', pull: 'До самого даху', wallrun: 'По стіні', wallclimb: 'На стіні', mantle: 'На дах', vault: 'Через перешкоду', turret: 'Зенітна турель', tram: 'Трамвай-Змій', knockback: 'Вибухова хвиля', fall: 'Падіння', drive: 'За кермом', dragged: 'У хватці ТЦК' };
 
 const _viewPos = new Vector3();
 const _ndc = new Vector3();
@@ -98,6 +98,12 @@ function formatScale(scale = 1) {
 export function actionHints(state, interaction = '', character = 'hero', defense = null) {
   const actions = state?.actions;
   const items = [];
+  if (state?.mode === 'tram') return [
+    { id: 'tram-speed', key: 'W / S', label: 'Газ / гальмо', featured: false },
+    { id: 'tram-turn', key: 'A / D', label: 'Поворот', featured: false },
+    { id: 'tram-altitude', key: 'Space / C', label: 'Вище / нижче', featured: false },
+    { id: 'tram-exit', key: 'E', label: 'Зістрибнути', featured: true },
+  ];
   if (state?.mode === 'turret') {
     const missiles = Math.max(0, state?.turret?.missiles ?? defense?.missiles ?? 0);
     items.push({ id: 'turret-fire', key: 'ЛКМ', label: 'Кулемет (черги)', featured: true });
@@ -169,7 +175,7 @@ export function actionHints(state, interaction = '', character = 'hero', defense
 
 export function crosshairHint(state, defense = null, character = state?.character || 'lera') {
   if (!state) return null;
-  if (defense?.mounted || state.mode === 'turret' || state.mode === 'knockback' || state.mode === 'fall') return null;
+  if (defense?.mounted || state.tram || state.mode === 'turret' || state.mode === 'knockback' || state.mode === 'fall') return null;
   if (state.grabbed || state.mode === 'dragged') return null;
   const actions = state.actions;
   if (!actions) return null;
@@ -630,7 +636,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         ctx.moveTo(x,z-r); ctx.lineTo(x+r,z); ctx.lineTo(x,z+r); ctx.lineTo(x-r,z); ctx.closePath();
         ctx.stroke(); ctx.fill();
       } else {
-        ctx.fillStyle=place.kind==='pigeons' ? '#b77b35' : place.kind==='deer' ? '#a96b3d' : '#715d88';
+        ctx.fillStyle=place.kind==='pigeons' ? '#b77b35' : place.kind==='deer' ? '#a96b3d' : place.kind==='tram' ? '#2b9876' : '#715d88';
         ctx.strokeStyle='#fff8e1'; ctx.lineWidth=3;
         ctx.beginPath();ctx.arc(x,z,7,0,Math.PI*2);ctx.fill();ctx.stroke();
       }
@@ -978,6 +984,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       host.classList.toggle('is-fish-bite', state.fishingPhase === 'bite');
       host.classList.toggle('can-climb', !!(state.actions?.wallClimb && !state.actions?.wallClimbing));
       host.classList.toggle('is-climbing', !!state.actions?.wallClimbing);
+      host.classList.toggle('on-tram', !!state.tram);
       host.classList.toggle('on-turret', !!defense?.mounted);
       host.classList.toggle('aiming', !!defense?.mounted?.aiming);
       host.classList.toggle('overheated', !!defense?.mounted?.overheated);

@@ -74,6 +74,10 @@ export function createSound() {
     osc.start(t); osc.stop(t + duration + 0.03);
   }
   return {
+    tramBell() {
+      tone(880, .75, .065, 'triangle');
+      tone(1874, .33, .025);
+    },
     async start() {
       if (!context) {
         context = new AudioContext();

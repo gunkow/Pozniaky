@@ -59,7 +59,8 @@ function reset() {
   if (!player) return;
   patrol?.reset();
   defense?.resetPlayer(player.state);
-  city?.fish?.reset?.();
+  city.fish.reset();
+  city.skyTram.reset();
   player.reset(); life?.resetPlayer(); input.clear(); input.turretMode = false; input.yaw = startYaw; input.pitch = -0.17;
   player.state.heading = startYaw; follow.reset();
   hud.toast(character === 'boxer' ? 'Повернулися на старт. Бинти заряджені.' : character === 'lera' ? 'Повернулися на старт. Ліска на котушці.' : 'Повернулися на старт. Коса готова до польоту.');
@@ -166,7 +167,13 @@ function updateAtmosphere(defenseState) {
 }
 
 function physicsStep(dt) {
-  city?.step?.(dt);
+  const tram = city.skyTram;
+  const wasDocked = tram.phase === 'docked';
+  city.step(dt, player.state, input);
+  if (!wasDocked && tram.phase === 'docked' && tram.position.distanceTo(player.state.position) < 125) {
+    sound.tramBell();
+    hud.toast(`Трамвай-Змій · ${tram.stop.name}`, 4);
+  }
   life.beforeStep(dt,player);
   defense.beforeStep(dt, player, camera);
   if (!patrol.step(dt, player, defense.daytime)) player.update(dt);
@@ -194,12 +201,14 @@ function render(now) {
     const free = patrol.state.phase !== 'drag';
     if (free && input.pressed.has('KeyR')) reset();
     if (free && input.pressed.has('KeyN')) defense.triggerNight();
-    if (free && input.pressed.has('KeyE')) {
-      const hadPneumatic = !!player.state.pneumatic;
-      if (!defense.interact(player.state)) life.interact(player.state);
-      if (!hadPneumatic && player.state.pneumatic) sound.pneumaticSuck?.();
-    }
+    let interact = free && input.pressed.has('KeyE');
     const result = fixedSteps(accumulator, dt, step => {
+      if (interact) {
+        interact = false;
+        const hadPneumatic = !!player.state.pneumatic;
+        if (!player.interactTram() && !defense.interact(player.state)) life.interact(player.state);
+        if (!hadPneumatic && player.state.pneumatic) sound.pneumaticSuck?.();
+      }
       physicsStep(step);
       landImpact = Math.max(landImpact, player.state.landImpact || 0);
       hardLandImpact = Math.max(hardLandImpact, player.state.hardLandImpact || 0);
@@ -263,7 +272,11 @@ function render(now) {
   hud.updatePatrol(patrol.state);
   hud.updateMarkers?.(player.state, camera, defenseState);
   if (now - hudTime > 95) {
-    const interaction = patrol.state.phase === 'drag' ? '' : defense.getInteraction(player.state) || life.getInteraction(player.state);
+    const state = player.state;
+    const tram = city.skyTram;
+    const interaction = patrol.state.phase === 'drag' || state.tram ? ''
+      : tram.canBoard(state) ? 'E — Сісти в Трамвай-Змій'
+      : defense.getInteraction(state) || life.getInteraction(state);
     hud.update(player.state, now, interaction, camera, defenseState);
     hudTime = now;
   }
@@ -357,7 +370,10 @@ async function boot() {
     life.update(0.016, player.state, 0);
     defense.update(0.016, player.state, 0);
     world.step(); player.afterStep(FIXED_STEP); hero.update(FIXED_STEP, player.state);
-    ready = true; hud.ready(city, life.places); hud.paused(true, false); hud.loading('Можна летіти', 1);
+    const tramStops = city.skyTram.stops.map(({ x, z, name }) => ({
+      point: [x, z], kind: 'tram', label: `Трамвай · ${name}`,
+    }));
+    ready = true; hud.ready(city, [...life.places, ...tramStops]); hud.paused(true, false); hud.loading('Можна летіти', 1);
     setupDebug();
     requestAnimationFrame(render);
   } catch (error) {
