@@ -82,9 +82,18 @@ export function createSound() {
       if (phase === 'hook') {
         tone(420, .21, .09, 'sawtooth', 810);
         burst(.14, .1, 'bandpass', 2300, 1.3);
+      } else if (phase === 'pulse') {
+        burst(.16, .045, 'bandpass', 1800, 1.7);
+        tone(88, .2, .035, 'triangle', 72);
       } else {
         burst(.24, .32, 'highpass', 1250);
         tone(162, .26, .18, 'triangle', 48);
+      }
+    },
+    megaShahed() {
+      for (const delay of [0, .57, 1.14]) {
+        punchTone(delay, 330, 216, .46, .14, 'sawtooth', 690);
+        punchTone(delay, 88, 55, .54, .15, 'triangle');
       }
     },
     async start() {
@@ -289,11 +298,11 @@ export function createSound() {
     explosion(distance = 100, kind = 'impact', targetKind = null) {
       if (!context || !active) return;
       const d = Math.max(0, distance);
-      const isTarget = kind === 'target';
+      const isTarget = kind === 'target' || kind === 'mega';
       const att = isTarget
         ? Math.max(0.22, Math.min(1, Math.pow(1 - Math.min(d, 1100) / 1150, 1.05)))
         : Math.max(0.14, Math.min(1, Math.pow(1 - Math.min(d, 820) / 850, 1.15)));
-      const weight = isTarget ? 1.62 : kind === 'impact' ? 1.16 : 1.0;
+      const weight = kind === 'mega' ? 2 : isTarget ? 1.62 : kind === 'impact' ? 1.16 : 1.0;
 
       // 1. Sharp shockfront crack (air absorption lowers cutoff with distance)
       const crackTop = Math.max(650, (isTarget ? 4200 : 3400) - d * 3.0);

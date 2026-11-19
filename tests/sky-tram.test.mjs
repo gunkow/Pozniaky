@@ -96,7 +96,7 @@ test('E boards at a stop, flight controls bend the train, and dismount inherits 
   withTram('lera', ({ player, input, tram, step }) => {
     assert.equal(player.interactTram(), true);
     assert.equal(player.state.mode, 'tram');
-    assert.deepEqual(actionHints(player.state).map(h => h.key), ['ЛКМ', 'W / S', 'A / D', 'Space / C', 'E']);
+    assert.deepEqual(actionHints(player.state).map(h => h.key), ['ЛКМ', 'Миша / A D', 'W / S', 'Авто', 'E']);
     for (const key of ['KeyW', 'Space', 'KeyD']) input.keys.add(key);
     step(120);
     assert.equal(tram.phase, 'piloted');
@@ -128,6 +128,34 @@ test('E boards at a stop, flight controls bend the train, and dismount inherits 
     assert.equal(player.state.mode, 'air');
     assert.equal(tram.stop.name, TRAM_STOPS[1].name);
     assert.equal(player.state.tram, null);
+  });
+});
+
+test('LMB thrusts toward 3D cursor aim up/down and releasing decelerates into a gentle glide', () => {
+  withTram('lera', ({ player, input, tram, step }) => {
+    assert.equal(player.interactTram(), true);
+    input.buttons.add(0);
+    input.yaw = tram.heading - .9;
+    input.pitch = .45;
+    step(15);
+    assert.ok(tram.velocity.length() >= 10 && tram.velocity.length() < 20, 'boost ramps up immediately');
+    step(75);
+    assert.ok(tram.position.y > 18, 'LMB + upward cursor pitch climbs');
+    assert.ok(tram.velocity.length() > 62, 'LMB accelerates beyond cruising speed');
+    assert.ok(Math.abs(Math.atan2(Math.sin(tram.heading - input.yaw), Math.cos(tram.heading - input.yaw))) < .15, 'tram steers toward cursor yaw');
+
+    const peakY = tram.position.y;
+    input.pitch = -.45;
+    step(50);
+    assert.ok(tram.position.y < peakY - 5, 'LMB + downward cursor pitch dives');
+
+    input.buttons.delete(0);
+    input.pitch = .2;
+    const speedAtRelease = tram.velocity.length();
+    const yAtRelease = tram.position.y;
+    step(90);
+    assert.ok(tram.velocity.length() < speedAtRelease - 12, 'releasing LMB slows the tram down');
+    assert.ok(tram.position.y < yAtRelease - 1, 'releasing LMB gently glides downward');
   });
 });
 

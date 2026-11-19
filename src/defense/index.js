@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundClear, inRing, segmentDistance } from '../life/routes.js';
+import { buildMegaShahedMesh } from './mega-shahed-model.js';
 import { createTramWhipEffect } from './tram-whip.js';
 
 export const DAY_DURATION = 75;
@@ -27,6 +28,10 @@ export const MISSILE_ACCEL = 92;
 export const MISSILE_MAX_LIFE = 6.5;
 export const DRONE_LINE_REACH = 320;
 export const DRONE_MASS = 2;
+const DRONE_HP = 3;
+const MEGA_MULTIPLIER = 5;
+const MEGA_BLAST_SCALE = 3.4;
+const MAVIC_DAMAGE = DRONE_HP;
 const LOG_DEER_SCALE = Math.log(1.5);
 const LINE_PULL_FORCE = 54;
 const DRONE_PULL_SPEED = 42;
@@ -40,18 +45,15 @@ const SPIN_OMEGA_BASE = 2.75;
 const SPIN_DESCENT_BASE = 7.5;
 const TURRET_HEIGHT = 18;
 const TRAM_WHIP_REACH = 285;
-const TRAM_WHIP_CONE = Math.cos(THREE.MathUtils.degToRad(25));
-const TRAM_WHIP_HOLD = .2;
-const TRAM_WHIP_RETRACT = .14;
-const TRAM_WHIP_COOLDOWN = 2;
+const TRAM_WHIP_HOLD = 3;
+const TRAM_WHIP_RETRACT = .18;
 
 export function computePlayerMass(scale = 1) {
   return Math.pow(2, Math.log(Math.max(0.05, scale)) / LOG_DEER_SCALE);
 }
 
-export function computeDroneLineWeights(scale = 1) {
+export function computeDroneLineWeights(scale = 1, droneMass = DRONE_MASS) {
   const playerMass = computePlayerMass(scale);
-  const droneMass = DRONE_MASS;
   const totalMass = playerMass + droneMass;
   return {
     playerMass,
@@ -1343,12 +1345,24 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
 
   // Shahed drone pool
   const MAX_DRONES = 16;
-  const drones = Array.from({ length: MAX_DRONES }, () => {
-    const visual = buildDroneMesh(mats);
+  const drones = Array.from({ length: MAX_DRONES + 1 }, (_, index) => {
+    const mega = index === MAX_DRONES;
+    const visual = mega ? buildMegaShahedMesh() : buildDroneMesh(mats);
+    visual.root.visible = false;
     group.add(visual.root);
-    materials.push(visual.strobeMat, visual.exhaustMat);
+    if (mega) {
+      const megaMaterials = new Set();
+      visual.root.traverse(mesh => { if (mesh.isMesh) megaMaterials.add(mesh.material); });
+      materials.push(...megaMaterials);
+    } else {
+      materials.push(visual.strobeMat, visual.exhaustMat);
+    }
+    const maxHp = DRONE_HP * (mega ? MEGA_MULTIPLIER : 1);
     return {
       active: false,
+      mega,
+      mass: DRONE_MASS * (mega ? MEGA_MULTIPLIER : 1),
+      hitRadius: DRONE_HIT_RADIUS * (mega ? 1.8 : 1),
       pos: new THREE.Vector3(),
       vel: new THREE.Vector3(),
       waypoint: new THREE.Vector3(),
@@ -1356,12 +1370,13 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       waypointStep: 0,
       targetRef: null,
       targetKind: 'target',
-      hp: 3,
-      maxHp: 3,
+      hp: maxHp,
+      maxHp,
       speed: 26,
       diving: false,
       falling: false,
       tramThrown: false,
+      finishSource: null,
       smokeTimer: 0,
       phase: 0,
       inertiaTimer: 0,
@@ -1465,8 +1480,13 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
 
   const tallObstacles = (city.buildings || []).filter(b => b.height >= 20 && b.footprint?.length >= 3);
   let lineOwner = null, lineDrone = null, lineLmbDown = false;
-  let tramWhip = null, tramTarget = null, tramCooldown = 0, tramEffect = null;
+  let tramWhip = null, tramEffect = null;
   const tramReleasePoint = new THREE.Vector3(), tramImpactPoint = new THREE.Vector3();
+
+  function clearTramWhip() {
+    tramWhip = null;
+    tramEffect?.hide();
+  }
 
   function releaseHookedDrone(line, drone) {
     if (!drone?.active || !line) return;
@@ -1480,7 +1500,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       + impulseFrac * 0.58
       + (line.spinning ? 0.55 : 0)
       + (line.rockBoost || 0);
-    drone.instability = Math.min(1.85, (drone.instability || 0) * 0.78 + hookGain);
+    const traction = drone.mega ? Math.min(1, line.weights.ratio) : 1;
+    drone.instability = Math.min(1.85, ((drone.instability || 0) * 0.78 + hookGain) * traction);
     const duration = THREE.MathUtils.clamp(1.3 + drone.instability * 1.65 + (line.spinning ? 0.5 : 0), 1.3, 4.4);
     drone.inertiaMax = duration;
     drone.inertiaTimer = duration;
@@ -1488,12 +1509,12 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     if (!drone.wobblePhase) drone.wobblePhase = drone.phase || 0;
   }
 
-  function castDroneObstacleImpact(from, to) {
+  function castDroneObstacleImpact(from, to, queryFlags) {
     if (!world || !RAPIER) return null;
     const delta = tmpImpactDelta.subVectors(to, from);
     const dist = delta.length();
     if (dist <= 1e-4) return null;
-    const flags = RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
+    const flags = (queryFlags ?? RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC) | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
     if (droneCollisionShape && world.castShape) {
       return world.castShape(
         from,
@@ -1540,59 +1561,63 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     lineDrone = null;
   }
 
-  function aimTramWhip(state, camera, pressed) {
-    if (tramWhip || tramCooldown > 0 || state.knockbackImpulse) return;
-    const origin = state.tram.pantograph;
-    const eye = camera?.userData?.followActive ? camera.position : origin;
-    const yaw = input.yaw, pitch = input.pitch;
-    const aim = tmpM1.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    let nearest = TRAM_WHIP_REACH ** 2;
-    for (const drone of drones) {
-      if (!drone.active || drone.falling) continue;
-      const dist = drone.pos.distanceToSquared(origin);
-      if (dist < 6 ** 2 || dist > nearest) continue;
-      if (tmpM2.subVectors(drone.pos, eye).normalize().dot(aim) < TRAM_WHIP_CONE) continue;
-      if (castDroneObstacleImpact(origin, drone.pos)) continue;
-      nearest = dist;
-      tramTarget = drone;
-    }
-    if (!pressed || !tramTarget) return;
-    tramWhip = { owner: state, tram: state.tram, target: tramTarget, age: 0, released: false };
-    tramCooldown = TRAM_WHIP_COOLDOWN;
-    tramEffect ??= createTramWhipEffect(group);
-    spawnSparks(tramTarget.pos, null, '#9beaff');
-    onEvent('tramWhip', { phase: 'hook' });
-  }
-
   function updateTramWhip(dt, state) {
-    tramCooldown = Math.max(0, tramCooldown - dt);
-    if (!tramWhip) return;
-    const { owner, tram, target } = tramWhip;
-    if (owner !== state || tram !== state.tram || state.knockbackImpulse ||
-        (!tramWhip.released && !target.active)) {
-      tramWhip = null;
-      tramEffect.hide();
+    const tram = state?.tram;
+    if (!tram || state.knockbackImpulse) {
+      if (tramWhip) clearTramWhip();
       return;
     }
+    if (tramWhip && tramWhip.tram !== tram) clearTramWhip();
+    if (tramWhip?.released) {
+      tramWhip.age += dt;
+      if (tramWhip.age < TRAM_WHIP_RETRACT) return;
+      clearTramWhip();
+    }
+
+    const origin = tram.pantograph;
+    const inReach = drone => drone.active && !drone.falling
+      && drone.pos.distanceToSquared(origin) <= TRAM_WHIP_REACH ** 2
+      && !castDroneObstacleImpact(origin, drone.pos, RAPIER?.QueryFilterFlags.ONLY_FIXED);
+    if (tramWhip && !inReach(tramWhip.target)) clearTramWhip();
+    if (!tramWhip) {
+      let nearest = Infinity;
+      let target = null;
+      for (const drone of drones) {
+        if (!drone.active || drone.falling) continue;
+        const dist = drone.pos.distanceToSquared(origin);
+        if (dist >= nearest || !inReach(drone)) continue;
+        nearest = dist;
+        target = drone;
+      }
+      if (!target) return;
+      tramWhip = { tram, target, age: 0, pulse: 0, released: false };
+      tramEffect ??= createTramWhipEffect(group);
+      onEvent('tramWhip', { phase: 'hook' });
+    }
+
+    const { target } = tramWhip;
     tramWhip.age += dt;
-    if (!tramWhip.released && tramWhip.age >= TRAM_WHIP_HOLD) {
-      tramWhip.released = true;
-      tramReleasePoint.copy(target.pos);
-      const yaw = input.yaw + (Math.random() - .5) * 1.4;
-      const dive = .42 + Math.random() * .36;
-      target.vel.set(Math.sin(yaw) * Math.cos(dive), -Math.sin(dive), Math.cos(yaw) * Math.cos(dive))
-        .multiplyScalar(102 + Math.random() * 26);
-      target.tramThrown = target.falling = true;
-      target.diving = false;
-      target.inertiaTimer = 0;
-      target.smokeTimer = 0;
-      spawnSparks(target.pos, null, '#a5eeff');
-      onEvent('tramWhip', { phase: 'throw' });
+    tramWhip.pulse -= dt;
+    if (tramWhip.pulse <= 0) {
+      tramWhip.pulse = .24;
+      spawnSparks(target.pos, null, '#9beaff');
+      onEvent('tramWhip', { phase: 'pulse' });
     }
-    if (tramWhip.age >= TRAM_WHIP_HOLD + TRAM_WHIP_RETRACT) {
-      tramWhip = null;
-      tramEffect.hide();
-    }
+    if (tramWhip.age + 1e-9 < TRAM_WHIP_HOLD) return;
+
+    tramWhip.age = Math.max(0, tramWhip.age - TRAM_WHIP_HOLD);
+    damageDrone(target, state, DRONE_HP, 'tram-whip');
+    if (!target.falling) return;
+
+    tramWhip.released = true;
+    tramReleasePoint.copy(target.pos);
+    const yaw = Math.random() * Math.PI * 2;
+    const dive = .42 + Math.random() * .36;
+    target.vel.set(Math.sin(yaw) * Math.cos(dive), -Math.sin(dive), Math.cos(yaw) * Math.cos(dive))
+      .multiplyScalar(102 + Math.random() * 26);
+    target.tramThrown = true;
+    spawnSparks(target.pos, null, '#a5eeff');
+    onEvent('tramWhip', { phase: 'throw' });
   }
 
   function resolveTramImpact(drone, from, impact, state) {
@@ -1604,7 +1629,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     for (const other of drones) {
       if (other === drone || !other.active || other.falling) continue;
       const dist = from.distanceToSquared(other.pos);
-      if (dist >= nearest || !segmentSphereHit(from, tramImpactPoint, other.pos, DRONE_HIT_RADIUS)) continue;
+      if (dist >= nearest || !segmentSphereHit(from, tramImpactPoint, other.pos, other.hitRadius)) continue;
       chained = other;
       nearest = dist;
     }
@@ -1616,7 +1641,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     }
     drone.pos.copy(tramImpactPoint);
     killDrone(drone, state, 'tram-whip');
-    if (chained) killDrone(chained, state, 'tram-chain');
+    if (chained) damageDrone(chained, state, DRONE_HP, 'tram-chain');
   }
 
   function beforeStep(dt, player, camera) {
@@ -1630,10 +1655,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     state.droneAim = null;
     state.droneAimNear = false;
     if (!held) state.droneCastHeld = false;
-    tramTarget = null;
     if (state.tram) {
       clearDroneLine();
-      aimTramWhip(state, camera, pressed);
       return;
     }
     if (state.turret || state.grabbed || state.anchor || state.pneumatic || state.milking || state.ragdoll ||
@@ -1683,7 +1706,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         pullVelocity: new THREE.Vector3(), flightVelocity: new THREE.Vector3(),
         cruiseDir: new THREE.Vector3(0, 0, 1), initialSpeed: 24,
         droneSteer: new THREE.Vector3(), rockBoost: 0, lastSideInput: 0,
-        weights: computeDroneLineWeights(scale),
+        weights: computeDroneLineWeights(scale, best?.mass),
         gravityLift: 0, pullResponse: 0, launched: false, airborneTime: 0, occlusionTime: 0,
         spinning: false, spinTime: 0, spinDir: 1, spinOmega: SPIN_OMEGA_BASE,
         spinRadius: SPIN_RADIUS_BASE * Math.sqrt(scale),
@@ -1710,7 +1733,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       return;
     }
     line.anchor.copy(lineDrone.pos);
-    const weights = computeDroneLineWeights(scale);
+    const weights = computeDroneLineWeights(scale, lineDrone.mass);
     line.weights = weights;
     const canFly = weights.playerShare >= 0.45;
     if (line.phase === 'cast') {
@@ -1777,7 +1800,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     }
 
     if (!line.spinning) {
-      if (canFly && dist <= spinEngageDist && (!state.grounded || line.airborneTime > 0.1 || dist <= spinRadius * 1.15)) {
+      if (canFly && (!lineDrone.mega || weights.ratio >= .5) && dist <= spinEngageDist && (!state.grounded || line.airborneTime > 0.1 || dist <= spinRadius * 1.15)) {
         line.spinning = true;
         line.spinTime = 0;
         const vRel = tmpB.subVectors(state.velocity, lineDrone.vel);
@@ -1803,7 +1826,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
           .addScaledVector(lineDrone.vel, weights.playerShare);
         line.comVel.y = Math.min(line.comVel.y, -2.5);
       }
-    } else if (!canFly || dist > spinExitDist) {
+    } else if (!canFly || (lineDrone.mega && weights.ratio < .5) || dist > spinExitDist) {
       line.spinning = false;
     }
 
@@ -2063,7 +2086,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   }
 
   function spawnExplosion(pos, scale = 1, kind = 'impact', targetKind = null, silent = false) {
-    const isTarget = kind === 'target';
+    const mega = kind === 'mega';
+    const isTarget = kind === 'target' || mega;
     const isImpact = kind === 'impact' || isTarget;
     flashLight.position.copy(pos);
     flashLight.color.set(isTarget && targetKind === 'substation' ? '#bce9ff' : (isImpact ? '#ffa046' : '#ffbd66'));
@@ -2168,8 +2192,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       city.splashes.emitBlast({ x: pos.x, z: pos.z, scale: scale * Math.max(0.45, 1 - pos.y / 14) });
     }
     const distance = pos.distanceTo(listener);
-    const shake = isTarget
-      ? THREE.MathUtils.clamp(1.25 * (1 - distance / 240), 0.14, 1.25)
+    const shake = mega ? THREE.MathUtils.clamp(1.9 * (1 - distance / 410), 0.2, 1.9)
+      : isTarget ? THREE.MathUtils.clamp(1.25 * (1 - distance / 240), 0.14, 1.25)
       : (kind === 'impact' ? THREE.MathUtils.clamp(0.45 * (1 - distance / 130), 0, 0.45) : 0);
     onEvent('explosion', { distance, kind, targetKind, shake, silent });
   }
@@ -2353,7 +2377,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     }
   }
 
-  function destroyTarget(target, impactPos, droneVel) {
+  function destroyTarget(target, impactPos, droneVel, mega) {
     target.hp = 0;
     target.destroyed = true;
     target.alarmTimer = 9.0;
@@ -2368,7 +2392,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     );
     if (impactPos) blastOrigin.lerp(impactPos, 0.3);
 
-    spawnExplosion(blastOrigin, 2.15, 'target', target.kind);
+    spawnExplosion(blastOrigin, mega ? MEGA_BLAST_SCALE : 2.15, mega ? 'mega' : 'target', target.kind);
     city?.destructibles?.applyBlast?.(target.position, 28, 30);
     spawnTargetDebris(target, impactPos || blastOrigin);
 
@@ -2425,7 +2449,10 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   }
 
   function spawnDrone() {
-    const drone = drones.find(d => !d.active);
+    if (waveSpawned >= waveTotal) return false;
+    const mega = waveSpawned === waveTotal - 1;
+    if (mega && drones.some(d => d.active)) return false;
+    const drone = drones.find(d => d.mega === mega && !d.active);
     const assignment = pickDroneTarget(waveSpawned);
     if (!drone || !assignment) return false;
     const goal = assignment.kind === 'turret' ? assignment.ref.pivot : assignment.ref.position;
@@ -2471,12 +2498,12 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     drone.waypointStep = 0;
     drone.targetRef = assignment.ref;
     drone.targetKind = assignment.kind;
-    drone.maxHp = 3;
-    drone.hp = 3;
-    drone.speed = 24 + Math.min(5, wave * 1.1) + Math.random() * 4;
+    drone.hp = drone.maxHp;
+    drone.speed = mega ? 17 : 24 + Math.min(5, wave * 1.1) + Math.random() * 4;
     drone.diving = false;
     drone.falling = false;
     drone.tramThrown = false;
+    drone.finishSource = null;
     drone.smokeTimer = 0;
     drone.phase = Math.random() * Math.PI * 2;
     drone.inertiaTimer = 0;
@@ -2490,6 +2517,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     tmpDir.subVectors(drone.waypoint, drone.pos).normalize();
     drone.vel.copy(tmpDir).multiplyScalar(drone.speed);
     waveSpawned++;
+    if (mega) onEvent('megaShahed', { wave });
     return true;
   }
 
@@ -2545,7 +2573,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     phase = 'night';
     phaseTimer = 0;
     wave++;
-    waveTotal = 8 + Math.min(6, wave * 2);
+    waveTotal = 9 + Math.min(6, wave * 2);
     totalWaveDrones += waveTotal;
     waveSpawned = 0;
     waveShotDown = 0;
@@ -2564,14 +2592,31 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     onMessage(`Відбій тривоги! Збито ${waveShotDown} із ${waveTotal} «Шахедів». Об’єктів цілих: ${intact}/${targets.length}.`);
   }
 
-  function killDrone(hitDrone, playerState, source = 'gun') {
+  function damageDrone(drone, playerState, amount, source) {
+    if (!drone.active || drone.falling) return;
+    drone.hp = Math.max(0, drone.hp - amount);
+    if (drone.hp > 0) {
+      spawnSparks(drone.pos, null, source === 'tram-whip' ? '#9cefff' : '#ffe082');
+      onEvent('droneHit', { hp: drone.hp, maxHp: drone.maxHp });
+      return;
+    }
+    if (drone.mega || source === 'tram-whip') {
+      if (drone === lineDrone) retractDroneLine(false);
+      drone.falling = true;
+      drone.finishSource = source;
+      drone.diving = false;
+      drone.inertiaTimer = 0;
+      drone.smokeTimer = 0;
+    } else {
+      killDrone(drone, playerState, source);
+    }
+  }
+
+  function killDrone(hitDrone, playerState, source) {
     if (!hitDrone.active) return;
     if (hitDrone === lineDrone) retractDroneLine(false);
-    if (hitDrone === tramTarget) tramTarget = null;
-    if (hitDrone === tramWhip?.target && !tramWhip.released) {
-      tramWhip = null;
-      tramEffect.hide();
-    }
+    if (hitDrone === tramWhip?.target && !tramWhip.released) clearTramWhip();
+    hitDrone.hp = 0;
     hitDrone.active = false;
     hitDrone.inertiaTimer = 0;
     hitDrone.inertiaMax = 0;
@@ -2591,9 +2636,13 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     const isFishing = source === 'fishing';
     const isWhip = source === 'tram-whip';
     spawnSparks(hitDrone.pos, null, isWhip ? '#9cefff' : isMissile ? '#5ef2a8' : '#4cf596');
-    spawnExplosion(hitDrone.pos, isWhip ? 1.9 : isMissile ? 1.45 : isFishing ? 1.2 : 1.0, isWhip ? 'impact' : 'kill');
+    const mega = hitDrone.mega;
+    spawnExplosion(hitDrone.pos, mega ? MEGA_BLAST_SCALE : isWhip ? 1.9 : isMissile ? 1.45 : isFishing ? 1.2 : 1.0,
+      mega ? 'mega' : isWhip ? 'impact' : 'kill');
     if (isWhip) spawnShockRing(hitDrone.pos, lastPlayerPos, 1.8, '#73caff');
-    if (!isGiant) {
+    if (mega) {
+      applyBlastKnockback(playerState, hitDrone.pos, 34, 36, 20, hitDrone.vel, false);
+    } else if (!isGiant) {
       const blastRadius = isWhip ? 22 : isFishing ? BLAST_KNOCKBACK_RADIUS : KILL_BLAST_KNOCKBACK_RADIUS;
       const blastHoriz = isWhip ? 28 : isFishing ? 21 : 17;
       const blastUp = isWhip ? 14 : isFishing ? 12 : 10;
@@ -2611,8 +2660,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       missiles,
       pos: { x: hitDrone.pos.x, y: hitDrone.pos.y, z: hitDrone.pos.z },
     });
-    const killMsg = isMissile
-      ? `«Мавік» перехопив «Шахед»! (${waveShotDown}/${waveTotal})`
+    const killMsg = mega ? 'Мегашахед збито!'
+      : isMissile ? `«Мавік» перехопив «Шахед»! (${waveShotDown}/${waveTotal})`
       : source === 'tram-chain'
         ? `Подвійне збиття електрохлистом! (${waveShotDown}/${waveTotal})`
       : isWhip
@@ -2632,7 +2681,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     let fallbackDist = Infinity;
 
     for (const d of drones) {
-      if (!d.active) continue;
+      if (!d.active || d.falling) continue;
       tmpM1.subVectors(d.pos, origin);
       const dist = tmpM1.length();
       let targetedCount = 0;
@@ -2666,7 +2715,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       }
       return false;
     }
-    if (!drones.some(d => d.active)) {
+    if (!drones.some(d => d.active && !d.falling)) {
       if (emptyClickCooldown <= 0) {
         emptyClickCooldown = 0.9;
         onEvent('missileEmpty');
@@ -2695,7 +2744,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       ? turret.pivot
       : tmpB.copy(playerState.position).setY(playerState.position.y + halfH * 0.95);
 
-    const hadManualLock = !!(lockedDrone && lockedDrone.active);
+    const hadManualLock = !!(lockedDrone?.active && !lockedDrone.falling);
     const target = hadManualLock ? lockedDrone : findBestMissileTarget(origin, aimDir);
     const targetDot = target
       ? tmpM1.subVectors(target.pos, origin).normalize().dot(aimDir)
@@ -2991,13 +3040,11 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       nightFactor = Math.min(1, nightFactor + dt * 0.9);
       duskFactor = Math.max(0, duskFactor - dt * 0.45);
       spawnTimer -= dt;
-      if (waveSpawned < waveTotal && spawnTimer <= 0) {
-        spawnDrone();
+      if ((spawnTimer <= 0 || waveSpawned === waveTotal - 1) && spawnDrone()) {
         const burstNext = waveSpawned % 3 === 0 ? (6.0 + Math.random() * 3.5) : (2.0 + Math.random() * 2.2);
         spawnTimer = burstNext;
       }
-      const activeCount = drones.filter(d => d.active).length;
-      if (waveSpawned >= waveTotal && activeCount === 0) finishNightWave();
+      if (waveSpawned >= waveTotal && !drones.some(d => d.active)) finishNightWave();
     } else if (phase === 'clear') {
       const progress = Math.min(1, phaseTimer / CLEAR_DURATION);
       nightFactor = 1 - smoothstep(0.25, 0.95, progress);
@@ -3275,7 +3322,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       }
 
       const steerTarget = d.waypointStep === 0 ? d.waypoint : d.waypointStep === 1 ? d.waypoint2 : goal;
-      d.diving = d.waypointStep >= 2 && distToGoal < 115;
+      d.diving = !d.falling && d.waypointStep >= 2 && distToGoal < 115;
       const desiredSpeed = d.diving ? d.speed * 1.28 : d.speed;
 
       tmpDir.subVectors(steerTarget, d.pos);
@@ -3305,13 +3352,12 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       if (caughtByWhip) {
         d.diving = false;
         d.vel.multiplyScalar(Math.exp(-dt * 16));
-        d.vel.addScaledVector(tmpM1.subVectors(tramWhip.tram.pantograph, d.pos).normalize(), 22 * dt);
       } else if (d.falling) {
         d.vel.y -= 40 * dt;
       } else if (hooked) {
         d.diving = false;
         d.inertiaTimer = 0;
-        const weights = line.weights || computeDroneLineWeights(playerState?.scale || 1);
+        const weights = line.weights || computeDroneLineWeights(playerState?.scale || 1, d.mass);
         const wD = weights.droneShare;
         const toDrone = tmpM1.subVectors(d.pos, playerPos);
         const dist = toDrone.length();
@@ -3333,9 +3379,10 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
           }
         } else {
           const t = line.time;
-          const thrustFactor = Math.exp(-t * (DRONE_CRUISE_DECAY + 1.35 * wD));
+          const traction = d.mega ? Math.min(1, weights.ratio) : 1;
+          const thrustFactor = Math.exp(-t * (DRONE_CRUISE_DECAY + 1.35 * wD) * traction);
           const pullMag = DRONE_PULL_SPEED * wD;
-          const sinkRate = (DRONE_SINK_BASE + DRONE_SINK_WEIGHTED * wD) * (1 - Math.exp(-t * (0.55 + 0.75 * wD)));
+          const sinkRate = (DRONE_SINK_BASE + DRONE_SINK_WEIGHTED * wD) * (1 - Math.exp(-t * (0.55 + 0.75 * wD))) * traction;
           const tetherDownY = u.y > 0 ? -u.y * pullMag * 0.75 : -u.y * pullMag * 0.15;
           desiredVel.copy(line.cruiseDir).multiplyScalar(line.initialSpeed * thrustFactor);
           desiredVel.x -= u.x * pullMag;
@@ -3398,13 +3445,13 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         const rollAmp = Math.min(1.4, (0.45 + 0.65 * (d.instability || 0)) * inertiaFrac);
         d.visual.root.rotateZ(Math.sin(d.wobblePhase || elapsed * 8) * rollAmp);
       }
-      d.visual.prop.rotation.z += dt * (caughtByWhip ? 4 : d.falling ? 9 : d.diving ? 58 : 42);
+      d.visual.prop.rotation.z += dt * (caughtByWhip ? 4 : d.falling ? 9 : d.diving ? 58 : 42) * (d.mega ? .62 : 1);
       const strobeFreq = d.diving ? 14 : 8;
       d.visual.strobe.visible = caughtByWhip || Math.sin(elapsed * strobeFreq + d.phase) > 0.15;
-      d.visual.exhaustMat.opacity = caughtByWhip || d.tramThrown ? 0 : 0.55 + 0.3 * Math.sin(elapsed * 24 + d.phase);
+      d.visual.exhaustMat.opacity = caughtByWhip || d.falling ? 0 : 0.55 + 0.3 * Math.sin(elapsed * 24 + d.phase);
 
       // Damaged or destabilized smoke trail
-      if (d.hp < d.maxHp || d.inertiaTimer > 0.25) {
+      if (!d.tramThrown && (d.hp < d.maxHp || d.inertiaTimer > 0.25)) {
         d.smokeTimer -= dt;
         if (d.smokeTimer <= 0) {
           const damaged = d.hp < d.maxHp;
@@ -3412,16 +3459,16 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
           spawnSmoke(
             d.pos,
             new THREE.Vector3((Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 3),
-            d.hp === 1 ? 1.5 : damaged ? 0.95 : 0.72,
-            d.hp === 1 ? 4.2 : damaged ? 2.6 : 1.9,
+            d.hp <= 1 ? 1.5 : damaged ? 0.95 : 0.72,
+            d.hp <= 1 ? 4.2 : damaged ? 2.6 : 1.9,
             damaged ? 0.95 : 0.65,
-            d.hp === 1 ? '#362d29' : '#55585c',
+            d.hp <= 1 ? '#362d29' : '#55585c',
             '#1d1f23',
-            d.hp === 1 ? 0.56 : damaged ? 0.4 : 0.26,
+            d.hp <= 1 ? 0.56 : damaged ? 0.4 : 0.26,
             1.4,
             1.8,
           );
-          if (d.hp === 1 && Math.random() < 0.45) {
+          if (d.hp <= 1 && Math.random() < 0.45) {
             spawnFire(d.pos, new THREE.Vector3((Math.random() - 0.5) * 2, 0.8, (Math.random() - 0.5) * 2), 0.7, 1.4, 0.22, 0.7, 3.0, 1.0);
           }
         }
@@ -3433,7 +3480,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         nearestDroneDiving = d.diving;
       }
 
-      if (d.tramThrown || caughtByWhip || d.falling || hooked) {
+      if (d.falling || hooked) {
         const impact = castDroneObstacleImpact(tmpPrev, d.pos);
         if (d.tramThrown) {
           d.smokeTimer -= dt;
@@ -3448,7 +3495,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
           resolveTramImpact(d, tmpPrev, impact, playerState);
         } else if (impact || d.pos.y <= 1.2) {
           if (impact) d.pos.copy(tmpPrev).lerp(d.pos, impact.time_of_impact);
-          killDrone(d, playerState, caughtByWhip ? 'tram-whip' : 'fishing');
+          killDrone(d, playerState, d.finishSource || 'fishing');
         }
         continue;
       }
@@ -3458,7 +3505,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       const hitPlayer = !!(playerState && segmentSphereHit(tmpPrev, d.pos, playerPos, PLAYER_DRONE_HIT_RADIUS * pScale));
       const hitRadius = d.targetKind === 'target' && d.targetRef ? d.targetRef.hitRadius : 3.6;
       const hitGoal = !!d.targetRef && segmentSphereHit(tmpPrev, d.pos, goal, hitRadius);
-      if (hitPlayer && pScale >= 2.25 && !mountedTurret && !hitGoal) {
+      if (hitPlayer && pScale >= 2.25 && (!d.mega || computePlayerMass(pScale) >= d.mass) && !mountedTurret && !hitGoal) {
         killDrone(d, playerState, 'giant');
         continue;
       }
@@ -3473,6 +3520,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       }
       if (hitPlayer || hitGoal || hitGround || worldImpact) {
         d.active = false;
+        const blastScale = d.mega ? 1.8 : 1;
+        const impactKind = d.mega ? 'mega' : 'impact';
         d.inertiaTimer = 0;
         d.inertiaMax = 0;
         d.instability = 0;
@@ -3484,21 +3533,21 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         if (hitGoal && d.targetKind === 'target') {
           d.targetRef.alarmTimer = 5.5;
           if (!d.targetRef.destroyed) {
-            d.targetRef.hp = Math.max(0, d.targetRef.hp - 1);
+            d.targetRef.hp = Math.max(0, d.targetRef.hp - (d.mega ? 2 : 1));
             if (d.targetRef.hp <= 0) {
               blewTarget = true;
-              destroyTarget(d.targetRef, d.pos, d.vel);
+              destroyTarget(d.targetRef, d.pos, d.vel, d.mega);
             } else {
-              spawnExplosion(d.pos, 1.25, 'impact');
+              spawnExplosion(d.pos, 1.25 * blastScale, impactKind);
               onMessage(`${d.targetRef.label} \u043f\u043e\u0448\u043a\u043e\u0434\u0436\u0435\u043d\u043e! \u041f\u0440\u0438\u043a\u0440\u0438\u0439 \u043e\u0431\u2019\u0454\u043a\u0442!`);
             }
           } else {
             d.targetRef.wreckFireTimer = Math.max(d.targetRef.wreckFireTimer || 0, 5.0);
-            spawnExplosion(d.pos, 1.35, 'impact');
+            spawnExplosion(d.pos, 1.35 * blastScale, impactKind);
           }
           onEvent('targetHit', { kind: 'target', label: d.targetRef.label, destroyed: d.targetRef.destroyed });
         } else {
-          spawnExplosion(d.pos, hitPlayer ? 1.35 : 1.25, 'impact');
+          spawnExplosion(d.pos, (hitPlayer ? 1.35 : 1.25) * blastScale, impactKind);
           if (hitGoal && d.targetKind === 'turret') {
             hitTurret = d.targetRef;
           }
@@ -3517,9 +3566,9 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         const knocked = applyBlastKnockback(
           playerState,
           blewTarget ? d.targetRef.position : d.pos,
-          blewTarget ? BLAST_KNOCKBACK_RADIUS * 1.45 : BLAST_KNOCKBACK_RADIUS,
-          blewTarget ? 32 : (hitPlayer ? 26 : 24),
-          blewTarget ? 16 : (hitPlayer ? 14.5 : 13.5),
+          BLAST_KNOCKBACK_RADIUS * (blewTarget ? 1.45 : 1) * blastScale,
+          (blewTarget ? 32 : hitPlayer ? 26 : 24) * blastScale,
+          (blewTarget ? 16 : hitPlayer ? 14.5 : 13.5) * blastScale,
           d.vel,
           hitPlayer || wasMountedHit,
         );
@@ -3541,9 +3590,14 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     if (tramWhip) {
       const { age, target, tram, released } = tramWhip;
       const reach = released
-        ? 1 - smoothstep(TRAM_WHIP_HOLD, TRAM_WHIP_HOLD + TRAM_WHIP_RETRACT, age)
-        : smoothstep(0, .08, age);
-      tramEffect.draw(tram.pantograph, released ? tramReleasePoint : target.pos, reach, elapsed);
+        ? 1 - smoothstep(0, TRAM_WHIP_RETRACT, age)
+        : 1;
+      if (released || target.active) {
+        tramEffect.draw(tram.pantograph, released ? tramReleasePoint : target.pos, reach, elapsed,
+          released ? 1 : age / TRAM_WHIP_HOLD);
+      } else {
+        clearTramWhip();
+      }
     }
 
     // Update bullets & swept collisions
@@ -3559,21 +3613,15 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       // Check drone hits along segment [tmpA, tmpB]
       let hitDrone = null;
       for (const d of drones) {
-        if (!d.active) continue;
-        if (segmentSphereHit(tmpA, tmpB, d.pos, DRONE_HIT_RADIUS)) {
+        if (!d.active || d.falling) continue;
+        if (segmentSphereHit(tmpA, tmpB, d.pos, d.hitRadius)) {
           hitDrone = d;
           break;
         }
       }
       if (hitDrone) {
         b.active = false;
-        hitDrone.hp -= 1;
-        if (hitDrone.hp <= 0) {
-          killDrone(hitDrone, playerState, 'gun');
-        } else {
-          spawnSparks(hitDrone.pos, null, '#ffe082');
-          onEvent('droneHit', { hp: hitDrone.hp, maxHp: hitDrone.maxHp });
-        }
+        damageDrone(hitDrone, playerState, 1, 'gun');
         continue;
       }
 
@@ -3638,7 +3686,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       let bestLock = null, bestLockScore = -Infinity;
       let bestLead = null, bestLeadDot = 0.92;
       for (const d of drones) {
-        if (!d.active) continue;
+        if (!d.active || d.falling) continue;
         tmpA.subVectors(d.pos, aimOrigin);
         const dist = tmpA.length();
         const dot = tmpA.multiplyScalar(1 / Math.max(1, dist)).dot(aimDir);
@@ -3663,7 +3711,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       }
 
       if (rmbJustPressed) {
-        if (drones.some(d => d.active)) {
+        if (drones.some(d => d.active && !d.falling)) {
           fireMissile(mountedTurret, playerState);
         } else if (emptyClickCooldown <= 0) {
           emptyClickCooldown = 1.1;
@@ -3694,7 +3742,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       const curDir = m.vel.lengthSq() > 1e-4 ? tmpM2.copy(m.vel).normalize() : tmpM2.set(0, 0, 1);
 
       // Re-acquire any active Shahed autonomously if target is missing or destroyed mid-flight
-      if (!m.target || !m.target.active) {
+      if (!m.target?.active || m.target.falling) {
         m.target = findBestMissileTarget(m.pos, curDir, 850, m);
       }
 
@@ -3749,8 +3797,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       // Check proximity detonation against Shaheds
       let hitDrone = null;
       for (const d of drones) {
-        if (!d.active) continue;
-        if (segmentSphereHit(tmpA, tmpB, d.pos, MISSILE_HIT_RADIUS)) {
+        if (!d.active || d.falling) continue;
+        if (segmentSphereHit(tmpA, tmpB, d.pos, Math.max(MISSILE_HIT_RADIUS, d.hitRadius))) {
           hitDrone = d;
           break;
         }
@@ -3758,7 +3806,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       if (hitDrone) {
         m.active = false;
         m.visual.root.visible = false;
-        killDrone(hitDrone, playerState, 'missile');
+        damageDrone(hitDrone, playerState, MAVIC_DAMAGE, 'missile');
+        if (hitDrone.active) spawnExplosion(m.pos, .85, 'impact');
         continue;
       }
 
@@ -4039,14 +4088,14 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         nearestMavicSpeed = m.speed;
       }
     }
-    const whipTarget = tramWhip && !tramWhip.released ? tramWhip.target : tramTarget;
+    const whipTarget = tramWhip && !tramWhip.released && !tramWhip.target.falling ? tramWhip.target : null;
     return {
       tramWhip: {
-        holding: !!(tramWhip && !tramWhip.released),
-        cooldown: tramCooldown,
+        remaining: whipTarget?.active ? TRAM_WHIP_HOLD - tramWhip.age : 0,
         target: whipTarget?.active ? {
           x: whipTarget.pos.x, y: whipTarget.pos.y, z: whipTarget.pos.z,
-          dist: Math.round(whipTarget.pos.distanceTo(listenerPos)),
+          hp: whipTarget.hp,
+          maxHp: whipTarget.maxHp,
         } : null,
       },
       phase,
@@ -4077,7 +4126,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       nearestMavicSpeed,
       canHandLaunch: phase === 'night' && !mountedTurret && handLaunchAllowed,
       seekerHalfAngleDeg: SEEKER_HALF_ANGLE_DEG,
-      lockedDrone: lockedDrone && lockedDrone.active ? {
+      lockedDrone: lockedDrone?.active && !lockedDrone.falling ? {
         x: lockedDrone.pos.x,
         y: lockedDrone.pos.y,
         z: lockedDrone.pos.z,
@@ -4131,6 +4180,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         y: d.pos.y,
         z: d.pos.z,
         heading: Math.atan2(d.vel.x, d.vel.z),
+        mega: d.mega,
         diving: d.diving,
         falling: d.falling,
         hp: d.hp,
@@ -4140,9 +4190,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   }
 
   function resetPlayer(playerState) {
-    tramWhip = tramTarget = null;
-    tramCooldown = 0;
-    tramEffect?.hide();
+    clearTramWhip();
     clearDroneLine(false);
     lineLmbDown = false;
     if (playerState) {

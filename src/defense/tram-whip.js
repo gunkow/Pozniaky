@@ -22,7 +22,7 @@ export function createTramWhipEffect(group) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), direction = new THREE.Vector3();
   const segment = new THREE.Object3D();
 
-  function draw(from, to, reach, time) {
+  function draw(from, to, reach, time, charge) {
     core.visible = glow.visible = true;
     span.subVectors(to, from).multiplyScalar(reach);
     const length = span.length();
@@ -30,8 +30,8 @@ export function createTramWhipEffect(group) {
     if (side.lengthSq() < 1e-5) side.set(1, 0, 0);
     side.normalize();
     normal.crossVectors(span, side).normalize();
-    const amplitude = Math.min(8, 1 + length * .026);
-    const width = THREE.MathUtils.clamp(length * .0033, .23, .66);
+    const amplitude = Math.min(8, 1 + length * .026) * (.6 + .55 * charge);
+    const width = THREE.MathUtils.clamp(length * .0033, .23, .66) * (.8 + .52 * charge);
     a.copy(from);
     for (let i = 0; i < SEGMENTS; i++) {
       const t = (i + 1) / SEGMENTS;

@@ -22,7 +22,7 @@ function computeOffscreenMarkers(items = [], playerPos, camera, options = {}) {
     const dy = (item.y || 0) - playerPos.y;
     const dz = item.z - playerPos.z;
     const dist = Math.hypot(dx, dy, dz);
-    if (dist > maxDistance || dist < minDistance) continue;
+    if (!item.mega && (dist > maxDistance || dist < minDistance)) continue;
     _viewPos.set(item.x, item.y || 0, item.z).applyMatrix4(camera.matrixWorldInverse);
     _ndc.copy(_viewPos).applyMatrix4(camera.projectionMatrix);
     const inFront = _viewPos.z < -near;
@@ -47,11 +47,12 @@ function computeOffscreenMarkers(items = [], playerPos, camera, options = {}) {
       dist,
       closeness,
       diving: !!item.diving,
+      mega: !!item.mega,
       kind: item.kind || 'courtyard',
       priority: dist - (item.diving ? 95 : 0),
     });
   }
-  markers.sort((a, b) => a.priority - b.priority);
+  markers.sort((a, b) => Number(b.mega) - Number(a.mega) || a.priority - b.priority);
   return markers.slice(0, maxMarkers);
 }
 
@@ -100,13 +101,12 @@ export function actionHints(state, interaction = '', character = 'hero', defense
   const items = [];
   if (state?.mode === 'tram') {
     const whip = defense?.tramWhip;
-    const label = whip?.holding ? 'Хлист тримає ціль'
-      : whip?.cooldown > 0 ? `Перезарядка · ${Math.ceil(whip.cooldown)} с` : 'Електрохлист';
+    const label = whip?.target ? `Розряд за ${whip.remaining.toFixed(1)} с` : 'Електрохлист поблизу цілі';
     return [
-      { id: 'tram-whip', key: 'ЛКМ', label, featured: !!whip?.target },
-      { id: 'tram-speed', key: 'W / S', label: 'Газ / гальмо', featured: false },
-      { id: 'tram-turn', key: 'A / D', label: 'Поворот', featured: false },
-      { id: 'tram-altitude', key: 'Space / C', label: 'Вище / нижче', featured: false },
+      { id: 'tram-thrust', key: 'ЛКМ', label: 'Форсаж', featured: true },
+      { id: 'tram-steer', key: 'Миша / A D', label: 'Курс польоту', featured: false },
+      { id: 'tram-brake', key: 'W / S', label: 'Тяга / гальмо', featured: false },
+      { id: 'tram-whip', key: 'Авто', label, featured: !!whip?.target },
       { id: 'tram-exit', key: 'E', label: 'Зістрибнути', featured: true },
     ];
   }
@@ -336,6 +336,8 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     <div id="turret-pips" class="turret-pips" aria-hidden="true"></div>
     <div id="drone-pips" class="drone-pips" aria-hidden="true"></div>
     <div id="drone-arrows" class="drone-arrows" aria-hidden="true"></div>
+    <div id="mega-marker" class="mega-marker" hidden aria-hidden="true"><i></i><b></b></div>
+    <div id="mega-alert" class="mega-alert" role="alert"></div>
     <div id="turret-marker" class="turret-marker" hidden aria-hidden="true"><i></i><b id="turret-range"></b></div>
     <div id="lead-marker" class="lead-marker" hidden aria-hidden="true"><i></i></div>
     <div id="hud-fx" class="hud-fx" aria-hidden="true"></div>
@@ -402,6 +404,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
   $('volume').addEventListener('input', (event) => onVolume(Number(event.target.value)));
   $('character').addEventListener('change', (event) => onCharacter(event.target.value));
   const context = $('map').getContext('2d');
+  let megaAlertUntil = 0;
   let toastUntil = 0, city, places = [], mapLast = 0, character = 'lera', lastActionsSignature = '', lastCrosshairSignature = '';
   let signalTimer = 0, hitTimer = 0, statusTimer = 0, dashTimer = 0;
 
@@ -708,7 +711,8 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.stroke();
         }
-        ctx.fillStyle = d.diving ? '#ff2d20' : '#ff6b4a';
+        if (d.mega) ctx.scale(1.65, 1.65);
+        ctx.fillStyle = d.mega ? '#ff2f42' : d.diving ? '#ff2d20' : '#ff6b4a';
         ctx.strokeStyle = '#fff5d6'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(-6, -6); ctx.lineTo(6, -6); ctx.closePath();
         ctx.fill(); ctx.stroke();
@@ -833,11 +837,24 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     }
     for (let i = turretPipIdx; i < turretPipPool.length; i++) turretPipPool[i].hidden = true;
 
+    const mega = defense?.drones?.find(drone => drone.mega);
+    const megaPoint = mega && camera ? _ndc.set(mega.x, mega.y, mega.z).project(camera) : null;
+    const megaMarker = $('mega-marker');
+    megaMarker.hidden = !(megaPoint && megaPoint.z > -1 && megaPoint.z < 1
+      && Math.abs(megaPoint.x) <= .88 && Math.abs(megaPoint.y) <= .86);
+    if (!megaMarker.hidden) {
+      megaMarker.style.left = `${(1 + megaPoint.x) * 50}%`;
+      megaMarker.style.top = `${(1 - megaPoint.y) * 50}%`;
+      megaMarker.querySelector('b').textContent = mega.falling ? 'МЕГАШАХЕД · ПАДАЄ' : `МЕГАШАХЕД · ${mega.hp}/${mega.maxHp}`;
+      megaMarker.classList.toggle('is-falling', mega.falling);
+    }
+
     // Subtle minimal diamond pips on close Shaheds during night alert (clear of center crosshair)
     let dronePipIdx = 0;
     if (defense?.phase === 'night' && camera) {
       for (const d of defense.drones || []) {
         if (dronePipIdx >= dronePipPool.length) break;
+        if (d.mega) continue;
         const dist = Math.hypot(d.x - state.position.x, (d.y || 0) - state.position.y, d.z - state.position.z);
         if (dist > 320 || dist < 12) continue;
         const dp = state.position.clone().set(d.x, d.y || 0, d.z).project(camera);
@@ -865,10 +882,11 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         const el = droneArrowPool[droneArrowIdx++];
         el.hidden = false;
         el.classList.toggle('is-diving', m.diving);
+        el.classList.toggle('is-mega', m.mega);
         const ox = (m.ux * radius).toFixed(1);
         const oy = (m.uy * radius).toFixed(1);
-        const scale = (0.86 + m.closeness * 0.32 + (m.diving ? 0.12 : 0)).toFixed(3);
-        el.style.opacity = (m.diving ? (0.58 + m.closeness * 0.32) : (0.24 + m.closeness * 0.44)).toFixed(3);
+        const scale = m.mega ? 1.6 : (0.86 + m.closeness * 0.32 + (m.diving ? 0.12 : 0)).toFixed(3);
+        el.style.opacity = m.mega ? 1 : (m.diving ? (0.58 + m.closeness * 0.32) : (0.24 + m.closeness * 0.44)).toFixed(3);
         el.style.transform = `translate(calc(-50% + ${ox}px), calc(-50% + ${oy}px)) rotate(${m.angle.toFixed(4)}rad) scale(${scale})`;
       }
     }
@@ -891,7 +909,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         seekerLock.style.left = `${(lp.x + 1) * 50}%`;
         seekerLock.style.top = `${(1 - lp.y) * 50}%`;
         const distance = `${locked.dist || 0} м`;
-        $('seeker-dist').textContent = whipLock ? `ХЛИСТ · ${distance}` : hasMissiles ? `ЗАХВАТ · ${distance}` : distance;
+        $('seeker-dist').textContent = whipLock ? `СТРУМ · ${locked.hp}/${locked.maxHp}` : hasMissiles ? `ЗАХВАТ · ${distance}` : distance;
       }
     } else {
       seekerLock.hidden = true;
@@ -929,7 +947,11 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     error(message) { $('fatal').hidden = false; $('fatal').textContent = message; host.querySelector('.loading').hidden = true; },
     toast(text, seconds = 4) { $('toast').textContent = text; toastUntil = performance.now() + seconds * 1000; $('toast').classList.add('show'); },
     signal(type, payload = {}, camera = null) {
-      if (type === 'droneHit') {
+      if (type === 'megaShahed') {
+        megaAlertUntil = performance.now() + 6500;
+        $('mega-alert').textContent = 'УВАГА · ЧЕРВОНИЙ МЕГАШАХЕД';
+        $('mega-alert').classList.add('show');
+      } else if (type === 'droneHit') {
         triggerClass($('crosshair-hit'), 'is-hit', 180, (t) => t !== undefined ? (hitTimer = t) : hitTimer);
       } else if (type === 'droneKill') {
         triggerClass($('crosshair-hit'), 'is-kill', 420, (t) => t !== undefined ? (hitTimer = t) : hitTimer);
@@ -1137,6 +1159,11 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       }
       $('interaction').textContent = interaction; $('interaction').classList.toggle('show', !!interaction);
       if (now > toastUntil) $('toast').classList.remove('show');
+      if (megaAlertUntil && (now > megaAlertUntil || defense?.phase !== 'night')) {
+        megaAlertUntil = 0;
+        $('mega-alert').classList.remove('show');
+        $('mega-alert').textContent = '';
+      }
       if (city) $('place-name').textContent = locationName(city,state.position);
       if (now - mapLast > 160) { map(state.position, state.heading || 0, defense, pScale); mapLast = now; }
     },

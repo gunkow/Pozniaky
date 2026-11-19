@@ -495,64 +495,47 @@ function placeWhipDrone(drone, x, y, z, speed = 0) {
   drone.speed = speed;
 }
 
-test('the tram whip locks a visible target, stalls and throws it, and credits the world impact once', () => {
+test('the tram automatically shocks the nearest visible target for three seconds before throwing', () => {
   const env = setup();
-  const { defense, drone, events, input, step, scene } = env;
+  const { defense, drone, events, step, scene } = env;
   try {
     mountTramFixture(env);
-    placeWhipDrone(drone, 0, 76, 105, 22);
-    placeWhipDrone(defense.drones[1], 85, 76, 25); // nearer, outside the aim cone
-    placeWhipDrone(defense.drones[2], 0, 76, 293); // beyond the wire
-    env.world.createCollider(RAPIER.ColliderDesc.cuboid(4, 12, 2).setTranslation(-5, 76, 44));
-    placeWhipDrone(defense.drones[3], -8, 76, 82); // nearer, occluded by the wall
+    placeWhipDrone(drone, 105, 76, 0, 22); // Outside the pilot's aim.
+    placeWhipDrone(defense.drones[1], 0, 76, 293);
+    placeWhipDrone(defense.drones[2], 0, 76, 82);
+    env.world.createCollider(RAPIER.ColliderDesc.cuboid(4, 12, 2).setTranslation(0, 76, 44));
     env.world.step();
-    step();
-    assert.equal(defense.getState().tramWhip.target?.z, 105);
-    input.buttons.add(0);
-    step(6);
-    assert.equal(defense.getState().tramWhip.holding, true);
+    step(179);
+    assert.ok(defense.getState().tramWhip.target.x >= 105);
     assert.ok(scene.getObjectByName('Трамвай · електрохлист').visible);
-    assert.ok(drone.vel.length() < 8, 'the wire arrests its flight before release');
+    assert.equal(drone.hp, 3);
+    assert.ok(drone.vel.length() < 1);
     assert.equal(drone.falling, false);
-    input.buttons.delete(0);
-    step(8);
+    step();
     assert.equal(drone.tramThrown, true);
     assert.ok(drone.active && drone.vel.length() > 100 && drone.vel.y < -30);
-    assert.deepEqual(events.filter(e => e.type === 'tramWhip').map(e => e.payload.phase), ['hook', 'throw']);
-    assert.ok(defense.getState().tramWhip.cooldown > 1.7);
-    const hint = actionHints(env.player.state, '', 'lera', defense.getState()).find(h => h.id === 'tram-whip');
-    assert.match(hint.label, /Перезарядка/);
+    assert.equal(defense.getState().tramWhip.target, null);
+    assert.equal(actionHints(env.player.state, '', 'lera', defense.getState()).find(h => h.id === 'tram-whip').key, 'Авто');
 
     const obstacle = drone.pos.clone().addScaledVector(drone.vel, .35);
     env.world.createCollider(RAPIER.ColliderDesc.cuboid(9, 9, 9).setTranslation(...obstacle.toArray()));
     env.world.step();
-    input.buttons.add(0);
     step(105);
     const shot = events.filter(e => e.type === 'droneKill' && e.payload.source === 'tram-whip');
     assert.equal(shot.length, 1);
-    assert.ok(obstacle.distanceTo(shot[0].payload.pos) < 16, 'the throw detonates at the solid obstacle');
+    assert.ok(obstacle.distanceTo(shot[0].payload.pos) < 16);
     assert.equal(drone.active, false);
     assert.equal(scene.getObjectByName('Трамвай · електрохлист').visible, false);
-    placeWhipDrone(defense.drones[1], 0, 76, 110);
-    step(12);
-    assert.equal(defense.getState().tramWhip.cooldown, 0);
-    assert.equal(events.filter(e => e.type === 'tramWhip' && e.payload.phase === 'hook').length, 1);
-    input.buttons.delete(0);
-    step();
-    input.buttons.add(0);
-    step();
-    assert.equal(defense.getState().tramWhip.holding, true);
   } finally { env.dispose(); }
 });
 
-test('a thrown drone hits a second drone in its path and counts both interceptions', () => {
+test('a thrown Shahed can down a second regular drone on impact', () => {
   const env = setup();
-  const { defense, drone, events, step, input } = env;
+  const { defense, drone, events, step } = env;
   try {
     mountTramFixture(env);
     placeWhipDrone(drone, 0, 76, 105);
-    input.buttons.add(0);
-    step(14);
+    step(180);
     assert.equal(drone.tramThrown, true);
     const second = defense.drones[1];
     const point = drone.pos.clone().addScaledVector(drone.vel, .075);
@@ -564,20 +547,122 @@ test('a thrown drone hits a second drone in its path and counts both interceptio
   } finally { env.dispose(); }
 });
 
-test('leaving the controls before the snap releases the catch without a throw', () => {
+test('boost alone cannot shock beyond reach and an interrupted contact restarts the three-second timer', () => {
   const env = setup();
   const { defense, drone, events, step, input, player } = env;
   try {
     mountTramFixture(env);
-    placeWhipDrone(drone, 0, 76, 105);
     input.buttons.add(0);
-    step(5);
-    assert.equal(defense.getState().tramWhip.holding, true);
+    placeWhipDrone(drone, 0, 76, 293);
+    step(15);
+    assert.equal(defense.getState().tramWhip.target, null);
+    input.buttons.delete(0);
+    placeWhipDrone(drone, 0, 76, 105);
+    step(150);
+    assert.ok(defense.getState().tramWhip.remaining < 1);
+    placeWhipDrone(drone, 0, 76, 293);
+    step();
+    placeWhipDrone(drone, 0, 76, 105);
+    step(60);
+    assert.ok(defense.getState().tramWhip.remaining > 1.9);
+    assert.equal(drone.hp, 3);
     player.interactTram();
-    step(22);
-    assert.equal(defense.getState().tramWhip.holding, false);
+    step(180);
+    assert.equal(defense.getState().tramWhip.target, null);
     assert.equal(drone.tramThrown, false);
-    assert.ok(drone.active);
-    assert.deepEqual(events.filter(e => e.type === 'tramWhip').map(e => e.payload.phase), ['hook']);
+    assert.equal(events.filter(e => e.type === 'tramWhip' && e.payload.phase === 'hook').length, 2);
+  } finally { env.dispose(); }
+});
+
+test('the heavy Mega Shahed takes five uninterrupted electrical discharges at full health', () => {
+  const env = setup();
+  const { defense, drone, step, player, input, aimAt } = env;
+  try {
+    drone.active = false;
+    const mega = defense.drones.find(d => d.mega);
+    placeWhipDrone(mega, 0, 76, 105, 17);
+    aimAt(mega.pos);
+    input.buttons.add(0);
+    step(30);
+    const line = player.state.droneLine;
+    assert.equal(line.phase, 'tow');
+    assert.equal(line.weights.droneMass, DRONE_MASS * 5);
+    assert.ok(line.weights.droneShare < .1);
+    assert.ok(mega.vel.length() > 14, 'a normal hero barely slows the boss');
+
+    mountTramFixture(env);
+    input.buttons.delete(0);
+    placeWhipDrone(mega, 0, 76, 105);
+    assert.equal(mega.maxHp, drone.maxHp * 5);
+    for (const hp of [12, 9, 6, 3]) {
+      step(180);
+      assert.equal(mega.hp, hp);
+      assert.equal(mega.falling, false);
+    }
+    step(179);
+    assert.equal(mega.hp, 3);
+    step();
+    assert.equal(mega.hp, 0);
+    assert.ok(mega.tramThrown && mega.vel.length() > 100);
+  } finally { env.dispose(); }
+});
+
+test('each night spawns one slower red boss and the fifth Mavic drops it into a large water blast before all-clear', () => {
+  const env = setup();
+  const { defense, drone, city, input, player, events } = env;
+  const update = (seconds, state) => {
+    for (let t = 0; t < seconds; t += .05) defense.update(.05, state);
+  };
+  const state = { position: player.state.position.clone().set(0, 25, 0), scale: 1 };
+  const splashes = [];
+  try {
+    drone.active = false;
+    defense.triggerNight();
+    update(3.6, state);
+    assert.equal(defense.getState().phase, 'night');
+    function spawnBoss() {
+      const normal = defense.getState().waveTotal - 1;
+      for (let i = 0; i < normal; i++) defense.triggerNight();
+      defense.triggerNight();
+      assert.ok(!defense.drones.some(d => d.active && d.mega), 'boss waits for the other drones');
+      const normalDrone = defense.drones.find(d => d.active);
+      for (const d of defense.drones) d.active = d.visual.root.visible = false;
+      update(1, state);
+      const boss = defense.drones.find(d => d.active && d.mega);
+      assert.equal(boss.visual.root.name, 'Червоний Мегашахед');
+      assert.equal(boss.hp, 15);
+      assert.ok(boss.speed < normalDrone.speed);
+      for (let i = 0; i < 20; i++) defense.triggerNight();
+      assert.deepEqual(defense.drones.filter(d => d.active), [boss]);
+      return boss;
+    }
+
+    const boss = spawnBoss();
+    placeWhipDrone(boss, 0, 27, 40);
+    city.waterAreas.push({ points: [[-80, 8], [80, 8], [80, 90], [-80, 90]] });
+    city.splashes = { emitBlast: splash => splashes.push(splash) };
+    defense.addJars(15);
+    for (const hp of [12, 9, 6, 3, 0]) {
+      input.buttons.add(2);
+      update(.05, state);
+      input.buttons.delete(2);
+      update(.95, state);
+      assert.equal(boss.hp, hp);
+    }
+    assert.ok(boss.falling && boss.active, 'lethal damage starts the crash');
+    assert.equal(defense.getState().phase, 'night');
+    update(2, state);
+    assert.equal(boss.active, false);
+    assert.equal(defense.getState().phase, 'clear');
+    assert.equal(events.filter(e => e.type === 'allClear').length, 1);
+    assert.ok(events.some(e => e.type === 'explosion' && e.payload.kind === 'mega' && e.payload.shake > 1));
+    assert.ok(splashes.some(splash => splash.scale > 2.8), JSON.stringify({ splashes, pos: boss.pos.toArray() }));
+
+    defense.triggerNight();
+    update(.05, state);
+    defense.triggerNight();
+    update(3.6, state);
+    assert.equal(spawnBoss(), boss, 'the next wave reuses the boss at full health');
+    assert.deepEqual(events.filter(e => e.type === 'megaShahed').map(e => e.payload.wave), [1, 2]);
   } finally { env.dispose(); }
 });

@@ -1006,7 +1006,7 @@ export function createWaterSplashes({ scene, waterAreas = [] }) {
 
   function emitBlast({ x, z, scale = 1 } = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    const s = THREE.MathUtils.clamp(scale, 0.5, 1.8);
+    const s = THREE.MathUtils.clamp(scale, 0.5, 3.4);
     const qScale = qualityScale();
     for (let i = 0; i < 3; i++) {
       spawnRipple({

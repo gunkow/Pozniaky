@@ -239,16 +239,51 @@ export function createSkyTram({ scene, world, RAPIER, cruiseY = 124, stops = TRA
 
   function pilot(dt, input) {
     const keys = input.keys;
-    const turn = Number(keys.has('KeyA')) - Number(keys.has('KeyD'));
-    const climb = Number(keys.has('Space')) - Number(keys.has('KeyC'));
-    const targetSpeed = keys.has('KeyS') ? 0 : keys.has('KeyW') ? 36 : 16;
-    const yaw = heading + turn * (.35 + .51 * smoothstep(speed, 0, 12)) * dt;
-    const nextSpeed = damp(speed, targetSpeed, 1.7, dt);
-    const nextVertical = damp(verticalSpeed, climb * 19, 3.2, dt);
-    const nextPitch = damp(pitch, -nextVertical * .018, 4, dt);
-    const nextBank = damp(bank, -turn * .34 * smoothstep(nextSpeed, 0, 12), 4, dt);
-    next.set(Math.sin(yaw) * nextSpeed * dt, nextVertical * dt, Math.cos(yaw) * nextSpeed * dt).add(position);
-    next.y = clamp(next.y, 2.15, cruiseY + 65);
+    const buttons = input.buttons;
+    const brake = keys.has('KeyS');
+    const boost = !brake && buttons?.has(0);
+    const thrust = !brake && (boost || keys.has('KeyW'));
+    const manualTurn = Number(keys.has('KeyA')) - Number(keys.has('KeyD'));
+    const manualClimb = Number(keys.has('Space')) - Number(keys.has('KeyC'));
+    const freeLook = !!buttons?.has(2);
+    if (manualTurn) input.yaw = (input.yaw || 0) + manualTurn * 1.35 * dt;
+
+    const targetYaw = freeLook ? heading : (input.yaw ?? heading);
+    const yawDiff = angleDelta(heading, targetYaw);
+    const turnRate = clamp(yawDiff * 3.4, -2.1, 2.1);
+    const yaw = heading + turnRate * dt;
+
+    const targetSpeed = brake ? 0 : thrust ? 42 : 8;
+    const speedRate = brake ? 3.4 : thrust ? 2.3 : 1.1;
+    const nextSpeed = boost ? Math.min(68, speed + 58 * dt) : damp(speed, targetSpeed, speedRate, dt);
+
+    const cursorPitch = clamp(input.pitch ?? 0, -.78, .68);
+    let climbAngle = manualClimb ? manualClimb * .58 : (freeLook ? 0 : cursorPitch);
+    if (climbAngle < 0 && position.y < 4.5) {
+      climbAngle *= smoothstep(position.y, 2.15, 4.5);
+    }
+
+    let targetVertical;
+    if (thrust) {
+      targetVertical = Math.sin(climbAngle) * nextSpeed;
+    } else if (brake) {
+      targetVertical = manualClimb ? manualClimb * 16 : 0;
+    } else if (manualClimb) {
+      targetVertical = manualClimb * 16;
+    } else {
+      const glideSink = -4.2 * smoothstep(position.y, 2.15, 5.5);
+      const carry = climbAngle > 0 ? Math.sin(climbAngle) * Math.max(0, nextSpeed - 14) * .65 : Math.sin(climbAngle) * nextSpeed;
+      targetVertical = carry + glideSink;
+    }
+    const nextVertical = damp(verticalSpeed, targetVertical, thrust ? 4.2 : 2.8, dt);
+    const horizSpeed = thrust
+      ? Math.cos(climbAngle) * nextSpeed
+      : Math.cos(clamp(climbAngle, -.6, .6)) * nextSpeed;
+    const nextPitch = damp(pitch, clamp(-Math.atan2(nextVertical, Math.max(8, horizSpeed)), -.62, .68), 5, dt);
+    const nextBank = damp(bank, clamp(-turnRate * .24 * smoothstep(horizSpeed, 2, 16), -.38, .38), 5, dt);
+
+    next.set(Math.sin(yaw) * horizSpeed * dt, nextVertical * dt, Math.cos(yaw) * horizSpeed * dt).add(position);
+    next.y = clamp(next.y, 2.15, cruiseY + 85);
     remember();
     function clear(quat, lift = null) {
       return cars.every(({ mesh }, i) => {
@@ -266,21 +301,26 @@ export function createSkyTram({ scene, world, RAPIER, cruiseY = 124, stops = TRA
       speed = nextSpeed;
       pitch = nextPitch;
       bank = nextBank;
+      heading = yaw;
     } else {
       // Keep steering and climbing available when the forward sweep hits a facade.
       next.x = position.x;
       next.z = position.z;
       rotation.setFromEuler(euler.set(pitch, yaw, bank));
       speed = 0;
+      let nextHeading = yaw;
       if (!clear(rotation, next.y - position.y)) {
-        next.y = position.y;
-        if (!clear(rotation, 0)) return;
+        rotation.setFromEuler(euler.set(pitch, heading, bank));
+        nextHeading = heading;
+        if (!clear(rotation, next.y - position.y)) {
+          next.y = position.y;
+          if (!clear(rotation, 0)) return;
+        }
       }
+      heading = nextHeading;
       const dy = next.y - position.y;
       trail.forEach(point => { point.y += dy; });
     }
-    input.yaw += angleDelta(heading, yaw);
-    heading = yaw;
     verticalSpeed = (next.y - position.y) / dt;
     position.copy(next);
   }

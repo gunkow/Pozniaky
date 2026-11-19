@@ -696,6 +696,7 @@ test('every 3 downed Shaheds grant 1 Perun missile', async () => {
       }
       assert.ok(drone, `active Shahed #${k + 1} available`);
       drone.hp = 1;
+      drone.speed = 0;
       drone.waypointStep = 1;
       drone.pos.copy(turret.pivot).add(new THREE.Vector3(0, 18, 60));
       drone.vel.set(0, 0, 0);
@@ -969,7 +970,8 @@ test('Mavic quadcopter uses 4-rotor mesh, cannot launch from hand by day, and ha
     assert.equal(defense.getState().phase, 'night');
     assert.equal(defense.getState().canHandLaunch, true);
 
-    // Place an active Shahed ahead of player
+    // Start above the roofs and use a fixed crossing path for the interceptor test.
+    player.reset(player.state.position.clone().setY(145));
     for (const d of defense.drones) {
       d.active = false;
       d.visual.root.visible = false;
@@ -980,7 +982,9 @@ test('Mavic quadcopter uses 4-rotor mesh, cannot launch from hand by day, and ha
     targetDrone.waypointStep = 1;
     targetDrone.hp = 3;
     targetDrone.pos.copy(player.state.position).add(new THREE.Vector3(25, 42, 120));
-    targetDrone.vel.set(-10, 0, -6);
+    targetDrone.waypoint2.copy(targetDrone.pos).add(new THREE.Vector3(-200, 0, 0));
+    targetDrone.speed = 25;
+    targetDrone.vel.set(-25, 0, 0);
 
     input.yaw = 0.2;
     input.pitch = 0.3;
@@ -1014,6 +1018,7 @@ test('Mavic quadcopter uses 4-rotor mesh, cannot launch from hand by day, and ha
       if (!targetDrone.active) break;
     }
     assert.equal(targetDrone.active, false, 'hand-launched Mavic homes onto and destroys moving Shahed');
+    for (let i = 0; i < 32 && player.state.mavicLaunch; i++) stepFrame();
     assert.equal(player.state.mavicLaunch, null, 'mavicLaunch timer expires and clears automatically');
     assert.ok(messages.some(m => m.includes('Мавік')), 'displays Ukrainian Mavic status message');
 

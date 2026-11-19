@@ -458,7 +458,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     state.wallNormal = null;
     Object.keys(state.actions).forEach(key => { state.actions[key] = false; });
     input.yaw = tram.heading;
-    input.pitch = -.23;
+    input.pitch = tram.phase === 'docked' ? .08 : THREE.MathUtils.clamp(-(tram.pitch || 0), -.65, .65);
     body.setGravityScale(0, true);
     collider.setEnabled(false);
     return true;

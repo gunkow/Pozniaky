@@ -347,6 +347,7 @@ async function boot() {
       onMessage: text => hud.toast(text, 4.5),
       onEvent: (type, payload) => {
         if (type === 'siren') sound.siren();
+        else if (type === 'megaShahed') { sound.megaShahed(); hud.signal('megaShahed', payload); }
         else if (type === 'allClear') { sound.allClear(); hud.signal('allClear', payload); }
         else if (type === 'shot') sound.turretShot(payload?.heat || 0);
         else if (type === 'overheat') sound.overheat();

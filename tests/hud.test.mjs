@@ -95,6 +95,18 @@ test('computeOffscreenDroneMarkers points toward off-screen and behind Shaheds w
   assert.ok(behindRight.angle > Math.PI * 0.45 && behindRight.angle < Math.PI * 0.55);
 });
 
+test('the off-screen Mega Shahed keeps its marker ahead of nearby threats', () => {
+  const camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.12, 6000);
+  camera.lookAt(0, 0, 1);
+  camera.updateMatrixWorld();
+  const boss = { x: -120, y: 50, z: -550, mega: true };
+  const regular = { x: 60, y: 20, z: -40, diving: true };
+  const markers = computeOffscreenDroneMarkers([regular, boss], new THREE.Vector3(), camera, { maxMarkers: 1 });
+  assert.equal(markers.length, 1);
+  assert.equal(markers[0].mega, true);
+  assert.ok(markers[0].ux > 0 && markers[0].uy < 0);
+});
+
 test('computeOffscreenJarMarkers points toward off-screen daytime jars and preserves window metadata', () => {
   const camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.12, 6000);
   camera.position.set(0, 20, 0);
