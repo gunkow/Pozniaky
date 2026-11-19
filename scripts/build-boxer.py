@@ -27,9 +27,9 @@ def ball(name,pos,scale,material,parent,segments=24,rings=16):
     for face in o.data.polygons: face.use_smooth=True
     return o
 
-def profile(name, profiles, material, parent, count=40, deform=None):
+def profile(name, profiles, material, parent, count=40, deform=None, steps=5):
     # Ascending rings keep the side walls outward on arms as well as the torso.
-    profiles=smooth_profiles(sorted(profiles), 5)
+    profiles=smooth_profiles(sorted(profiles), steps)
     vs=[]
     for z,x,y,rx,ry in profiles:
         for i in range(count):
@@ -76,13 +76,13 @@ for side in (-1,1):
 ball('navel',(0,-.146,.10),(.005,.002,.007),shade,torso,12,8)
 head=pivot('Head',(0,0,.72),torso)
 # Shorts and wide gold waistband.
-profile('shorts seat',[(-.155,0,.012,.18,.10),(-.07,0,.008,.245,.158),(.010,0,0,.248,.157),(.035,0,0,.242,.149)],blue,torso)
-profile('gold waistband',[(.012,0,0,.247,.155),(.025,0,0,.250,.157),(.080,0,0,.236,.151),(.085,0,0,.233,.148)],yellow,torso,64)
+profile('shorts seat',[(-.155,0,.012,.18,.10),(-.07,0,.008,.245,.158),(.010,0,0,.248,.157),(.035,0,0,.242,.149)],blue,torso,32,steps=3)
+profile('gold waistband',[(.012,0,0,.247,.155),(.025,0,0,.250,.157),(.080,0,0,.236,.151),(.085,0,0,.233,.148)],yellow,torso,48,steps=3)
 for j in range(3):
-    detail_tube('waistband stitching',[( (.249-j*.004)*math.cos(a),(.157-j*.001)*math.sin(a),.023+j*.025) for a in [math.tau*i/96 for i in range(97)]],.0009,blue,torso,sides=4)
+    detail_tube('waistband stitching',[( (.249-j*.004)*math.cos(a),(.157-j*.001)*math.sin(a),.023+j*.025) for a in [math.tau*i/48 for i in range(49)]],.0009,blue,torso,sides=4)
 bpy.ops.object.text_add()
 label=bpy.context.object; label.name='KLITSCHKO embroidered waistband'; label.parent=torso
-label.data.body='KLITSCHKO'; label.data.align_x='CENTER'; label.data.align_y='CENTER'; label.data.size=.040; label.data.extrude=.0004; label.data.resolution_u=4
+label.data.body='KLITSCHKO'; label.data.align_x='CENTER'; label.data.align_y='CENTER'; label.data.size=.040; label.data.extrude=.0004; label.data.resolution_u=2
 label.rotation_euler.x=math.pi/2
 bpy.ops.object.convert(target='MESH'); bpy.ops.object.transform_apply(location=False,rotation=True,scale=True)
 for v in label.data.vertices:
@@ -100,74 +100,75 @@ for s in (-1,1):
     profile('deltoid biceps and triceps',[(-.34,s*.045,0,.061,.062),(-.26,s*.045,0,.068,.066),(-.16,s*.038,.006,.085,.084),(-.075,s*.030,.004,.100,.102),(.015,s*.020,0,.112,.118),(.08,s*.004,0,.073,.081),(.105,0,0,.019,.029)],skin,arm,56,upper_arm)
     fore=pivot('Forearm.L' if s<0 else 'Forearm.R',(s*.045,0,-.30),arm)
     profile('elbow and tapered forearm',[(-.25,0,0,.056,.054),(-.19,0,0,.062,.060),(-.11,-s*.007,.006,.083,.079),(-.045,0,.008,.079,.076),(.015,0,.003,.065,.065),(.056,0,0,.036,.040)],skin,fore,48)
-    profile('white wrist wrap',[(-.31,0,0,.065,.064),(-.28,0,0,.07,.068),(-.17,0,0,.081,.076)],white,fore)
+    profile('white wrist wrap',[(-.31,0,0,.065,.064),(-.28,0,0,.07,.068),(-.17,0,0,.081,.076)],white,fore,28,steps=3)
     def fist_shape(p,a):
         x,y,z=p
         return math.copysign(abs(x)**.83*.092**.17,x),y-.012,z
-    profile('wrapped metacarpals',[(-.425,0,0,.030,.034),(-.409,0,0,.068,.066),(-.385,0,0,.087,.076),(-.34,0,0,.091,.078),(-.30,0,0,.082,.075),(-.27,0,0,.064,.060)],white,fore,48,fist_shape)
+    profile('wrapped metacarpals',[(-.425,0,0,.030,.034),(-.409,0,0,.068,.066),(-.385,0,0,.087,.076),(-.34,0,0,.091,.078),(-.30,0,0,.082,.075),(-.27,0,0,.064,.060)],white,fore,32,fist_shape,steps=3)
     # The original thumb extremum fixes the overall .91556m model width.
-    ball('wrapped thumb',(s*.075,-.037,-.30),(.037,.047,.061),white,fore)
+    ball('wrapped thumb',(s*.075,-.037,-.30),(.037,.047,.061),white,fore,16,8)
     for k in range(4):
-        ball('folded knuckle',((k-1.5)*.039,-.030,-.392),(.022,.059,.036),white,fore,16,10)
+        ball('folded knuckle',((k-1.5)*.039,-.030,-.392),(.022,.059,.036),white,fore,12,6)
     for j in range(7):
         z=-.185-j*.033; rx=.080 if j<3 else .091; ry=.076 if j<3 else .079
         pts=[]
-        for i in range(65):
-            a=math.tau*i/64
+        for i in range(25):
+            a=math.tau*i/24
             pts.append((rx*math.cos(a),ry*math.sin(a)-(.012 if j>=3 else 0),z+.012*math.sin(a+.5)))
-        detail_tube('overlapping wrap edge',pts,.0011,seam,fore,sides=5)
+        detail_tube('overlapping wrap edge',pts,.0011,seam,fore,sides=4)
     # Crossing strips lie on the back of the hand and bend around the thumb root.
     for direction in (-1,1):
         vs=[];fs=[]
         for j in range(2):
-            for i in range(33):
-                t=i/32; x=-.069+.138*t; z=-.30-.092*(t if direction>0 else 1-t)+(j-.5)*.018
+            for i in range(9):
+                t=i/8; x=-.069+.138*t; z=-.30-.092*(t if direction>0 else 1-t)+(j-.5)*.018
                 y=-.012-.079*math.sqrt(max(.1,1-(x/.096)**2))-.002
                 vs.append((x,y,z))
-        for i in range(32): fs.append((i,i+1,i+34,i+33))
+        for i in range(8): fs.append((i,i+1,i+10,i+9))
         detail_mesh('diagonal hand wrap',vs,fs,white,fore,(.79,.78,.70))
-        detail_tube('diagonal wrap stitching',[vs[i] for i in range(33)],.0008,seam,fore,sides=4)
+        detail_tube('diagonal wrap stitching',vs[:9],.0008,seam,fore,sides=4)
     for j in range(5):
         z=-.277-j*.014
         r=.99*math.sqrt(1-((z+.30)/.061)**2)
-        detail_tube('thumb wrap winding',[(s*(.075+.037*r*math.cos(a)),-.037+.047*r*math.sin(a),z) for a in [math.tau*i/32 for i in range(33)]],.0003,seam,fore,sides=4)
+        detail_tube('thumb wrap winding',[(s*(.075+.037*r*math.cos(a)),-.037+.047*r*math.sin(a),z) for a in [math.tau*i/16 for i in range(17)]],.0003,seam,fore,sides=4)
     leg=pivot('Leg.L' if s<0 else 'Leg.R',(s*.145,0,-.15),torso)
     def cloth(p,a):
         x,y,z=p; t=max(0,min(1,(.22-z)/.47))
         fold=.0055*math.sin(9*a+s*z*13)*math.sin(math.pi*t)+.003*math.sin(15*a-z*8)*t
         return x+fold*math.cos(a),y+fold*math.sin(a),z+.006*math.cos(3*a)*t
-    trunks=profile('draped satin trunks',[(.17,-s*.035,0,.135,.143),(.11,-s*.026,.004,.148,.155),(.04,-s*.010,.004,.157,.170),(-.12,0,0,.151,.157),(-.235,0,0,.144,.145)],blue,leg,64,cloth)
+    trunk_segments=48
+    trunks=profile('draped satin trunks',[(.17,-s*.035,0,.135,.143),(.11,-s*.026,.004,.148,.155),(.04,-s*.010,.004,.157,.170),(-.12,0,0,.151,.157),(-.235,0,0,.144,.145)],blue,leg,trunk_segments,cloth,steps=3)
     # A wide side panel and its two seams run continuously from waistband to hem.
     panel=[]; faces=[]
-    rows=len(trunks.data.vertices)//64
+    rows=len(trunks.data.vertices)//trunk_segments
     for j in range(rows):
-        for k in range(7):
-            p=trunks.data.vertices[j*64+((0 if s>0 else 32)+k-3)%64].co.copy()
+        for k in range(5):
+            p=trunks.data.vertices[j*trunk_segments+((0 if s>0 else trunk_segments//2)+k-2)%trunk_segments].co.copy()
             p.x+=s*.002; panel.append(p)
     for j in range(rows-1):
-        for k in range(6):
-            i=j*7+k; faces.append((i,i+1,i+8,i+7))
+        for k in range(4):
+            i=j*5+k; faces.append((i,i+1,i+6,i+5))
     detail_mesh('gold shorts side panel',panel,faces,yellow,leg)
-    for k in (0,6): detail_tube('shorts panel seam',[panel[j*7+k] for j in range(rows)],.0018,yellow,leg,sides=4)
-    profile('soft gold shorts hem',[(-.244,0,0,.145,.147),(-.220,0,0,.147,.150)],yellow,leg,64,cloth)
+    for k in (0,4): detail_tube('shorts panel seam',[panel[j*5+k] for j in range(rows)],.0018,yellow,leg,sides=4)
+    profile('soft gold shorts hem',[(-.244,0,0,.145,.147),(-.220,0,0,.147,.150)],yellow,leg,trunk_segments,cloth,steps=3)
     profile('quadriceps',[(.02,0,.006,.103,.102),(-.14,0,0,.120,.115),(-.25,-s*.004,-.006,.106,.101),(-.34,0,-.010,.077,.079),(-.40,0,0,.062,.064)],skin,leg,48)
     shin=pivot('Shin.L' if s<0 else 'Shin.R',(0,0,-.36),leg)
     def calf_shape(p,a):
         x,y,z=p
         return x,y+.020*gauss(x,z,0,-.11,.08,.09)*max(0,math.sin(a))-.008*gauss(x,z,0,-.10,.024,.17)*max(0,-math.sin(a)),z
     profile('kneecap and calf',[(.06,0,0,.045,.045),(.015,0,-.009,.075,.078),(-.04,0,.004,.075,.077),(-.13,s*.007,.012,.089,.085),(-.23,0,.008,.067,.063),(-.33,0,0,.053,.055)],skin,shin,48,calf_shape)
-    profile('high boxing boot',[(-.505,0,-.055,.083,.151),(-.48,0,-.064,.086,.153),(-.45,0,-.055,.082,.140),(-.41,0,-.018,.072,.105),(-.34,0,0,.066,.070),(-.23,0,0,.069,.068),(-.215,0,0,.073,.071)],boot,shin,48)
-    profile('boot sole',[(-.52,0,-.055,.083,.151),(-.50,0,-.055,.087,.155)],sole,shin)
-    profile('gold boot collar',[(-.236,0,0,.070,.069),(-.216,0,0,.074,.072)],yellow,shin)
+    profile('high boxing boot',[(-.505,0,-.055,.083,.151),(-.48,0,-.064,.086,.153),(-.45,0,-.055,.082,.140),(-.41,0,-.018,.072,.105),(-.34,0,0,.066,.070),(-.23,0,0,.069,.068),(-.215,0,0,.073,.071)],boot,shin,32,steps=3)
+    profile('boot sole',[(-.52,0,-.055,.083,.151),(-.50,0,-.055,.087,.155)],sole,shin,24,steps=3)
+    profile('gold boot collar',[(-.236,0,0,.070,.069),(-.216,0,0,.074,.072)],yellow,shin,24,steps=3)
     for j in range(7):
         z=-.235-j*.028
         for side in (-1,1):
             y=-.071-max(0,-z-.34)*.54
             detail_tube('cross laced boot',[(side*.037,y,z),(0,y-.007,z-.014),(-side*.037,y-.015,z-.028)],.0022,sole,shin,sides=5)
-            ball('lace eyelet',(side*.041,y+.003,z),(.005,.002,.005),yellow,shin,12,6)
+            ball('lace eyelet',(side*.041,y+.003,z),(.005,.002,.005),yellow,shin,8,4)
     for side in (-1,1):
         detail_tube('boot leather seam',[(side*.060,.025,-.23),(side*.062,.035,-.33),(side*.078,.025,-.44),(side*.080,-.055,-.48)],.0015,sole,shin,sides=4)
-    detail_tube('boot toe stitching',[(.079*math.cos(a),-.055-.148*math.sin(a),-.486) for a in [math.pi*i/32 for i in range(33)]],.0012,sole,shin,sides=4)
+    detail_tube('boot toe stitching',[(.079*math.cos(a),-.055-.148*math.sin(a),-.486) for a in [math.pi*i/16 for i in range(17)]],.0012,sole,shin,sides=4)
 
 # Bake proportions into the mesh and pivots so joint rotations remain undistorted.
 for obj in list(bpy.context.scene.objects):
@@ -190,7 +191,7 @@ bpy.ops.object.modifier_apply(modifier=remesh.name)
 smooth=body.modifiers.new('Soft tissue transitions','SMOOTH'); smooth.factor=.55; smooth.iterations=4
 bpy.ops.object.modifier_apply(modifier=smooth.name)
 decimate=body.modifiers.new('Game mesh budget','DECIMATE')
-decimate.ratio=min(1,34000/(2*len(body.data.polygons))); decimate.use_collapse_triangulate=True
+decimate.ratio=min(1,17000/(2*len(body.data.polygons))); decimate.use_collapse_triangulate=True
 bpy.ops.object.modifier_apply(modifier=decimate.name)
 body.parent=root
 paint(body,lambda p:skin_tint((p.x/.94,p.y,p.z/1.152-1.03)))

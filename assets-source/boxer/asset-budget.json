@@ -1,28 +1,32 @@
 {
   "before": {
-    "bytes": 2549964,
-    "vertices": 33302,
-    "triangles": 60412,
-    "draws": 10,
-    "height": 2.4503040313720703,
-    "width": 0.9155599996447563
-  },
-  "after": {
     "bytes": 3624960,
-    "sha256": "3aa429a5531fb3b6a456bb171c91ab29ed32f2f10e9f7d6c89319574fa9410ab",
+    "gzipBytes": 1949463,
     "vertices": 49202,
     "triangles": 92360,
+    "draws": 12,
+    "height": 2.4503042101860046,
+    "width": 0.9155600517988205,
+    "geometryBytes": 2874604,
+    "headTriangles": 7480
+  },
+  "after": {
+    "bytes": 2210256,
+    "sha256": "44183ef7e4c541e6a4701c81b7616e08c0c68830a605a34c1fb21fa68c9e6802",
+    "gzipBytes": 1403172,
+    "vertices": 25340,
+    "triangles": 46340,
     "draws": 12,
     "meshes": 12,
     "coloredMeshes": 11,
     "skinnedMeshes": 1,
-    "height": 2.4503040313720703,
-    "width": 0.9155600517988205,
+    "height": 2.4503042101860046,
+    "width": 0.9155600666999817,
     "bounds": {
       "min": [
-        -0.45778001844882965,
+        -0.45778003334999084,
         -1.7881393432617188e-07,
-        -0.20323696732521057
+        -0.20324492454528809
       ],
       "max": [
         0.45778003334999084,
@@ -221,10 +225,12 @@
           1
         ]
       }
-    }
+    },
+    "geometryBytes": 1446892,
+    "headTriangles": 7480
   },
   "verification": {
-    "blendBytes": 3048872,
+    "blendBytes": 2798856,
     "passedTests": [
       "exported model dimensions, joints, portrait and offline loading",
       "fallback rig and resources",
@@ -233,8 +239,9 @@
       "boxer guard, bandage and landing",
       "hero animation and wallrun integration"
     ],
-    "fullSuite": "4 unrelated failures in ledge assist, pedestrian collision, landing roll and vaulting; all reproduced with the previous fallback model.",
-    "renderSource": "Exported GLB imported into Blender, with the skin skeleton posed and actual hand movement asserted; also inspected in the running game.",
-    "binaryNote": "Voxel meshing and Blender export ordering can vary; geometry, skin weights and rig behavior are checked rather than binary equality."
+    "fullSuite": "248 of 254 passed in an isolated snapshot. The same six failures reproduced on the baseline revision.",
+    "renderSource": "Compared the previous and optimized GLBs in Blender from the front, in the boxing guard, and in flight.",
+    "binaryNote": "Voxel meshing and Blender export ordering can vary; geometry, skin weights and rig behavior are checked rather than binary equality.",
+    "portrait": "The geometry buffers and embedded 1024x1024 PNG are byte-identical to the previous export."
   }
 }

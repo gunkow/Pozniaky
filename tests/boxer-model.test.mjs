@@ -68,7 +68,7 @@ test('GLB has grounded 2.45m boxer and articulated matching joints', async () =>
     if(attributes.uv) assert.ok(attributes.uv.array.every(Number.isFinite),`${o.name}: finite uv`);
     if(o!==portrait) assert.ok((Array.isArray(o.material)?o.material:[o.material]).every(m=>m.vertexColors),`${o.name}: body uses vertex colors`);
   });
-  assert.ok(triangles<120000,`boxer triangle budget: ${triangles}`);
+  assert.ok(triangles<=48000,`boxer triangle budget: ${triangles}`);
   const geometry=portrait.geometry, position=geometry.attributes.position, normal=geometry.attributes.normal, index=geometry.index;
   let matching=0, faces=0;
   const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), face=new THREE.Vector3(), average=new THREE.Vector3(), vertexNormal=new THREE.Vector3();
