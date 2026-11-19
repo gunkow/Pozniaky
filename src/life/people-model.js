@@ -14,7 +14,7 @@ export function personAppearance(random, index) {
     bag:index%5===0,hat:index%7===0,beard:index%6===3};
 }
 
-export function createPeopleModel(group, people) {
+export function createPeopleModel(group, people, { detailedFaces = false } = {}) {
   const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88});
   const sphere=new THREE.SphereGeometry(1,8,6), box=new THREE.BoxGeometry(1,1,1);
   const limb=new THREE.CylinderGeometry(.83,1,1,8);
@@ -42,6 +42,10 @@ export function createPeopleModel(group, people) {
     return i%7===2?'#2c3339':i%7===3?'#a88958':i%7>=5?a.shirt:'#e8dfcc';
   });
   const faces=batch('Pedestrian faces',sphere,n*2,2,i=>i%2?appearance(Math.floor(i/2)).hairColor:appearance(Math.floor(i/2)).skin);
+  const features=detailedFaces ? batch('Patrol facial details',sphere,n*7,7,i=>{
+    const a=appearance(Math.floor(i/7)), feature=i%7;
+    return feature<2?'#e5ded0':feature<4?a.hairColor:feature===4?'#583b32':a.skin;
+  }) : null;
   function syncColors(personIndex) {
     if(personIndex<0 || personIndex>=n) return;
     const c=new THREE.Color();
@@ -54,6 +58,8 @@ export function createPeopleModel(group, people) {
   const root=new THREE.Matrix4(), torso=new THREE.Matrix4(), headBone=new THREE.Matrix4(), joint=new THREE.Matrix4(), elbow=new THREE.Matrix4();
   const local=new THREE.Matrix4(), matrix=new THREE.Matrix4(), position=new THREE.Vector3(), scale=new THREE.Vector3();
   const quaternion=new THREE.Quaternion(), qTarget=new THREE.Quaternion(), euler=new THREE.Euler(), one=new THREE.Vector3(1,1,1), torsoShift=new THREE.Vector3();
+  const torsoInverse=new THREE.Matrix4(), aim=new THREE.Vector3(), gazeEuler=new THREE.Euler(0,0,0,'YXZ');
+  const gaze=detailedFaces ? people.map(()=>new THREE.Vector2()) : null;
   function bone(out,parent,x,y,z,rx=0,rz=0,ry=0,restQ=null,blendT=1) {
     qTarget.setFromEuler(euler.set(rx,ry,rz));
     if(restQ && blendT<1) quaternion.copy(restQ).slerp(qTarget,blendT);
@@ -68,7 +74,7 @@ export function createPeopleModel(group, people) {
     local.compose(position.set(x,y,z),quaternion,scale.set(sx,sy,sz));
     matrix.multiplyMatrices(parent,local);mesh.setMatrixAt(i,matrix);
   }
-  function render(time) {
+  function render(time, dt=0) {
     people.forEach((p,i)=>{
       const a=p.appearance, s=a.height/1.8, w=a.width, depth=a.build;
       const rag=p.mode==='fall' && p.ragdollPose ? p.ragdollPose : null;
@@ -89,13 +95,35 @@ export function createPeopleModel(group, people) {
         const ty=rest ? THREE.MathUtils.lerp(-0.16,-0.04,poseBlend) : -0.04;
         bone(torso,root,0,ty,0,rest ? 0 : down*(.12+.08*flail));
         if(rest) bone(headBone,torso,0,.62,0,0,0,0,rest.head,poseBlend);
-        else bone(headBone,torso,0,.62,0,0,0,0);
+        else if(!gaze) bone(headBone,torso,0,.62,0);
+        else {
+          let pitch=0, yaw=0;
+          if(p.lookTarget) {
+            aim.copy(p.lookTarget).applyMatrix4(torsoInverse.copy(torso).invert()).sub(position.set(0,.76,0));
+            pitch=THREE.MathUtils.clamp(Math.atan2(-aim.y,Math.hypot(aim.x,aim.z)),-.85,1.35);
+            yaw=THREE.MathUtils.clamp(Math.atan2(aim.x,aim.z),-1.25,1.25);
+          }
+          const look=gaze[i];
+          look.x=THREE.MathUtils.damp(look.x,pitch,14,dt);
+          look.y=THREE.MathUtils.damp(look.y,yaw,14,dt);
+          qTarget.setFromEuler(gazeEuler.set(look.x,look.y,0));
+          boneQ(headBone,torso,0,.62,0,qTarget);
+        }
       }
       put(body,i,torso,0,.32,0,.27*w,.57,.17*depth);
       put(hips,i,torso,0,a.style===2?-.17:-.035,0,(a.style===2?.34:.23)*w,a.style===2?.43:.24,.175*depth);
       // Neck, eyes and nose face +Z; every silhouette has the same readable facing.
       put(head,i,headBone,0,.14,.012,.15,.19,.145);
-      for(let side=0;side<2;side++) put(eyes,i*2+side,headBone,(side?1:-1)*.052,.16,.148,.015,.019,.012);
+      for(let side=0;side<2;side++) {
+        const sign=side?1:-1;
+        put(eyes,i*2+side,headBone,sign*.052,.16,features?.158:.148,features?.009:.015,features?.012:.019,features?.006:.012);
+        if(features) {
+          put(features,i*7+side,headBone,sign*.052,.16,.147,.024,.014,.014);
+          put(features,i*7+2+side,headBone,sign*.054,.193,.148,.031,.008,.011,0,sign*(i?.21:.09));
+          put(features,i*7+5+side,headBone,sign*.145,.124,.009,.019,.036,.022);
+        }
+      }
+      if(features) put(features,i*7+4,headBone,0,.069,a.beard?.184:.152,.044,.008,.013,0,i?.04:-.08);
       put(faces,i*2,headBone,0,.117,.16,.03,.042,.043);
       put(faces,i*2+1,headBone,0,.035,.105,a.beard?.12:0,a.beard?.064:0,a.beard?.085:0);
       const crown=a.hair===4?.09:.162;

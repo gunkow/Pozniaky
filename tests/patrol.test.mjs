@@ -64,6 +64,45 @@ test('both officers chase, physically escort to the rear doors and confiscate on
   assert.equal(g.seizures(), 1);
 });
 
+test('officers pace near a tiny hero, watch her head, and can grab again at normal height', t => {
+  const g = street(t);
+  const s = g.player.state;
+  s.targetScale = .15;
+  g.until('chase');
+  for (let i = 0; i < 8 / dt; i++) g.step();
+  const patrol = g.scene.getObjectByName('Денний патруль');
+  const eyes = patrol.getObjectByName('Pedestrian eyes');
+  assert.equal(patrol.getObjectByName('Patrol facial details').count, 14);
+  const before = g.state.officers.map(p => p.clone());
+  const matrix = new THREE.Matrix4();
+  const faceTarget = s.position.clone();
+  faceTarget.y += 1.8 * s.scale - s.halfHeight;
+  for (let i = 0; i < 2; i++) {
+    assert.ok(before[i].distanceTo(s.position) < 3.5);
+    eyes.getMatrixAt(i * 2, matrix);
+    const eye = new THREE.Vector3().setFromMatrixPosition(matrix);
+    const forward = new THREE.Vector3().setFromMatrixColumn(matrix, 2).normalize();
+    assert.ok(forward.y < -.35);
+    assert.ok(forward.dot(faceTarget.clone().sub(eye).normalize()) > .95);
+  }
+  for (let i = 0; i < 1.25 / dt; i++) {
+    g.step();
+    assert.equal(g.state.phase, 'chase');
+    assert.equal(s.patrolLegSide, 0);
+    assert.equal(s.grabbed, false);
+  }
+  assert.ok(g.state.officers.every((p, i) => p.distanceTo(before[i]) > .35));
+  assert.equal(g.seizures(), 0);
+  s.targetScale = 1;
+  g.until('latch');
+  assert.equal(s.scale, 1);
+  s.targetScale = .8;
+  g.step();
+  g.step();
+  assert.equal(g.state.phase, 'chase');
+  assert.equal(s.patrolLegSide, 0);
+});
+
 test('LMB tether from grab drags officers in ragdoll and snaps after >=1.0s airborne, scattering both', t => {
   const g = street(t, { withBuilding: true });
   g.until('drag');
