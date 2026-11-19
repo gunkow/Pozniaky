@@ -114,31 +114,3 @@ test('an overlapping wall still blocks travel into it but allows the interpolate
   world.free();
 });
 
-test('camera tightens FOV while charging slingshot and widens on launch', () => {
-  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
-  const camera = new THREE.PerspectiveCamera(61, 16 / 9, 0.12, 1000);
-  const input = { yaw: Math.PI, pitch: 0, zoom: 8, buttons: new Set([2]) };
-  const follow = createFollowCamera(camera, world, RAPIER, input);
-  const state = {
-    position: new THREE.Vector3(0, 1.05, 0),
-    velocity: new THREE.Vector3(0, 0, 0),
-    speed: 0,
-    mode: 'slingshot',
-    slingshotCharge: 1,
-    slingshotRelease: 0,
-  };
-  for (let i = 0; i < 15; i++) follow.update(0.05, { state });
-  const chargedFov = camera.fov;
-  assert.ok(chargedFov < 55, `FOV narrows during slingshot tension: ${chargedFov}`);
-
-  input.buttons.clear();
-  state.mode = 'air';
-  state.slingshotCharge = 0;
-  state.slingshotRelease = 1;
-  state.speed = 42;
-  state.velocity.set(0, 18, -38);
-  for (let i = 0; i < 10; i++) follow.update(0.05, { state });
-  assert.ok(camera.fov > 70, `FOV punches wide after catapult launch: ${camera.fov}`);
-  world.free();
-});
-

@@ -18,7 +18,7 @@ export function createInput(canvas, onPause) {
   on(canvas, 'contextmenu', (event) => event.preventDefault());
   on(window, 'mousemove', (event) => {
     if (!input.pointerLocked && !input.buttons.has(1)) return;
-    const fine = input.turretMode && input.buttons.has(2) ? 0.52 : 1;
+    const fine = input.turretMode && (input.keys.has('ShiftLeft') || input.keys.has('ShiftRight')) ? 0.52 : 1;
     input.yaw -= event.movementX * 0.0022 * fine;
     const minPitch = input.turretMode ? -1 : -0.85;
     const maxPitch = input.turretMode ? 1.42 : 0.72;

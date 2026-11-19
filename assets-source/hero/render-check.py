@@ -9,7 +9,7 @@ args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else ['hero']
 kind=args[0]
 assert kind in ('hero','boxer','lera')
 out=BASE/'assets-source'/kind
-bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
+for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
 bpy.ops.import_scene.gltf(filepath=str(BASE/'public/assets/characters'/(kind+'.glb')))
 scene=bpy.context.scene
 scene.render.engine='CYCLES'; scene.cycles.samples=32
