@@ -97,7 +97,7 @@ export function createStreets({ scene, world, RAPIER, city }) {
     const p=sampleSegment(s.a,s.b,d/s.length);
     if (near(p) && groundClear(p,obstacles,2) && !junctions.some(q=>Math.hypot(q.p[0]-p[0],q.p[1]-p[1]) < 18) && roads.every(r=>r===s || r.line===s.line || segmentDistance(p,r.a,r.b)>(r.line.width || 7)/2+2)) put('lane dashes',p,0.045,s.angle,3,0.01,0.13);
   }
-  const furniture = [];
+  const furniture = [], lampColliders = [], benchColliders = [];
   const furnitureLimits = {lamps:45, benches:24, litterbins:18, planters:8};
   for (const s of [...major,...paths].sort((a,b)=>segmentDistance(spawn,a.a,a.b)-segmentDistance(spawn,b.a,b.b))) {
     if (s.length < 12) continue;
@@ -111,11 +111,13 @@ export function createStreets({ scene, world, RAPIER, city }) {
       furniture.push(p);
       if (type==='lamps') {
         put(type,p,2.5,s.angle,0.18,5,0.18);
-        colliders.push(world.createCollider(RAPIER.ColliderDesc.cuboid(0.16,2.5,0.16).setTranslation(p[0],2.5,p[1])));
+        const c = world.createCollider(RAPIER.ColliderDesc.cuboid(0.16,2.5,0.16).setTranslation(p[0],2.5,p[1]));
+        colliders.push(c); lampColliders.push(c);
       } else if (type==='benches') {
         put(type,p,0.45,s.angle,1.7,0.9,0.55);
         const rotation={x:0,y:Math.sin(s.angle/2),z:0,w:Math.cos(s.angle/2)};
-        colliders.push(world.createCollider(RAPIER.ColliderDesc.cuboid(0.85,0.45,0.275).setTranslation(p[0],0.45,p[1]).setRotation(rotation)));
+        const c = world.createCollider(RAPIER.ColliderDesc.cuboid(0.85,0.45,0.275).setTranslation(p[0],0.45,p[1]).setRotation(rotation));
+        colliders.push(c); benchColliders.push(c);
       } else if (type==='litterbins') put(type,p,0.42,s.angle,0.45,0.84,0.45);
       else put(type,p,0.35,s.angle,0.8,0.7,0.8);
     }
@@ -125,6 +127,7 @@ export function createStreets({ scene, world, RAPIER, city }) {
     }
   }
   const colors = { 'lane dashes':'#e8e2c8', crosswalks:'#eeeadd', curbs:'#aaa99e', lamps:'#515a58', benches:'#80694e', litterbins:'#59635b', planters:'#9c8371' };
+  const meshesByName = {};
   for (const [name, items] of Object.entries(entries)) {
     if (!items.length) continue;
     const geometry=furnitureGeometry(name,colors[name]);
@@ -137,6 +140,7 @@ export function createStreets({ scene, world, RAPIER, city }) {
       dummy.position.set(x,y,z); dummy.rotation.set(0,angle,0); dummy.scale.set(sx,sy,sz); dummy.updateMatrix(); mesh.setMatrixAt(i,dummy.matrix);
     });
     mesh.instanceMatrix.needsUpdate=true; mesh.receiveShadow=true; group.add(mesh);
+    meshesByName[name] = mesh;
   }
   let lampGlow = null, lampGlowMaterial = null;
   if (entries.lamps.length) {
@@ -161,16 +165,66 @@ export function createStreets({ scene, world, RAPIER, city }) {
     lampGlow.instanceMatrix.needsUpdate = true;
     group.add(lampGlow);
   }
+  if (city?.destructibles) {
+    const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+    entries.lamps.forEach(([x, y, z, angle], i) => {
+      city.destructibles.registerProp({
+        id: `lamp-${i}`,
+        kind: 'lamp',
+        x, y, z, yaw: angle,
+        hx: 0.24, hy: 2.5, hz: 0.24, radius: 0.34,
+        collider: lampColliders[i] || null,
+        onHide() {
+          if (meshesByName.lamps) { meshesByName.lamps.setMatrixAt(i, zeroMatrix); meshesByName.lamps.instanceMatrix.needsUpdate = true; }
+          if (lampGlow) { lampGlow.setMatrixAt(i, zeroMatrix); lampGlow.instanceMatrix.needsUpdate = true; }
+        },
+      });
+    });
+    entries.benches.forEach(([x, y, z, angle], i) => {
+      city.destructibles.registerProp({
+        id: `bench-${i}`,
+        kind: 'bench',
+        x, y, z, yaw: angle,
+        hx: 0.85, hy: 0.45, hz: 0.30, radius: 0.85,
+        collider: benchColliders[i] || null,
+        onHide() {
+          if (meshesByName.benches) { meshesByName.benches.setMatrixAt(i, zeroMatrix); meshesByName.benches.instanceMatrix.needsUpdate = true; }
+        },
+      });
+    });
+    entries.litterbins.forEach(([x, y, z, angle], i) => {
+      city.destructibles.registerProp({
+        id: `litterbin-${i}`,
+        kind: 'litterbin',
+        x, y, z, yaw: angle,
+        hx: 0.28, hy: 0.42, hz: 0.28, radius: 0.36,
+        onHide() {
+          if (meshesByName.litterbins) { meshesByName.litterbins.setMatrixAt(i, zeroMatrix); meshesByName.litterbins.instanceMatrix.needsUpdate = true; }
+        },
+      });
+    });
+    entries.planters.forEach(([x, y, z, angle], i) => {
+      city.destructibles.registerProp({
+        id: `planter-${i}`,
+        kind: 'planter',
+        x, y, z, yaw: angle,
+        hx: 0.44, hy: 0.35, hz: 0.44, radius: 0.52,
+        onHide() {
+          if (meshesByName.planters) { meshesByName.planters.setMatrixAt(i, zeroMatrix); meshesByName.planters.instanceMatrix.needsUpdate = true; }
+        },
+      });
+    });
+  }
   return {
     update() {},
     setLighting(night = 0, blackout = 0) {
       if (!lampGlow || !lampGlowMaterial) return;
       const strength = Math.max(0, Math.min(1, night)) * (1 - Math.max(0, Math.min(1, blackout)) * 0.92);
       lampGlow.visible = strength > 0.02;
-      lampGlowMaterial.opacity = strength * 0.14;
+      lampGlowMaterial.opacity = strength * 0.2;
     },
     dispose() {
-      for (const collider of colliders) world.removeCollider(collider,true);
+      for (const collider of colliders) { if (collider?.isValid?.()) world.removeCollider(collider,true); }
       group.removeFromParent(); geometries.forEach(g=>g.dispose()); materials.forEach(m=>m.dispose());
     }
   };

@@ -3,11 +3,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { treePositions, groundUV, chestnutFoliage } from './landscape.js';
 import { createLandmarkFacades, hasLandmarkFacade } from './facades.js';
 import { createWater } from './water.js';
+import { createWaterSplashes } from './splashes.js';
+import { createFish } from './fish.js';
 import { createPlaces, isBridgePath, placeClear, shorelineTrees } from './places.js';
+import { createDestructibles } from '../physics/destructibles.js';
 import {
   attachFarFacadeNightShader,
   attachWindowGlowShader,
   buildingNightScale,
+  createPanopticonController,
   encodeWindowNightScale,
   lightingMix,
 } from './window-lighting.js';
@@ -123,7 +127,8 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   group.name = 'Pozniaky — © OpenStreetMap contributors';
   group.userData.exteriorDetail = 'Procedural approximation; details and entrances are not surveyed';
   scene.add(group);
-  const geometries = [], materials = [], textures = [], colliders = [];
+  const geometries = [], materials = [], textures = [], colliders = [], extraDistances = [];
+  const destructibles = createDestructibles({ scene: group, world, RAPIER });
   const material = (color, extra = {}) => {
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...extra });
     materials.push(m); return m;
@@ -197,7 +202,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
     geometry.rotateX(-Math.PI / 2);
     const minX = Math.min(...f.points.map(p => p[0])), maxX = Math.max(...f.points.map(p => p[0]));
     const minZ = Math.min(...f.points.map(p => p[1])), maxZ = Math.max(...f.points.map(p => p[1]));
-    const building = { id: f.id, center: new THREE.Vector3((minX+maxX)/2, 0, (minZ+maxZ)/2), height: f.height, footprint: f.points, holes: f.holes, address: f.address, priority: f.priority, heightSource: f.heightSource, mesh: null };
+    const building = { id: f.id, building: f.building, center: new THREE.Vector3((minX+maxX)/2, 0, (minZ+maxZ)/2), height: f.height, footprint: f.points, holes: f.holes, address: f.address, priority: f.priority, heightSource: f.heightSource, mesh: null };
     buildings.push(building);
     const bucket = n % palette.length;
     batches[bucket].push({ geometry, building });
@@ -270,10 +275,12 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         }
         if (f.priority !== 1) continue;
         const at = (t,y,offset,sx,sy,sz) => [a[0]+(b[0]-a[0])*t+nx*offset, y, a[1]+(b[1]-a[1])*t+nz*offset, angle,sx,sy,sz];
-        parapets.push(at(0.5, f.height+0.35, 0, length, 0.7, 0.18));
+        if (f.building !== 'church' && f.building !== 'construction') {
+          parapets.push(at(0.5, f.height+0.35, 0, length, 0.7, 0.18));
+        }
         if (!cols) continue;
-        // shortcut: first entrance is approximated on the avenue/lake side; replace with surveyed coordinates.
-        if (ring === f.points && length > 8 && (f.id === 'way/336648844' ? i === 13 : !entrance || length > entrance.length)) entrance = {length, at};
+        // Hryhorenka 12 (way/336648844) has 3 surveyed entrances on the NW side (edges 15, 17, 19); edge 15 is entrance #1 right after the 2nd corner.
+        if (ring === f.points && length > 8 && (f.id === 'way/336648844' ? i === 15 : !entrance || length > entrance.length)) entrance = {length, at};
         if (hasLandmarkFacade(f.id)) continue;
         seams.push(at(0.015, f.height/2, 0.04, 0.075, f.height, 0.04));
         bands.push(at(0.5, Math.min(3.1, f.height-0.15), 0.05, length, 0.14, 0.06));
@@ -294,11 +301,12 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
         }
       }
       if (entrance && f.address) {
-        canopies.push(entrance.at(0.5, 3.15, 0.75, 3, 0.18, 1.5));
-        plaques.push({ transform: entrance.at(0.5 + 1.9/entrance.length, 2.3, 0.12, 1, 1, 1), text: f.address });
         if (f.id === 'way/336648844') {
           const [x,,z] = entrance.at(.5, 0, 6, 1, 1, 1), [tx,,tz] = entrance.at(.5, 0, 0, 1, 1, 1);
           requestedSpawn = {point:new THREE.Vector3(x,0,z), target:new THREE.Vector3(tx,10,tz)};
+        } else {
+          canopies.push(entrance.at(0.5, 3.15, 0.75, 3, 0.18, 1.5));
+          plaques.push({ transform: entrance.at(0.5 + 1.9/entrance.length, 2.3, 0.12, 1, 1, 1), text: f.address });
         }
       }
     }
@@ -395,11 +403,12 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   function detailInstances(name, geometry, mat, entries, distance = 300) {
     geometries.push(geometry);
     const tiles = new Map();
-    for (const e of entries) {
+    const refs = new Array(entries.length);
+    entries.forEach((e, idx) => {
       const key = `${Math.floor(e[0]/tileSize)},${Math.floor(e[2]/tileSize)}`;
       if (!tiles.has(key)) tiles.set(key, []);
-      tiles.get(key).push(e);
-    }
+      tiles.get(key).push({ entry: e, idx });
+    });
     const dummy = new THREE.Object3D();
     for (const [key, items] of tiles) {
       const tile = getTile(key);
@@ -408,13 +417,15 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       mesh.castShadow = name.startsWith('tree ');
       mesh.receiveShadow = true;
       mesh.userData.buildingDetail = !name.startsWith('tree ') && !name.includes('chestnut');
-      items.forEach(([x,y,z,angle,sx,sy,sz], i) => {
+      items.forEach(({ entry: [x,y,z,angle,sx,sy,sz], idx }, i) => {
         dummy.position.set(x,y,z); dummy.rotation.set(0,angle,0); dummy.scale.set(sx,sy,sz);
         dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+        refs[idx] = { mesh, index: i };
       });
       mesh.instanceMatrix.needsUpdate = true;
       tile.group.add(mesh); tile.distances.push([mesh,distance]);
     }
+    return refs;
   }
   function mergedBoxes(parts) {
     const boxes = parts.map(([w,h,d,x,y,z]) => {
@@ -485,31 +496,72 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const baseTrees = treePositions(data).filter(([x,z]) => placeClear([x,z]) && (!requestedSpawn || Math.hypot(x-requestedSpawn.point.x,z-requestedSpawn.point.z)>6));
   const treePoints = [...baseTrees, ...shorelineTrees(data, baseTrees)];
   const trunks = [], branches = [], crowns = [], foliage = [], flowersWhite = [], flowersPink = [];
+  const treeRecords = [];
   treePoints.forEach(([x,z],i) => {
     const scale = 0.85 + (i%5)*0.07, rotation = (i*2.399) % (Math.PI*2);
+    const rec = {
+      x, z, scale, rotation,
+      trunkIdx: trunks.length,
+      foliageIdx: foliage.length,
+      branchIdxs: [],
+      crownIdxs: [],
+      whiteIdxs: [],
+      pinkIdxs: [],
+      collider: null,
+    };
     trunks.push([x,2*scale,z,rotation,scale,scale,scale]);
     foliage.push([x,0,z,rotation,scale,scale,scale]);
-    addCollider(RAPIER.ColliderDesc.cylinder(2*scale,.34*scale).setTranslation(x,2*scale,z));
+    rec.collider = addCollider(RAPIER.ColliderDesc.cylinder(2*scale,.34*scale).setTranslation(x,2*scale,z));
     for (let j=0;j<4;j++) {
       const angle = rotation+j*Math.PI/2, dx = Math.sin(angle), dz = Math.cos(angle);
+      rec.branchIdxs.push(branches.length);
       branches.push([x+dx*0.8*scale,4.1*scale,z+dz*0.8*scale,angle,scale,scale,scale]);
+      rec.crownIdxs.push(crowns.length);
       crowns.push([x+dx*1.5*scale,(6.4+(j%2)*0.6)*scale,z+dz*1.5*scale,angle,scale,scale*(0.92+(j%2)*0.14),scale]);
     }
+    rec.crownIdxs.push(crowns.length);
     crowns.push([x,7.4*scale,z,rotation,scale,scale,scale]);
     if (i%3 !== 0) for (let j=0;j<18;j++) {
       const angle = rotation+j*2.399, radius = (1.1+(j%4)*0.53)*scale;
       const flower = [x+Math.sin(angle)*radius,(7.2+(j%5)*0.35)*scale,z+Math.cos(angle)*radius,angle,scale,scale,scale];
-      (j%5 === 0 ? flowersPink : flowersWhite).push(flower);
+      if (j%5 === 0) { rec.pinkIdxs.push(flowersPink.length); flowersPink.push(flower); }
+      else { rec.whiteIdxs.push(flowersWhite.length); flowersWhite.push(flower); }
     }
+    treeRecords.push(rec);
   });
   const bark = material('#786552'), leaves = material('#537342');
-  detailInstances('tree trunks', new THREE.CylinderGeometry(0.25,0.38,4,6), bark, trunks, 1200);
+  const trunkRefs = detailInstances('tree trunks', new THREE.CylinderGeometry(0.25,0.38,4,6), bark, trunks, 1200);
   const branch = new THREE.CylinderGeometry(0.10,0.19,2.8,5); branch.rotateX(Math.PI/4);
-  detailInstances('tree branches', branch, bark, branches, 900);
-  detailInstances('tree crowns', new THREE.IcosahedronGeometry(1.55,1), leaves, crowns, 1200);
-  detailInstances('tree foliage', chestnutFoliage(), material('#ffffff',{vertexColors:true,side:THREE.DoubleSide}), foliage, 120);
-  detailInstances('white chestnut blossoms', new THREE.ConeGeometry(0.12,0.38,6), material('#f2eee3'), flowersWhite, 350);
-  detailInstances('pink chestnut blossoms', new THREE.ConeGeometry(0.11,0.35,6), material('#e9b7bd'), flowersPink, 350);
+  const branchRefs = detailInstances('tree branches', branch, bark, branches, 900);
+  const crownRefs = detailInstances('tree crowns', new THREE.IcosahedronGeometry(1.55,1), leaves, crowns, 1200);
+  const foliageRefs = detailInstances('tree foliage', chestnutFoliage(), material('#ffffff',{vertexColors:true,side:THREE.DoubleSide}), foliage, 120);
+  const whiteRefs = detailInstances('white chestnut blossoms', new THREE.ConeGeometry(0.12,0.38,6), material('#f2eee3'), flowersWhite, 350);
+  const pinkRefs = detailInstances('pink chestnut blossoms', new THREE.ConeGeometry(0.11,0.35,6), material('#e9b7bd'), flowersPink, 350);
+  const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+  treeRecords.forEach((rec, i) => {
+    const targets = [
+      trunkRefs[rec.trunkIdx],
+      foliageRefs[rec.foliageIdx],
+      ...rec.branchIdxs.map(idx => branchRefs[idx]),
+      ...rec.crownIdxs.map(idx => crownRefs[idx]),
+      ...rec.whiteIdxs.map(idx => whiteRefs[idx]),
+      ...rec.pinkIdxs.map(idx => pinkRefs[idx]),
+    ].filter(Boolean);
+    destructibles.registerTree({
+      id: `tree-${i}`,
+      x: rec.x,
+      z: rec.z,
+      scale: rec.scale,
+      rotation: rec.rotation,
+      collider: rec.collider,
+      onHide() {
+        for (const t of targets) {
+          t.mesh.setMatrixAt(t.index, zeroMatrix);
+          t.mesh.instanceMatrix.needsUpdate = true;
+        }
+      },
+    });
+  });
   const spawn = spawnCandidate ? spawnCandidate.point.clone().add(new THREE.Vector3(0, 1.1, 0)) : new THREE.Vector3(0, 1.1, 0);
   const spawnTarget = selectedSpawn?.target.clone() || null;
   const waterAreas = data.water;
@@ -522,16 +574,29 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
     textures,
     asphaltMaterial: groundMaterials[1],
     pavementMaterial: groundMaterials[2],
+    destructibles,
+    registerDetailMesh: (mesh, cx, cz, limit = 1400) => {
+      group.add(mesh);
+      geometries.push(mesh.geometry);
+      extraDistances.push([mesh, cx, cz, limit]);
+    },
   });
   const landmarkFacades = createLandmarkFacades({scene:group,buildings});
+  const panopticon = createPanopticonController(buildings, [windowUniforms, balconyUniforms, landmarkFacades.uniforms], hasLandmarkFacade);
   const water = createWater({scene:group,city:{waterAreas,buildings,roads:data.roads,paths:data.paths,spawn}});
+  const splashes = createWaterSplashes({scene:group,waterAreas});
+  const fish = createFish({scene:group,waterAreas,splashes,world,RAPIER});
+  let curNight = 0, curDusk = 0, curBlackout = 0;
   const landmarks = [
     ...data.water.filter(w => w.name).map(w => ({ label: w.name, position: new THREE.Vector3(w.points[0][0], 0, w.points[0][1]) })),
     ...places.landmarks,
   ];
-  return { group, buildings, colliderBuildings, anchorPoints, roofServiceUnits: roofEquipment, spawn, spawnTarget, roads: data.roads, paths: data.paths, waterAreas, bounds, landmarks, origin: data.origin,
+  return { group, buildings, colliderBuildings, anchorPoints, roofServiceUnits: roofEquipment, spawn, spawnTarget, roads: data.roads, paths: data.paths, waterAreas, bounds, landmarks, origin: data.origin, destructibles, splashes, fish, skyCarp: fish.skyCarp, parcelLockers: places.parcelLockers || [], panopticon,
     setQuality(value) { quality = value; },
-    setLighting(night = 0, blackout = 0) {
+    setLighting(night = 0, blackout = 0, dusk = 0, flash = 0) {
+      curNight = night;
+      curDusk = dusk;
+      curBlackout = blackout;
       const mix = lightingMix(night, blackout);
       windowUniforms.uWindowNight.value = mix.main;
       windowUniforms.uWindowBackup.value = mix.backup;
@@ -539,10 +604,17 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       balconyUniforms.uWindowBackup.value = mix.backup;
       if (facadeMaterial) facadeMaterial.emissiveIntensity = mix.far * 0.78;
       landmarkFacades.setLighting?.(night, blackout);
+      splashes.setLighting(night, dusk, flash);
     },
-    update(dt, playerPosition) {
+    step(dt) {
+      fish.step?.(dt, curDusk);
+    },
+    update(dt, playerPosition, playerState = null, camera = null) {
       landmarkFacades.update(dt,playerPosition,quality);
       water.update(dt,playerPosition,quality);
+      splashes.update(dt,playerPosition,quality);
+      fish.update(dt,playerPosition,quality,curDusk);
+      panopticon.update(dt, playerState || (playerPosition ? { position: playerPosition, mode: 'ground' } : null), camera, curDusk, curNight, curBlackout);
       if (!playerPosition) return;
       const facadeDistance = quality === 'high' ? 300 : 160;
       for (const tile of detailTiles.values()) {
@@ -552,7 +624,10 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
           : distance < limit * (quality === 'high' ? 1 : .65) + tileRadius && (quality !== 'low' || !(mesh.name.includes('blossoms') || mesh.name==='tree foliage'));
         if (tile.facade) tile.facade.visible = quality === 'low' || distance >= facadeDistance + tileRadius;
       }
+      for (const [mesh, cx, cz, limit] of extraDistances) {
+        mesh.visible = Math.hypot(cx - playerPosition.x, cz - playerPosition.z) < limit * (quality === 'high' ? 1 : .65);
+      }
     },
-    dispose() { landmarkFacades.dispose(); water.dispose(); for (const collider of colliders) world.removeCollider(collider, true); group.removeFromParent(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); }
+    dispose() { destructibles.dispose(); landmarkFacades.dispose(); water.dispose(); splashes.dispose(); fish.dispose(); for (const collider of colliders) { if (collider?.isValid?.()) world.removeCollider(collider, true); } group.removeFromParent(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); }
   };
 }
