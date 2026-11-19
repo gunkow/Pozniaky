@@ -8,7 +8,7 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / 'assets-source/hero'))
 sys.path.insert(0, str(BASE / 'assets-source/lera'))
 from portrait import material, mesh as detail_mesh, merge_palette, mix, paint, smooth_profiles, tube
-from parts import build_fishing_rod, build_jewelry
+from parts import build_fishing_rod
 
 OUT = BASE / 'assets-source/lera'
 OUT.mkdir(parents=True, exist_ok=True)
@@ -219,27 +219,13 @@ for s in (-1, 1):
         (-.490, 0, -.043, .056, .116), (-.470, 0, -.043, .058, .120)
     ], sole_m, shin, 28, smooth_steps=1)
 
-# Merge the outfit palette before importing the textured portrait and its groom.
-build_jewelry(head)
+# The head GLB includes the captured hair and earrings.
 merge_palette()
-
 bpy.ops.import_scene.gltf(filepath=str(OUT / 'lera-head.glb'))
 portrait_obj = bpy.data.objects['Lera_Head']
 assert portrait_obj.type == 'MESH' and portrait_obj.data.uv_layers.active
 portrait_obj.parent = head
-portrait_obj.location = (0, 0, 0)
-if not portrait_obj.children:
-    # Earlier face-only GLBs used the procedural groom.
-    from hair import build_hair
-    hair = build_hair(head)
-    shader = hair.data.materials[0].node_tree
-    tint = shader.nodes.new('ShaderNodeVertexColor')
-    tint.layer_name = 'Tint'
-    shader.links.new(tint.outputs['Color'], shader.nodes['Principled BSDF'].inputs['Base Color'])
-# Fit the portrait and jewelry to the coat while keeping the animated pivot at unit scale.
-for part in head.children:
-    part.location *= 0.90
-    part.scale *= 0.90
+portrait_obj.scale *= 0.90
 for obj in list(bpy.data.objects):
     if obj not in set(bpy.context.scene.objects):
         bpy.data.objects.remove(obj, do_unlink=True)

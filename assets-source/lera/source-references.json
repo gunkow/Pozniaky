@@ -1,10 +1,10 @@
 {
-  "character": "Lera; photo-fitted portrait head from Lera_Blender on street-outfit body with articulated spinning fishing rod",
+  "character": "Lera wearing the street outfit with an articulated spinning fishing rod and the head cut from the supplied bust.",
   "references": [
     {
       "local": "assets-source/lera/lera-head.glb",
-      "source": "assets-source/lera/portrait.blend, sculpted from the user-supplied four-photo head study with the projected 10-35-32.png texture",
-      "preparation": "The portrait scene contains the edited eyelids, cheeks, chin, cranium and separate groom. The head export uses level-2 subdivision, one embedded face atlas and the game head pivot."
+      "source": "User-supplied model.glb (2026-11-19)",
+      "preparation": "Cut the head and hair free of the black shirt, close the neck for the Head pivot, and bake the source color and fine shading into one 512 × 512 texture."
     },
     {
       "source": "User-supplied body reference photo (2026-11-17 10.35.17.jpg)",
@@ -12,7 +12,7 @@
       "observed": "Open matte-black puffer jacket, light heather-lavender tee, chunky chartreuse/lime fringed knit scarf, crossbody silver-top retro rangefinder camera, pink waist pin, relaxed straight black trousers, black street sneakers, shoulder-length chestnut hair."
     }
   ],
-  "prepare": "/opt/homebrew/bin/blender --background --python-exit-code 1 --python scripts/prepare-lera-head.py",
+  "prepare": "/opt/homebrew/bin/blender --background --python-exit-code 1 --python scripts/prepare-lera-head.py -- ~/Downloads/model.glb",
   "build": "/opt/homebrew/bin/blender --background --python-exit-code 1 --python scripts/build-lera.py",
   "review": "/opt/homebrew/bin/blender --background --python-exit-code 1 --python assets-source/hero/render-check.py -- lera",
   "final_renders": [

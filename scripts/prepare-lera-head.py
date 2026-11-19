@@ -1,280 +1,268 @@
-"""Prepare the game-space portrait and its groom from the editable Blender study."""
-from pathlib import Path
-from tempfile import TemporaryDirectory
+"""Cut Lera's textured bust into a capped, game-ready head. Run in Blender with -- model.glb."""
 import sys
+from math import radians
+from pathlib import Path
+
 import bpy
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 
-BASE = Path(__file__).resolve().parent.parent
-OUT = BASE / 'assets-source/lera'
-OUT.mkdir(parents=True, exist_ok=True)
+OUT = Path(__file__).resolve().parents[1] / 'assets-source/lera/lera-head.glb'
+source = Path(sys.argv[sys.argv.index('--') + 1]).expanduser()
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=str(source))
+scan, = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+mesh = scan.data
+mesh.transform(scan.matrix_world)
+scan.parent = None
+scan.matrix_world = Matrix.Identity(4)
 
-DEFAULT_SOURCE = OUT / 'portrait.blend'
-args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-src_blend = Path(args[0]) if args else DEFAULT_SOURCE
-if not src_blend.exists():
-    raise FileNotFoundError(f'Source blend not found: {src_blend}')
+# The T-shirt and hair share one surface and one material. Below the jaw the shirt
+# is neutral black, while the neck and hair have a red/brown albedo.
+def read(collection, field, width, dtype):
+    values = np.empty(len(collection) * width, dtype=dtype)
+    collection.foreach_get(field, values)
+    return values.reshape(-1, width)
 
-bpy.ops.wm.open_mainfile(filepath=str(src_blend))
+pos = read(mesh.vertices, 'co', 3, np.float32)
+corners = read(mesh.loops, 'vertex_index', 1, np.int32).ravel()
+shader = mesh.materials[0].node_tree
+bsdf = shader.nodes.get('Principled BSDF')
+tex = bsdf.inputs['Base Color'].links[0].from_node
+mapping = tex.inputs['Vector'].links[0].from_node
+uv = np.empty((len(pos), 2), np.float32)
+uv[corners] = read(mesh.uv_layers.active.uv, 'vector', 2, np.float32)
+uv *= mapping.inputs['Scale'].default_value[:2]
+uv += mapping.inputs['Location'].default_value[:2]
+width, height = tex.image.size
+pixels = np.empty(width * height * 4, np.float32)
+tex.image.pixels.foreach_get(pixels)
+ix, iy = ((uv % 1) * (width, height)).astype(int).T
+rgb = pixels.reshape(height, width, 4)[iy, ix, :3]
+srgb = np.where(rgb < .0031308, 12.92 * rgb, 1.055 * rgb**(1 / 2.4) - .055)
+red, green, blue = srgb.T * 255
+keep = (pos[:, 2] > -.20) | ((pos[:, 2] > -.66) & (red - green > 9) & (red > 1.2 * blue))
+del pixels, rgb, srgb, uv
 
-head = bpy.data.objects['Lera · FACE + approximate skull']
-hair = bpy.data.objects.get('Lera Hair')
-im = bpy.data.images['10-35-32.png']
-W, H = im.size
-px = np.array(im.pixels[:], dtype=np.float32).reshape(H, W, 4)
-rgb = px[:, :, :3].copy()
+# Vote over nearby samples to suppress isolated shirt texels and shadowed hair texels.
+cells = np.floor((pos - pos.min(axis=0)) / .018).astype(int)
+grid_size = tuple(cells.max(axis=0) + 1)
+indices = np.ravel_multi_index(cells.T, grid_size)
+votes = np.bincount(indices, weights=np.where(keep, 1, -1), minlength=np.prod(grid_size)).reshape(grid_size)
+for axis in range(3):
+    padded = np.pad(votes, [(1, 1) if n == axis else (0, 0) for n in range(3)])
+    votes = sum(np.take(padded, np.arange(grid_size[axis]) + i, axis=axis) for i in range(3))
+keep = votes.ravel()[indices] > 0
+assert .50 < keep.mean() < .98, 'Expected a single textured bust with a dark shirt'
 
-uv_layer = head.data.uv_layers['Original_Photo']
-edge_layer = head.data.uv_layers['Boundary_Colors']
+# The underside follows the tips of the hair. In the middle, reserve the oval
+# neck cross-section even where the scan has no surface samples inside the neck.
+cell_size = .021
+origin = pos[:, :2].min(axis=0) - 2 * cell_size
+cell = np.floor((pos[:, :2] - origin) / cell_size).astype(int)
+floor = np.full(tuple(cell.max(axis=0) + 3), -.22, np.float32)
+np.minimum.at(floor, tuple(cell[keep].T), pos[keep, 2])
+padded = np.pad(floor, 1, mode='edge')
+windows = np.lib.stride_tricks.sliding_window_view(padded, (3, 3))
+floor = np.percentile(windows, 30, axis=(-2, -1)) + .016
+x, y = np.indices(floor.shape) * cell_size + origin[:, None, None]
+radius = np.hypot((x - .13) / .30, (y + .015) / .255)
+floor = np.minimum(floor, -.47 + .36 * np.maximum(radius - .92, 0))
+floor = sum(np.roll(floor, delta, axis=axis) for axis in (0, 1) for delta in (-1, 1)) * .25
 
-# Collect face UVs and triangulated UV faces for mask rasterization.
-face_uvs = {}
-tris_uv = []
-for poly in head.data.polygons:
-    if poly.material_index == 0:
-        pts = []
-        for li in poly.loop_indices:
-            vi = head.data.loops[li].vertex_index
-            uv = tuple(uv_layer.data[li].uv[:])
-            face_uvs[vi] = uv
-            pts.append(uv)
-        for k in range(1, len(pts) - 1):
-            tris_uv.append((pts[0], pts[k], pts[k + 1]))
+# Collapse the removed fabric into the underside of the neck. Its adjacent triangles
+# close the hair tips and collar, then a voxel pass welds intersecting scan sheets.
+pos[~keep] = (.13, .015, -.59)
+mesh.vertices.foreach_set('co', pos.ravel())
+mesh.update()
+seam = (~keep[corners.reshape(-1, 3)]).any(axis=1)
+assert len(seam) == len(mesh.polygons)
+cap = bpy.data.materials.new('Neck underside')
+cap.diffuse_color = (.047, .022, .011, 1)
+mesh.materials.append(cap)
+mesh.polygons.foreach_set('material_index', seam.astype(np.int32))
+emission = shader.nodes.new('ShaderNodeEmission')
+# Keep the scan's fine creases and hair grooves in a single runtime texture.
+normal = bsdf.inputs['Normal'].links[0].from_socket
+dot = shader.nodes.new('ShaderNodeVectorMath')
+dot.operation = 'DOT_PRODUCT'
+shader.links.new(normal, dot.inputs[0])
+dot.inputs[1].default_value = (-.24, -.59, .77)
+tone = shader.nodes.new('ShaderNodeMath')
+tone.operation = 'MULTIPLY_ADD'
+tone.inputs[1].default_value = .22
+tone.inputs[2].default_value = .90
+shader.links.new(dot.outputs['Value'], tone.inputs[0])
+ao = shader.nodes.new('ShaderNodeAmbientOcclusion')
+ao.inputs['Distance'].default_value = .042
+ao.samples = 12
+multiply = shader.nodes.new('ShaderNodeMixRGB')
+multiply.blend_type = 'MULTIPLY'
+multiply.inputs[0].default_value = .60
+shader.links.new(tex.outputs['Color'], multiply.inputs[1])
+shader.links.new(ao.outputs['Color'], multiply.inputs[2])
+shader.links.new(multiply.outputs[0], emission.inputs['Color'])
+shader.links.new(tone.outputs[0], emission.inputs['Strength'])
+shader.links.new(emission.outputs[0], shader.nodes['Material Output'].inputs['Surface'])
+cap.use_nodes = True
+cap_emission = cap.node_tree.nodes.new('ShaderNodeEmission')
+cap_emission.inputs['Color'].default_value = cap.diffuse_color
+cap.node_tree.links.new(cap_emission.outputs[0], cap.node_tree.nodes['Material Output'].inputs['Surface'])
 
-seam_vg = head.vertex_groups['OUTER SEAM'].index
-seam_ids = [v.index for v in head.data.vertices if any(g.group == seam_vg for g in v.groups)]
-seam_pts = np.array([[face_uvs[i][0] * (W - 1), face_uvs[i][1] * (H - 1)] for i in seam_ids], dtype=np.float32)
-
-yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-inside = np.zeros((H, W), dtype=bool)
-for (u0, v0), (u1, v1), (u2, v2) in tris_uv:
-    x0, y0 = u0 * (W - 1), v0 * (H - 1)
-    x1, y1 = u1 * (W - 1), v1 * (H - 1)
-    x2, y2 = u2 * (W - 1), v2 * (H - 1)
-    bx0, bx1 = max(0, int(min(x0, x1, x2))), min(W - 1, int(max(x0, x1, x2)) + 1)
-    by0, by1 = max(0, int(min(y0, y1, y2))), min(H - 1, int(max(y0, y1, y2)) + 1)
-    if bx1 < bx0 or by1 < by0:
-        continue
-    sx, sy = xx[by0:by1 + 1, bx0:bx1 + 1], yy[by0:by1 + 1, bx0:bx1 + 1]
-    denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
-    if abs(denom) < 1e-6:
-        continue
-    a = ((y1 - y2) * (sx - x2) + (x2 - x1) * (sy - y2)) / denom
-    b = ((y2 - y0) * (sx - x2) + (x0 - x2) * (sy - y2)) / denom
-    c = 1.0 - a - b
-    inside[by0:by1 + 1, bx0:bx1 + 1] |= (a >= -1e-4) & (b >= -1e-4) & (c >= -1e-4)
-
-# Distance in pixels to the nearest outer-seam vertex/segment.
-dist_sq = np.full((H, W), 1e9, dtype=np.float32)
-# Order seam loop by angle around UV centroid so segments trace the perimeter.
-uv_center = seam_pts.mean(axis=0)
-order = np.argsort(np.arctan2(seam_pts[:, 1] - uv_center[1], seam_pts[:, 0] - uv_center[0]))
-ordered_seam = seam_pts[order]
-for i in range(len(ordered_seam)):
-    p0 = ordered_seam[i]
-    p1 = ordered_seam[(i + 1) % len(ordered_seam)]
-    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-    seg_len2 = max(1e-6, dx * dx + dy * dy)
-    t = np.clip(((xx - p0[0]) * dx + (yy - p0[1]) * dy) / seg_len2, 0.0, 1.0)
-    px_seg = p0[0] + t * dx
-    py_seg = p0[1] + t * dy
-    d2 = (xx - px_seg) ** 2 + (yy - py_seg) ** 2
-    dist_sq = np.minimum(dist_sq, d2)
-dist_seam = np.sqrt(dist_sq)
-
-luma = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
-# Core facial features stay 100% intact; outer 5px seam & dark temple hair near perimeter smoothly extrapolate from adjacent skin.
-core_keep = inside & (dist_seam > 18.0)
-rim_skin = inside & (dist_seam > 4.5) & (luma > 0.31)
-valid = core_keep | rim_skin
-
-def box_blur(arr, r):
-    out = arr.copy()
-    for axis in (0, 1):
-        pad = np.pad(out, [(r, r), (0, 0)] if axis == 0 else [(0, 0), (r, r)], mode='edge')
-        csum = np.cumsum(pad, axis=axis)
-        zero = np.zeros((1, out.shape[1]) if axis == 0 else (out.shape[0], 1), dtype=out.dtype)
-        csum = np.concatenate([zero, csum], axis=axis)
-        if axis == 0:
-            out = (csum[2 * r + 1:] - csum[:-2 * r - 1]) / (2 * r + 1)
-        else:
-            out = (csum[:, 2 * r + 1:] - csum[:, :-2 * r - 1]) / (2 * r + 1)
-    return out
-
-def smooth2d(arr, r):
-    if arr.ndim == 2:
-        return box_blur(box_blur(arr, r), max(1, r // 2))
-    return np.stack([box_blur(box_blur(arr[:, :, c], r), max(1, r // 2)) for c in range(arr.shape[2])], axis=2)
-
-# Multi-scale diffusion from clean skin boundary outward.
-base_skin = np.median(rgb[inside & (dist_seam > 22.0) & (luma > 0.34)], axis=0)
-filled = np.broadcast_to(base_skin, rgb.shape).copy()
-filled[valid] = rgb[valid]
-w_mask = valid.astype(np.float32)
-for radius in (48, 28, 16, 9, 5, 3):
-    num = smooth2d(filled * w_mask[:, :, None], radius)
-    den = np.maximum(1e-4, smooth2d(w_mask, radius))[:, :, None]
-    extrap = num / den
-    # Blend smoothly across a soft feather near the perimeter while keeping core 100% sharp.
-    feather = np.clip((dist_seam - 4.0) / 11.0, 0.0, 1.0)
-    keep_alpha = np.where(core_keep, 1.0, np.where(rim_skin, feather, 0.0))[:, :, None]
-    filled = rgb * keep_alpha + extrap * (1.0 - keep_alpha)
-    w_mask = np.maximum(w_mask, 0.65)
-
-# Reserve a smooth warm neck/ear skin gradient patch in bottom-left UV corner [0..48, 0..48] matching chin/jaw brightness.
-chin_region = inside & (yy > H * 0.24) & (yy < H * 0.46) & (np.abs(xx - uv_center[0]) < W * 0.16) & (luma > 0.38)
-neck_top = np.percentile(rgb[chin_region], 76, axis=0)
-neck_shade = neck_top * np.array([0.92, 0.90, 0.90], dtype=np.float32)
-for iy in range(48):
-    t = iy / 47.0
-    filled[iy, :48, :] = neck_shade * (1.0 - t) + neck_top * t
-
-out_rgba = np.ones((H, W, 4), dtype=np.float32)
-out_rgba[:, :, :3] = np.clip(filled, 0.0, 1.0)
-
-atlas = bpy.data.images.new('LeraFaceAtlas', width=W, height=H, alpha=False)
-atlas.pixels[:] = out_rgba.ravel().tolist()
-with TemporaryDirectory() as tmp:
-    atlas.filepath_raw = str(Path(tmp) / 'lera-face-atlas.png')
-    atlas.file_format = 'PNG'
-    atlas.save()
-    atlas.pack()
-
-# Map skull polygons smoothly into the extrapolated perimeter of Original_Photo so face->skull has zero seam.
-uv_cx, uv_cy = float(uv_center[0] / (W - 1)), float(uv_center[1] / (H - 1))
-blend_attr = head.data.color_attributes.get('Photo_to_Proxy')
-vert_weights = [blend_attr.data[i].color[0] if blend_attr else (1.0 if i < 468 else 0.0) for i in range(len(head.data.vertices))]
-
-for poly in head.data.polygons:
-    is_skull = poly.material_index != 0
-    poly.material_index = 0
-    poly.use_smooth = True
-    if is_skull:
-        for li in poly.loop_indices:
-            vi = head.data.loops[li].vertex_index
-            if vi in face_uvs:
-                uv_layer.data[li].uv = face_uvs[vi]
-            else:
-                bu, bv = edge_layer.data[li].uv[:]
-                w = vert_weights[vi]
-                # Push slightly past seam into extrapolated skin halo, fading toward neck/skin corner at back of skull.
-                du, dv = bu - uv_cx, bv - uv_cy
-                halo_u = np.clip(uv_cx + du * 1.12, 0.08, 0.92)
-                halo_v = np.clip(uv_cy + dv * 1.12, 0.14, 0.92)
-                back_t = (1.0 - w) * 0.35
-                uv_layer.data[li].uv = (halo_u * (1.0 - back_t) + 0.05 * back_t, halo_v * (1.0 - back_t) + 0.07 * back_t)
-
-# Keep only Original_Photo UV layer and clean color attributes so glTF exports 1 clean primitive.
-while len(head.data.uv_layers) > 1:
-    for lyr in list(head.data.uv_layers):
-        if lyr.name != 'Original_Photo':
-            head.data.uv_layers.remove(lyr)
-            break
-head.data.uv_layers[0].name = 'UVMap'
-while head.data.color_attributes:
-    head.data.color_attributes.remove(head.data.color_attributes[0])
-if head.data.shape_keys:
-    head.shape_key_clear()
-
-# Apply subdivision on head.
-bpy.context.view_layer.objects.active = head
-for mod in list(head.modifiers):
-    if mod.type == 'SUBSURF':
-        mod.levels = 2
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-
-# Also prepare the smooth neck and delicate ears mapped to the warm skin swatch.
-neck = bpy.data.objects['Neck · APPROXIMATE']
-bpy.context.view_layer.objects.active = neck
-for mod in list(neck.modifiers):
-    if mod.type == 'SUBSURF':
-        mod.levels = 2
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-neck_uv = neck.data.uv_layers.new(name='UVMap')
-z_vals = [v.co.z for v in neck.data.vertices]
-z_min, z_max = min(z_vals), max(z_vals)
-for poly in neck.data.polygons:
-    poly.use_smooth = True
-    for li in poly.loop_indices:
-        v = neck.data.vertices[neck.data.loops[li].vertex_index]
-        tz = (v.co.z - z_min) / max(1e-4, z_max - z_min)
-        neck_uv.data[li].uv = (0.04, 0.02 + 0.06 * tz)
-
-parts = [head, neck]
-for ear_name in ('Left ear · BLOCKOUT', 'Right ear · BLOCKOUT'):
-    ear = bpy.data.objects.get(ear_name)
-    if ear:
-        ear.hide_set(False)
-        ear.hide_render = False
-        while ear.data.uv_layers:
-            ear.data.uv_layers.remove(ear.data.uv_layers[0])
-        euv = ear.data.uv_layers.new(name='UVMap')
-        for poly in ear.data.polygons:
-            poly.use_smooth = True
-            for li in poly.loop_indices:
-                euv.data[li].uv = (0.04, 0.055)
-        parts.append(ear)
-
-# Single clean glTF PBR material.
-mat = bpy.data.materials.new('Lera_Portrait_Skin')
-mat.use_nodes = True
-nodes = mat.node_tree.nodes
-links = mat.node_tree.links
-bsdf = nodes.get('Principled BSDF')
-bsdf.inputs['Roughness'].default_value = 0.62
-bsdf.inputs['Specular IOR Level'].default_value = 0.22
-tex_node = nodes.new('ShaderNodeTexImage')
-tex_node.image = atlas
-links.new(tex_node.outputs['Color'], bsdf.inputs['Base Color'])
-
-for obj in parts:
-    obj.data.materials.clear()
-    obj.data.materials.append(mat)
-
+# Only the geometry is needed for recomputing topology.
+low = bpy.data.objects.new('Lera_Head', bpy.data.meshes.new('Lera head and hair'))
+bpy.context.collection.objects.link(low)
+triangles = corners.reshape(-1, 3).copy()
+triangles[~keep[triangles]] = np.flatnonzero(~keep)[0]
+triangles = triangles[(triangles[:, 0] != triangles[:, 1]) & (triangles[:, 1] != triangles[:, 2]) & (triangles[:, 0] != triangles[:, 2])]
+used, indices = np.unique(triangles, return_inverse=True)
+geo = low.data
+geo.vertices.add(len(used))
+geo.vertices.foreach_set('co', pos[used].ravel())
+geo.loops.add(indices.size)
+geo.loops.foreach_set('vertex_index', indices.astype(np.int32).ravel())
+geo.polygons.add(len(triangles))
+geo.polygons.foreach_set('loop_start', np.arange(0, indices.size, 3, dtype=np.int32))
+geo.update(calc_edges=True)
 bpy.ops.object.select_all(action='DESELECT')
-for obj in parts:
-    obj.select_set(True)
-bpy.context.view_layer.objects.active = head
-bpy.ops.object.join()
-joined = bpy.context.object
-joined.name = 'Lera_Head'
-
-# Recalculate outward normals and place pivot at upper-neck head rotation center (0, 0.015, 0.165), scaled 1.66x to natural game proportions.
+low.select_set(True)
+bpy.context.view_layer.objects.active = low
+geo.remesh_voxel_size = .009
+bpy.ops.object.voxel_remesh()
+# Filter scan noise before spending triangles on the face and the hair silhouette.
+smooth = low.modifiers.new('Smooth scan ridges', 'SMOOTH')
+smooth.factor = .75
+smooth.iterations = 5
+bpy.ops.object.modifier_apply(modifier=smooth.name)
+# Finish the tilted neckline just above the fabric seam. Flat cut faces get a
+# reserved strip of the portrait atlas so no shirt pixels can project onto them.
+plane_normal = Vector((.165, 0, 1)).normalized()
+plane_point = Vector((0, 0, -.452))
 bm = bmesh.new()
-bm.from_mesh(joined.data)
-bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-bm.to_mesh(joined.data)
+bm.from_mesh(low.data)
+cut = bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+                             plane_co=plane_point, plane_no=plane_normal, clear_inner=True)
+rim = [e for e in cut['geom_cut'] if isinstance(e, bmesh.types.BMEdge) and e.is_boundary]
+caps = bmesh.ops.holes_fill(bm, edges=rim)['faces']
+assert caps
+for face in caps:
+    face.material_index = 1
+bmesh.ops.triangulate(bm, faces=caps)
+bm.to_mesh(low.data)
 bm.free()
+low.data.materials.append(mesh.materials[0])
+low.data.materials.append(cap)
+mod = low.modifiers.new('Game triangle budget', 'DECIMATE')
+low.data.calc_loop_triangles()
+mod.ratio = 5000 / len(low.data.loop_triangles)
+mod.use_collapse_triangulate = True
+bpy.ops.object.modifier_apply(modifier=mod.name)
 
-SCALE = 1.66
-PIVOT = Vector((0.0, 0.012, 0.162))
-to_game = Matrix.Scale(SCALE, 4) @ Matrix.Translation(-PIVOT)
-joined.data.transform(to_game)
-if hair:
-    assert hair.parent == joined, 'Groom must be in the portrait coordinate system'
-    hair.matrix_basis = to_game @ hair.matrix_local
-    hair.matrix_parent_inverse = Matrix.Identity(4)
-joined.data.update()
+# Continue the neck into the collar with a small closed oval inside the scan rim.
+bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=.94, radius2=1, depth=1, location=(.13, -.025, -.49))
+neck = bpy.context.object
+neck.scale = (.243, .226, .24)
+neck.data.materials.append(cap)
+bpy.context.view_layer.objects.active = low
+union = low.modifiers.new('Neck socket', 'BOOLEAN')
+union.operation = 'UNION'
+union.object = neck
+union.material_mode = 'TRANSFER'
+bpy.ops.object.modifier_apply(modifier=union.name)
+bpy.data.objects.remove(neck, do_unlink=True)
+low.select_set(True)
+# Discard tiny scan fragments disconnected from the portrait.
+bm = bmesh.new()
+bm.from_mesh(low.data)
+pending = set(bm.verts)
+components = []
+while pending:
+    stack = [pending.pop()]
+    group = []
+    while stack:
+        v = stack.pop()
+        group.append(v)
+        for edge in v.link_edges:
+            other = edge.other_vert(v)
+            if other in pending:
+                pending.remove(other)
+                stack.append(other)
+    components.append(group)
+body = max(components, key=len)
+bmesh.ops.triangulate(bm, faces=list(bm.faces))
+bmesh.ops.delete(bm, geom=[v for group in components if group is not body for v in group], context='VERTS')
+assert all(e.is_manifold for e in bm.edges), 'The neck cut must be closed'
+bm.to_mesh(low.data)
+bm.free()
+cap_faces = [f.index for f in low.data.polygons if f.material_index == 1]
+assert cap_faces
+for face in low.data.polygons:
+    face.use_smooth = face.material_index == 0 or abs(face.normal.z) < .5
 
-# Keep the groom attached to its portrait and omit the studio and photo board.
-active_scene = bpy.context.scene
-for sc in list(bpy.data.scenes):
-    if sc != active_scene:
-        bpy.data.scenes.remove(sc)
-for obj in list(bpy.data.objects):
-    if obj not in (joined, hair):
-        bpy.data.objects.remove(obj, do_unlink=True)
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.smart_project(angle_limit=radians(80), island_margin=.0025)
+bpy.ops.object.mode_set(mode='OBJECT')
+uvs = low.data.uv_layers.active.uv
+for uv_value in uvs:
+    uv_value.vector.y = .035 + .965 * uv_value.vector.y
+mat = bpy.data.materials.new('Lera portrait')
+mat.use_nodes = True
+low.data.materials.clear()
+low.data.materials.append(mat)
+atlas = bpy.data.images.new('Lera portrait atlas', width=512, height=512, alpha=False)
+target = mat.node_tree.nodes.new('ShaderNodeTexImage')
+target.image = atlas
+mat.node_tree.nodes.active = target
+scan.select_set(True)
+scene = bpy.context.scene
+scene.render.engine = 'CYCLES'
+scene.cycles.samples = 1
+bpy.ops.object.bake(type='EMIT', use_selected_to_active=True, cage_extrusion=.010, max_ray_distance=.035, margin=4)
+# A polar swatch gives the underside dark hair tips and a skin-colored neck.
+width, height = atlas.size
+rgba = np.empty(width * height * 4, np.float32)
+atlas.pixels.foreach_get(rgba)
+strip = rgba.reshape(height, width, 4)[:int(.028 * height)]
+u = np.linspace(0, 1, width)
+hair_rgb, skin_rgb = (.16, .085, .045), (.77, .55, .46)
+strip[:, :, :3] = np.outer(1 - u, hair_rgb) + np.outer(u, skin_rgb)
+strip[:, :, 3] = 1
+atlas.pixels.foreach_set(rgba)
+uvs = low.data.uv_layers.active.uv
+for i in cap_faces:
+    for corner in low.data.polygons[i].loop_indices:
+        x, y, _ = low.data.vertices[low.data.loops[corner].vertex_index].co
+        radius = ((x - .13) / .32) ** 2 + ((y + .025) / .295) ** 2
+        skin = np.clip((1.35 - radius) * 2.7, 0, 1)
+        uvs[corner].vector = (.02 + .96 * skin, .014)
+atlas.pack()
+mat.node_tree.links.new(target.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+mat.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .85
+mat.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = .25
 
-joined['portrait_source'] = src_blend.name
+# Shape the lower edge around the neck and locks after the watertight cut.
+# A vertical warp keeps the source face above the jaw and the neck socket intact.
+coords = read(low.data.vertices, 'co', 3, np.float32)
+x, y, z = coords.T
+grid = (coords[:, :2] - origin) / cell_size - .5
+i, j = grid.astype(int).T
+u, v = (grid - grid.astype(int)).T
+hem = (1-u) * ((1-v)*floor[i, j] + v*floor[i, j+1]) + u * ((1-v)*floor[i+1, j] + v*floor[i+1, j+1])
+plane = plane_point.z - .165 * x
+radius = np.hypot((x - .13) / .30, (y + .015) / .255)
+weight = np.clip((z + .245) / (plane + .245), 0, 1) * np.clip((radius - .74) / .29, 0, 1)
+coords[:, 2] += weight * np.clip(hem - plane, -.10, .12)
+low.data.vertices.foreach_set('co', coords.ravel())
+low.data.update()
 
-out_glb = OUT / 'lera-head.glb'
-bpy.ops.export_scene.gltf(
-    filepath=str(out_glb),
-    export_format='GLB',
-    export_extras=True,
-    export_apply=True,
-    use_active_scene=True,
-)
-print('Exported', out_glb, 'verts:', len(joined.data.vertices), 'polys:', len(joined.data.polygons))
+# Level the eye line, turn the captured three-quarter pose forward, and fit the neck pivot.
+fit = Matrix.Scale(.292, 4) @ Matrix.Rotation(radians(16), 4, 'Z') @ Matrix.Rotation(radians(8), 4, 'Y')
+low.data.transform(fit @ Matrix.Translation(-Vector((.12, .008, -.28))))
+scan.select_set(False)
+low.data.calc_loop_triangles()
+assert 3000 < len(low.data.loop_triangles) <= 5100
+assert bpy.context.selected_objects == [low]
+bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', use_selection=True)
+print('Exported', OUT, len(low.data.loop_triangles), 'triangles')
