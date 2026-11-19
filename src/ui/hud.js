@@ -323,6 +323,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
           </div>
         </div>
       </section>
+      <span class="fps-counter" id="fps-counter"></span>
       <aside class="actions" id="actions" aria-live="polite" aria-label="Доступні дії"></aside>
     </div>
     <div class="crosshair" aria-hidden="true"><i></i><span class="crosshair-hit" id="crosshair-hit"></span></div>
@@ -966,7 +967,8 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       }
     },
     updateMarkers,
-    update(state, now, interaction = '', camera, defense = null) {
+    update(state, now, interaction = '', camera, defense = null, fps = 0) {
+      $('fps-counter').textContent = `${fps} FPS`;
       const pScale = state.scale || 1;
       const speed = Math.round((state.speed || 0) * 3.6);
       $('speed').textContent = speed; $('speed-bar').style.width = `${Math.min(100, speed / (1.8 * pScale))}%`;

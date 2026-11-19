@@ -7,6 +7,7 @@
 .character-choice{display:flex;align-items:center;gap:14px;max-width:420px;font-size:15px;margin:-4px 0 20px}.character-choice select{background:#e8eef0;color:#254153;border:0;padding:9px 14px;border-radius:4px;min-width:220px;font-size:15px}.character-hint{font-size:13px;color:#dce8ee;line-height:1.5}
 .hud-top-right{position:absolute;top:26px;right:34px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;opacity:0;transform:translateY(-6px);transition:opacity .3s ease,transform .3s ease;pointer-events:none;z-index:4}
 .playing .hud-top-right{opacity:1;transform:translateY(0)}
+.fps-counter{padding:3px 7px;border-radius:4px;background:#0c2230eb;color:#e9f2f5;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;text-shadow:none}
 .tactical-dash{width:258px;padding:11px 13px;border-radius:11px;background:linear-gradient(155deg,#122f40e0,#0c2230eb);border:1px solid #ffffff26;backdrop-filter:blur(10px);box-shadow:0 10px 28px #08182259,inset 0 1px 0 #ffffff1a;text-shadow:none;display:flex;flex-direction:column;gap:8px;transition:border-color .22s,box-shadow .22s}
 .tactical-dash.has-missiles{border-color:#5ef2a866;box-shadow:0 10px 28px #08182266,0 0 20px #38e2961f}
 .tactical-dash.is-locked{border-color:#68ffbcbf;box-shadow:0 10px 28px #08182266,0 0 24px #4ff2a840}

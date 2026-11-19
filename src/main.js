@@ -277,7 +277,7 @@ function render(now) {
     const interaction = patrol.state.phase === 'drag' || state.patrolLegSide || state.tram ? ''
       : tram.canBoard(state) ? 'E — Сісти в Трамвай-Змій'
       : defense.getInteraction(state) || life.getInteraction(state);
-    hud.update(player.state, now, interaction, camera, defenseState);
+    hud.update(player.state, now, interaction, camera, defenseState, metrics.fps);
     hudTime = now;
   }
   metrics.updateMs = performance.now() - begin;
