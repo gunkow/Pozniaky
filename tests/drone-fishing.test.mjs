@@ -505,10 +505,14 @@ test('the tram automatically shocks the nearest visible target for three seconds
     placeWhipDrone(defense.drones[2], 0, 76, 82);
     env.world.createCollider(RAPIER.ColliderDesc.cuboid(4, 12, 2).setTranslation(0, 76, 44));
     env.world.step();
-    step(179);
+    step(90);
+    assert.ok(Math.abs(drone.hp - 1.5) < 1e-8, 'health drains throughout the contact');
+    assert.equal(defense.getState().tramWhip.target.hp, drone.hp);
+    step(89);
     assert.ok(defense.getState().tramWhip.target.x >= 105);
     assert.ok(scene.getObjectByName('Трамвай · електрохлист').visible);
-    assert.equal(drone.hp, 3);
+    assert.ok(drone.hp > 0 && drone.hp < .02);
+    assert.equal(events.filter(e => e.type === 'droneHit').length, 0, 'the arc has separate feedback');
     assert.ok(drone.vel.length() < 1);
     assert.equal(drone.falling, false);
     step();
@@ -547,7 +551,7 @@ test('a thrown Shahed can down a second regular drone on impact', () => {
   } finally { env.dispose(); }
 });
 
-test('boost alone cannot shock beyond reach and an interrupted contact restarts the three-second timer', () => {
+test('boost cannot shock beyond reach and damage persists between contacts', () => {
   const env = setup();
   const { defense, drone, events, step, input, player } = env;
   try {
@@ -558,14 +562,17 @@ test('boost alone cannot shock beyond reach and an interrupted contact restarts 
     assert.equal(defense.getState().tramWhip.target, null);
     input.buttons.delete(0);
     placeWhipDrone(drone, 0, 76, 105);
-    step(150);
-    assert.ok(defense.getState().tramWhip.remaining < 1);
+    step(90);
+    const woundedHp = drone.hp;
+    assert.ok(Math.abs(defense.getState().tramWhip.remaining - 1.5) < 1e-8);
     placeWhipDrone(drone, 0, 76, 293);
     step();
+    assert.equal(drone.hp, woundedHp);
+    assert.equal(defense.getState().tramWhip.target, null);
     placeWhipDrone(drone, 0, 76, 105);
     step(60);
-    assert.ok(defense.getState().tramWhip.remaining > 1.9);
-    assert.equal(drone.hp, 3);
+    assert.ok(Math.abs(defense.getState().tramWhip.remaining - .5) < 1e-8);
+    assert.ok(Math.abs(drone.hp - .5) < 1e-8);
     player.interactTram();
     step(180);
     assert.equal(defense.getState().tramWhip.target, null);
@@ -574,7 +581,7 @@ test('boost alone cannot shock beyond reach and an interrupted contact restarts 
   } finally { env.dispose(); }
 });
 
-test('the heavy Mega Shahed takes five uninterrupted electrical discharges at full health', () => {
+test('the heavy Mega Shahed takes 15 seconds of electricity at full health', () => {
   const env = setup();
   const { defense, drone, step, player, input, aimAt } = env;
   try {
@@ -594,13 +601,13 @@ test('the heavy Mega Shahed takes five uninterrupted electrical discharges at fu
     input.buttons.delete(0);
     placeWhipDrone(mega, 0, 76, 105);
     assert.equal(mega.maxHp, drone.maxHp * 5);
-    for (const hp of [12, 9, 6, 3]) {
-      step(180);
-      assert.equal(mega.hp, hp);
+    for (let seconds = 1; seconds < 15; seconds++) {
+      step(60);
+      assert.ok(Math.abs(mega.hp - (15 - seconds)) < 1e-8);
       assert.equal(mega.falling, false);
     }
-    step(179);
-    assert.equal(mega.hp, 3);
+    step(59);
+    assert.ok(mega.hp > 0 && mega.hp < .02);
     step();
     assert.equal(mega.hp, 0);
     assert.ok(mega.tramThrown && mega.vel.length() > 100);

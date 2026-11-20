@@ -101,7 +101,7 @@ export function actionHints(state, interaction = '', character = 'hero', defense
   const items = [];
   if (state?.mode === 'tram') {
     const whip = defense?.tramWhip;
-    const label = whip?.target ? `Розряд за ${whip.remaining.toFixed(1)} с` : 'Електрохлист поблизу цілі';
+    const label = whip?.target ? `До падіння: ${whip.remaining.toFixed(1)} с` : 'Електрохлист поблизу цілі';
     return [
       { id: 'tram-thrust', key: 'ЛКМ', label: 'Форсаж', featured: true },
       { id: 'tram-steer', key: 'Миша / A D', label: 'Курс польоту', featured: false },
@@ -336,7 +336,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     <div id="turret-pips" class="turret-pips" aria-hidden="true"></div>
     <div id="drone-pips" class="drone-pips" aria-hidden="true"></div>
     <div id="drone-arrows" class="drone-arrows" aria-hidden="true"></div>
-    <div id="mega-marker" class="mega-marker" hidden aria-hidden="true"><i></i><b></b></div>
+    <div id="mega-marker" class="mega-marker" hidden aria-hidden="true"><i></i><b></b><span class="drone-health"></span></div>
     <div id="mega-alert" class="mega-alert" role="alert"></div>
     <div id="turret-marker" class="turret-marker" hidden aria-hidden="true"><i></i><b id="turret-range"></b></div>
     <div id="lead-marker" class="lead-marker" hidden aria-hidden="true"><i></i></div>
@@ -433,12 +433,8 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     $('turret-pips').appendChild(el);
     return el;
   });
-  const dronePipPool = Array.from({ length: 8 }, () => {
-    const el = document.createElement('i');
-    el.hidden = true;
-    $('drone-pips').appendChild(el);
-    return el;
-  });
+  const dronePips = new Map();
+  const visibleDronePips = new Set();
   const droneArrowPool = Array.from({ length: 4 }, () => {
     const el = document.createElement('span');
     el.hidden = true;
@@ -848,6 +844,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     }
     for (let i = turretPipIdx; i < turretPipPool.length; i++) turretPipPool[i].hidden = true;
 
+    const whipLock = state.tram ? defense?.tramWhip?.target : null;
     const mega = defense?.drones?.find(drone => drone.mega);
     const megaPoint = mega && camera ? _ndc.set(mega.x, mega.y, mega.z).project(camera) : null;
     const megaMarker = $('mega-marker');
@@ -856,31 +853,47 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     if (!megaMarker.hidden) {
       megaMarker.style.left = `${(1 + megaPoint.x) * 50}%`;
       megaMarker.style.top = `${(1 - megaPoint.y) * 50}%`;
-      megaMarker.querySelector('b').textContent = mega.falling ? 'МЕГАШАХЕД · ПАДАЄ' : `МЕГАШАХЕД · ${mega.hp}/${mega.maxHp}`;
+      megaMarker.querySelector('b').textContent = mega.falling ? 'МЕГАШАХЕД · ПАДАЄ' : 'МЕГАШАХЕД';
       megaMarker.classList.toggle('is-falling', mega.falling);
+      megaMarker.classList.toggle('is-electrified', whipLock?.id === mega.id);
+      megaMarker.style.setProperty('--drone-health', mega.hp / mega.maxHp);
     }
 
-    // Subtle minimal diamond pips on close Shaheds during night alert (clear of center crosshair)
-    let dronePipIdx = 0;
+    let diamondCount = 0;
+    visibleDronePips.clear();
     if (defense?.phase === 'night' && camera) {
       for (const d of defense.drones || []) {
-        if (dronePipIdx >= dronePipPool.length) break;
         if (d.mega) continue;
+        const electrified = whipLock?.id === d.id;
+        const showHealth = electrified || d.hp < d.maxHp || !!defense.mounted;
         const dist = Math.hypot(d.x - state.position.x, (d.y || 0) - state.position.y, d.z - state.position.z);
-        if (dist > 320 || dist < 12) continue;
-        const dp = state.position.clone().set(d.x, d.y || 0, d.z).project(camera);
+        const near = dist >= 12 && dist <= 320;
+        if (!near && !showHealth) continue;
+        const dp = _ndc.set(d.x, d.y, d.z).project(camera);
         if (dp.z > -1 && dp.z < 1 && Math.abs(dp.x) < 0.94 && Math.abs(dp.y) < 0.90) {
-          // Keep center crosshair completely clear
-          if (Math.hypot(dp.x, dp.y) < 0.045) continue;
-          const el = dronePipPool[dronePipIdx++];
-          el.hidden = false;
+          const showDiamond = near && !electrified && diamondCount < 8 && Math.hypot(dp.x, dp.y) >= 0.045;
+          if (!showHealth && !showDiamond) continue;
+          if (showDiamond) diamondCount++;
+          let el = dronePips.get(d.id);
+          if (!el) {
+            el = document.createElement('span');
+            el.className = 'drone-pip';
+            el.innerHTML = '<i></i><span class="drone-health"></span>';
+            $('drone-pips').appendChild(el);
+            dronePips.set(d.id, el);
+          }
+          visibleDronePips.add(d.id);
+          el.firstElementChild.hidden = !showDiamond;
+          el.lastElementChild.hidden = !showHealth;
           el.classList.toggle('is-diving', !!d.diving);
+          el.classList.toggle('is-electrified', electrified);
+          el.style.setProperty('--drone-health', d.hp / d.maxHp);
           el.style.left = `${(dp.x + 1) * 50}%`;
           el.style.top = `${(1 - dp.y) * 50}%`;
         }
       }
     }
-    for (let i = dronePipIdx; i < dronePipPool.length; i++) dronePipPool[i].hidden = true;
+    for (const [id, el] of dronePips) el.hidden = !visibleDronePips.has(id);
 
     // Unobtrusive directional chevrons for off-screen / behind Shaheds
     let droneArrowIdx = 0;
@@ -908,7 +921,6 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     const seekerLock = $('seeker-lock');
     const hasMissiles = (mounted ? mounted.missiles : defense?.missiles) > 0;
     const handLockReady = !mounted && defense?.phase === 'night' && defense?.canHandLaunch !== false && hasMissiles;
-    const whipLock = state.tram ? defense?.tramWhip?.target : null;
     const locked = state.tram ? whipLock : (mounted || handLockReady) && defense?.lockedDrone;
     if (camera && locked) {
       const lp = state.position.clone().set(locked.x, locked.y, locked.z).project(camera);
@@ -920,7 +932,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         seekerLock.style.left = `${(lp.x + 1) * 50}%`;
         seekerLock.style.top = `${(1 - lp.y) * 50}%`;
         const distance = `${locked.dist || 0} м`;
-        $('seeker-dist').textContent = whipLock ? `СТРУМ · ${locked.hp}/${locked.maxHp}` : hasMissiles ? `ЗАХВАТ · ${distance}` : distance;
+        $('seeker-dist').textContent = whipLock ? 'СТРУМ' : hasMissiles ? `ЗАХВАТ · ${distance}` : distance;
       }
     } else {
       seekerLock.hidden = true;

@@ -137,9 +137,14 @@
 .turret-pips i{position:absolute;width:9px;height:9px;border:1.5px solid #73d6efb8;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 8px #73d6ef55}
 .turret-pips i[hidden]{display:none}
 .turret-pips i.is-alarm{border-color:#ff4c3fd0;box-shadow:0 0 8px #ff4c3f88}
-.drone-pips i{position:absolute;width:9px;height:9px;border:1.5px solid #ffad66b0;transform:translate(-50%,-50%) rotate(45deg);opacity:.52;transition:border-color .15s,opacity .15s}
-.drone-pips i[hidden]{display:none}
-.drone-pips i.is-diving{border-color:#ff4336eb;opacity:.82;box-shadow:0 0 8px #ff433688}
+.drone-pip{position:absolute}
+.drone-pip i{position:absolute;width:9px;height:9px;border:1.5px solid #ffad66b0;transform:translate(-50%,-50%) rotate(45deg);opacity:.52;transition:border-color .15s,opacity .15s}
+.drone-pip.is-diving i{border-color:#ff4336eb;opacity:.82;box-shadow:0 0 8px #ff433688}
+.drone-health{position:absolute;left:50%;bottom:29px;transform:translateX(-50%);width:38px;height:6px;border:1px solid #ffe3c5a6;border-radius:3px;background:#161417e8;color:#ffbd78;box-shadow:0 1px 4px #0009;overflow:hidden}
+.drone-health::before{content:"";display:block;width:100%;height:100%;background:currentColor;transform-origin:left;transform:scaleX(var(--drone-health,1));transition:transform .14s ease-out}
+.drone-pip.is-electrified .drone-health{color:#9beaff}
+.is-electrified .drone-health::before{transition:none}
+@media(prefers-reduced-motion:reduce){.drone-health::before{transition:none}}
 .drone-arrows{position:absolute;inset:0;pointer-events:none}
 .drone-arrows span{position:absolute;top:50%;left:50%;width:15px;height:12px;color:#ffbc72;filter:drop-shadow(0 1px 4px #0c1824a8);transition:color .15s;will-change:transform,opacity}
 .drone-arrows span[hidden]{display:none}
@@ -235,6 +240,7 @@
 .mega-marker i{display:block;width:42px;height:42px;border:2px solid currentColor;transform:rotate(45deg);box-shadow:0 0 14px #ff3048a6}
 .mega-marker b{position:absolute;left:50%;top:-23px;transform:translateX(-50%);padding:2px 6px;border:1px solid #f5636b;border-radius:3px;background:#441019ed;color:#fff3f0;font-size:10px;white-space:nowrap}
 .mega-marker.is-falling{opacity:.65}
+.mega-marker .drone-health{bottom:calc(100% + 26px);width:82px;color:#ff5969}
 .drone-arrows span.is-mega{color:#ff4b61;filter:drop-shadow(0 0 6px #ff2b4d) drop-shadow(0 0 1px #fff)}
 .character-loading{margin:-10px 0 16px;color:#eef5f8;font-size:13px}
 .character-loading progress{display:block;width:min(100%,248px);height:8px;margin-top:6px;accent-color:#e5c788}

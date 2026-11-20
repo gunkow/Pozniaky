@@ -45,7 +45,7 @@ const SPIN_OMEGA_BASE = 2.75;
 const SPIN_DESCENT_BASE = 7.5;
 const TURRET_HEIGHT = 18;
 const TRAM_WHIP_REACH = 285;
-const TRAM_WHIP_HOLD = 3;
+const TRAM_WHIP_DAMAGE_PER_SECOND = DRONE_HP / 3;
 const TRAM_WHIP_RETRACT = .18;
 
 export function computePlayerMass(scale = 1) {
@@ -1359,6 +1359,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     }
     const maxHp = DRONE_HP * (mega ? MEGA_MULTIPLIER : 1);
     return {
+      id: index,
       active: false,
       mega,
       mass: DRONE_MASS * (mega ? MEGA_MULTIPLIER : 1),
@@ -1596,17 +1597,13 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     }
 
     const { target } = tramWhip;
-    tramWhip.age += dt;
     tramWhip.pulse -= dt;
     if (tramWhip.pulse <= 0) {
       tramWhip.pulse = .24;
       spawnSparks(target.pos, null, '#9beaff');
       onEvent('tramWhip', { phase: 'pulse' });
     }
-    if (tramWhip.age + 1e-9 < TRAM_WHIP_HOLD) return;
-
-    tramWhip.age = Math.max(0, tramWhip.age - TRAM_WHIP_HOLD);
-    damageDrone(target, state, DRONE_HP, 'tram-whip');
+    damageDrone(target, state, TRAM_WHIP_DAMAGE_PER_SECOND * dt, 'tram-whip');
     if (!target.falling) return;
 
     tramWhip.released = true;
@@ -2593,13 +2590,17 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   }
 
   function damageDrone(drone, playerState, amount, source) {
-    if (!drone.active || drone.falling) return;
+    if (!drone.active || drone.falling || amount <= 0) return;
     drone.hp = Math.max(0, drone.hp - amount);
-    if (drone.hp > 0) {
-      spawnSparks(drone.pos, null, source === 'tram-whip' ? '#9cefff' : '#ffe082');
-      onEvent('droneHit', { hp: drone.hp, maxHp: drone.maxHp });
+    if (drone.hp > 1e-9) {
+      // The arc already supplies its own timed sparks and audio.
+      if (source !== 'tram-whip') {
+        spawnSparks(drone.pos, null, '#ffe082');
+        onEvent('droneHit', { hp: drone.hp, maxHp: drone.maxHp });
+      }
       return;
     }
+    drone.hp = 0;
     if (drone.mega || source === 'tram-whip') {
       if (drone === lineDrone) retractDroneLine(false);
       drone.falling = true;
@@ -3594,7 +3595,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         : 1;
       if (released || target.active) {
         tramEffect.draw(tram.pantograph, released ? tramReleasePoint : target.pos, reach, elapsed,
-          released ? 1 : age / TRAM_WHIP_HOLD);
+          1 - target.hp / target.maxHp);
       } else {
         clearTramWhip();
       }
@@ -4091,8 +4092,9 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     const whipTarget = tramWhip && !tramWhip.released && !tramWhip.target.falling ? tramWhip.target : null;
     return {
       tramWhip: {
-        remaining: whipTarget?.active ? TRAM_WHIP_HOLD - tramWhip.age : 0,
+        remaining: whipTarget?.active ? whipTarget.hp / TRAM_WHIP_DAMAGE_PER_SECOND : 0,
         target: whipTarget?.active ? {
+          id: whipTarget.id,
           x: whipTarget.pos.x, y: whipTarget.pos.y, z: whipTarget.pos.z,
           hp: whipTarget.hp,
           maxHp: whipTarget.maxHp,
@@ -4176,6 +4178,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         alarm: t.alarmTimer > 0,
       })),
       drones: drones.filter(d => d.active).map(d => ({
+        id: d.id,
         x: d.pos.x,
         y: d.pos.y,
         z: d.pos.z,

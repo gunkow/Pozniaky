@@ -307,7 +307,8 @@ test('dusk deploys turrets in a circle and targets dynamically around player, dr
       defense.update(1 / 60, player.state, elapsed);
       if (events.some(e => e.type === 'droneKill')) break;
     }
-    assert.ok(events.some(e => e.type === 'droneHit'), 'emits droneHit event on bullet impact');
+    assert.ok(events.some(e => e.type === 'droneHit' && e.payload.hp === e.payload.maxHp - 1),
+      'the first turret hit takes one HP');
     assert.ok(events.some(e => e.type === 'droneKill'), 'emits droneKill event for green kill feedback');
 
     // Let wave run until a Shahed impacts a target/turret -> emits targetHit for red alarm feedback
