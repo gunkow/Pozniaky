@@ -5,7 +5,7 @@
   <clipPath id="clipZoom"><rect x="686" y="118" width="886" height="770" rx="12"/></clipPath>
 </defs>
 <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif">
-  <text x="28" y="42" font-size="26" font-weight="800" fill="#1d2b34">Коса над Позняками — карта покриття та облік деталізації</text>
+  <text x="28" y="42" font-size="26" font-weight="800" fill="#1d2b34">ПОЗНЯКИ: Висока напруга — карта покриття та облік деталізації</text>
   <text x="28" y="68" font-size="14" fill="#55646d">Будівлі в poz.json: 3542 усього • 173 фасадів за фото (P1 + периметр P2) • 196 модельованих у places.js (53 ТЦ/храми/кіоски + 50 садиб + 93 ТП/павільйони) • 0 типових P1 • 3173 фон P2</text>
   <text x="32" y="106" font-size="15" font-weight="700" fill="#2a3b45">Весь ігровий контур (16,8 км²) — деталізовані та типові квартали</text>
   <text x="690" y="106" font-size="15" font-weight="700" fill="#2a3b45">Опрацьоване ядро P1 (100% усіх 304 споруд) + прилеглий периметр P2 (65 споруд)</text>

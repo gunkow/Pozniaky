@@ -356,7 +356,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     <footer class="foot"><span class="keys keys-foot"><kbd>WASD</kbd> рух <kbd>Space</kbd> стрибок <kbd>ЛКМ</kbd> <span id="tether-key">ліска</span> <kbd>ПКМ</kbd> «Мавік» вночі <kbd>N</kbd> ніч <kbd>Esc</kbd> пауза</span><span class="keys keys-turret"><kbd>ЛКМ</kbd> кулемет <kbd>ПКМ</kbd> дрон «Мавік» <kbd>Shift</kbd> приціл + прожектор <kbd>E</kbd> злізти <kbd>Esc</kbd> пауза</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></footer>
     <div class="menu" id="menu"><section>
       <p class="chapter">Історії лівого берега</p>
-      <h1>Коса над<br>Позняками</h1>
+      <h1>ПОЗНЯКИ: <br>Висока напруга</h1>
       <p class="intro" id="intro">Каштани цвітуть. Район живе.<br>Хтось сьогодні вийшов на Позняки з вудочкою.</p>
       <label class="character-choice">Герой <select id="character" disabled><option value="lera">Лера · вудочка</option><option value="hero">Юлія · коса</option><option value="boxer">Віталій · бинти</option></select></label>
       <div class="character-loading" id="character-loading" hidden>

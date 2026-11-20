@@ -196,7 +196,7 @@ const svg = [
   '  <clipPath id="clipZoom"><rect x="' + rightRect.x + '" y="' + rightRect.y + '" width="' + rightRect.w + '" height="' + rightRect.h + '" rx="12"/></clipPath>',
   '</defs>',
   '<g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif">',
-  '  <text x="28" y="42" font-size="26" font-weight="800" fill="#1d2b34">Коса над Позняками — карта покриття та облік деталізації</text>',
+  '  <text x="28" y="42" font-size="26" font-weight="800" fill="#1d2b34">ПОЗНЯКИ: Висока напруга — карта покриття та облік деталізації</text>',
   '  <text x="28" y="68" font-size="14" fill="#55646d">Будівлі в poz.json: ' + counts.total + ' усього • ' + counts.facade + ' фасадів за фото (P1 + периметр P2) • ' + counts.partial + ' модельованих у places.js (' + counts.commercial + ' ТЦ/храми/кіоски + ' + counts.private + ' садиб + ' + counts.utility + ' ТП/павільйони) • ' + counts.p1Generic + ' типових P1 • ' + counts.p2Generic + ' фон P2</text>',
   '  <text x="' + (leftRect.x + 4) + '" y="106" font-size="15" font-weight="700" fill="#2a3b45">Весь ігровий контур (' + areaLabel + ' км²) — деталізовані та типові квартали</text>',
   '  <text x="' + (rightRect.x + 4) + '" y="106" font-size="15" font-weight="700" fill="#2a3b45">Опрацьоване ядро P1 (100% усіх 304 споруд) + прилеглий периметр P2 (65 споруд)</text>',
