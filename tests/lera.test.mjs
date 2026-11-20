@@ -115,6 +115,14 @@ test('Lera runs with her fishing rod, flexes the blank toward an anchor while ca
   const tipWorld = tip.getWorldPosition(new THREE.Vector3());
   assert.ok(lineOrigin.distanceTo(tipWorld) < 1e-6, 'fishing line originates cleanly from bent RodTip');
   assert.ok(line.getObjectByName('BraidTip').position.distanceTo(state.anchor) < 1e-5, 'hook & bobber reach building anchor');
+  const strand = line.children[0];
+  const { instanceStart, instanceEnd } = strand.geometry.attributes;
+  assert.ok(new THREE.Vector3().fromBufferAttribute(instanceStart, 0).distanceTo(tipWorld) < 1e-5);
+  assert.ok(new THREE.Vector3().fromBufferAttribute(instanceEnd, instanceEnd.count - 1).distanceTo(state.anchor) < 1e-5);
+  assert.equal(strand.material.worldUnits, false, 'strand width stays readable at a distance');
+  const glintTime = strand.material.uniforms.lineTime.value;
+  hero.update(0.05, state);
+  assert.ok(strand.material.uniforms.lineTime.value > glintTime, 'glint moves while the line is taut');
 
   // Release anchor -> line retracts and lure returns to rod tip.
   state.anchor = null;

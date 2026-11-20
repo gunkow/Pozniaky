@@ -260,10 +260,11 @@ test('Lera braces with both arms under load and an empty cast visibly extends, l
     env.defense.resetPlayer(env.player.state); env.player.reset(); env.input.buttons.clear(); env.step();
     env.aimAt(); env.input.yaw += 0.13; env.input.buttons.add(0); env.step();
     const lengths = [];
+    const segments = line.children[0].geometry.attributes.instanceStart.data.array;
     for (let i = 0; i < 55; i++) {
       env.step(); hero.update(dt, env.player.state);
       if (line.visible) lengths.push(line.getObjectByName('BraidTip').position.distanceTo(hero.getBraidOrigin(new THREE.Vector3())));
-      assert.ok(line.children[0].geometry.attributes.position.array.every(Number.isFinite));
+      assert.ok(segments.every(Number.isFinite));
     }
     assert.ok(Math.max(...lengths) > 50, 'empty cast travels visibly outward');
     assert.ok(lengths.at(-1) < Math.max(...lengths) * 0.2, 'line returns toward the rod');
@@ -437,7 +438,8 @@ test('all three characters (lera, hero, boxer) hook, tow, spin, and bring down S
         const lineObj = env.scene.getObjectByName(lineName);
         if (lineObj?.visible) {
           lineShown = true;
-          assert.ok(lineObj.children[0].geometry.attributes.position.array.every(Number.isFinite));
+          const { instanceStart, position } = lineObj.children[0].geometry.attributes;
+          assert.ok((instanceStart?.data.array ?? position.array).every(Number.isFinite));
         }
         maxY = Math.max(maxY, env.player.state.position.y);
         if (env.player.state.droneLine?.spinning) spun = true;

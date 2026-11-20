@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBoxerModel, BOXER_BANDAGE_ORIGIN } from './boxer-model.js';
 import { createLeraModel, LERA_ROD_AXIS } from './lera-model.js';
@@ -64,6 +67,37 @@ function fallback() {
   return model;
 }
 
+function createFishingLine(segments) {
+  // Keep the two-tone strand readable when the world-space line would be subpixel.
+  const geometry = new LineSegmentsGeometry().setPositions(new Float32Array(segments * 6));
+  geometry.attributes.instanceStart.data.setUsage(THREE.DynamicDrawUsage);
+  const material = new LineMaterial({ linewidth: 2.5, alphaToCoverage: true, fog: true, toneMapped: false });
+  material.uniforms.lineTime = { value: 0 };
+  material.uniforms.glintScale = { value: 1 / segments };
+  material.vertexShader = material.vertexShader.replace('void main() {', `
+    varying float vLineSegment;
+    void main() {
+      vLineSegment = float(gl_InstanceID) + clamp(0.5 + 0.5 * uv.y, 0.0, 1.0);
+  `);
+  material.fragmentShader = material.fragmentShader.replace('void main() {', `
+    uniform float lineTime;
+    uniform float glintScale;
+    varying float vLineSegment;
+    void main() {
+  `).replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', `
+    float phase = vLineSegment * glintScale - lineTime * 0.55;
+    float glint = smoothstep(0.76, 0.99, cos(phase * 6.2831853));
+    vec3 pearl = mix(vec3(0.72, 0.91, 1.0), vec3(0.95, 0.83, 1.0), 0.5 + 0.5 * sin(phase * 3.0 + lineTime));
+    vec3 silver = mix(vec3(0.36, 0.54, 0.64), pearl, glint);
+    float core = 1.0 - smoothstep(0.18, 0.70, abs(vUv.x));
+    vec3 color = mix(vec3(0.018, 0.045, 0.070), silver, core);
+    gl_FragColor = vec4(color, alpha * mix(0.76, 1.0, core));
+  `);
+  const line = new LineSegments2(geometry, material);
+  line.frustumCulled = false;
+  return line;
+}
+
 export async function createHero({ scene, character = 'hero', onProgress, allowFallback = true }) {
   const boxer = character === 'boxer', lera = character === 'lera';
   let model;
@@ -82,14 +116,14 @@ export async function createHero({ scene, character = 'hero', onProgress, allowF
   const rig = Object.fromEntries(rigNames.map(name => [name, model.getObjectByName(name) || model.getObjectByName(name.replace('.', ''))]));
   const braid = new THREE.Group(); braid.name = lera ? 'FishingLine' : boxer ? 'Bandage' : 'Braid'; scene.add(braid);
   const rings=120, sides=boxer?4:6, geometries=[];
-  const colors=boxer?[0xe5e1cf]:lera?[0xe6f8ff]:[0xd2a04d,0xe5bb6b,0xb98535];
+  const fishingLine = lera ? createFishingLine(rings) : null;
+  if (fishingLine) braid.add(fishingLine);
+  const colors=lera?[]:boxer?[0xe5e1cf]:[0xd2a04d,0xe5bb6b,0xb98535];
   for (let s=0;s<colors.length;s++) {
     const geometry=new THREE.BufferGeometry(); const positions=new Float32Array((rings+1)*(sides+1)*3); const indices=[];
     for(let i=0;i<rings;i++) for(let j=0;j<sides;j++) { const a=i*(sides+1)+j,b=a+sides+1; indices.push(a,b,a+1,b,b+1,a+1); }
     geometry.setIndex(indices); geometry.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
-    const mat = lera
-      ? new THREE.MeshStandardMaterial({ color: colors[s], emissive: 0x3b86ad, emissiveIntensity: 0.34, roughness: 0.18, metalness: 0.25 })
-      : new THREE.MeshStandardMaterial({ color: colors[s], roughness: .65 });
+    const mat = new THREE.MeshStandardMaterial({ color: colors[s], roughness: .65 });
     const mesh=new THREE.Mesh(geometry,mat); mesh.frustumCulled=false; braid.add(mesh); geometries.push(geometry);
   }
   let tip;
@@ -690,6 +724,17 @@ export async function createHero({ scene, character = 'hero', onProgress, allowF
       } else {
         for (let i=0;i<=rings;i++) evalBasePoint(i/rings,centerPoints[i]);
       }
+      if (fishingLine) {
+        const { instanceStart, instanceEnd } = fishingLine.geometry.attributes;
+        for (let i = 0; i < rings; i++) {
+          const start = centerPoints[i], end = centerPoints[i + 1];
+          instanceStart.setXYZ(i, start.x, start.y, start.z);
+          instanceEnd.setXYZ(i, end.x, end.y, end.z);
+        }
+        instanceStart.data.needsUpdate = true;
+        fishingLine.material.uniforms.lineTime.value = time;
+        fishingLine.material.uniforms.glintScale.value = THREE.MathUtils.clamp(length / 22, 1, 5) / rings;
+      }
       const useLocalFrame=lassoActive>.001;
       for(let s=0;s<geometries.length;s++) {
         const attr=geometries[s].attributes.position, array=attr.array;
@@ -709,9 +754,9 @@ export async function createHero({ scene, character = 'hero', onProgress, allowF
           } else {
             lu.copy(u); lv.copy(v);
           }
-          if (!boxer && !lera) point.addScaledVector(lu,Math.cos(angle)*.055*charScale*taper).addScaledVector(lv,Math.sin(angle)*.055*charScale*taper);
+          if (!boxer) point.addScaledVector(lu,Math.cos(angle)*.055*charScale*taper).addScaledVector(lv,Math.sin(angle)*.055*charScale*taper);
           for(let j=0;j<=sides;j++) {
-            const a=j*2*Math.PI/sides, radius=(lera?.0105:.025)*charScale*(.45+.55*taper), idx=(i*(sides+1)+j)*3;
+            const a=j*2*Math.PI/sides, radius=.025*charScale*(.45+.55*taper), idx=(i*(sides+1)+j)*3;
             const width=boxer?((j===0||j===3||j===4)?-.085:.085)*charScale:radius*Math.cos(a);
             const thickness=boxer?(j<2||j===4?-.009:.009)*charScale:radius*Math.sin(a);
             array[idx]=point.x+lu.x*width+lv.x*thickness; array[idx+1]=point.y+lu.y*width+lv.y*thickness; array[idx+2]=point.z+lu.z*width+lv.z*thickness;
