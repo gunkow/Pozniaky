@@ -339,6 +339,29 @@ test('the leg hold expires if the second officer is cut off', t => {
   assert.equal(g.seizures(), 0);
 });
 
+test('walking away on one leg or hugging a wall does not shake off the first officer before the partner catches up', t => {
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    const g = street(t);
+    g.until('latch');
+    g.input.yaw = yaw;
+    g.input.keys.add('KeyW');
+    g.until('drag', 3);
+    assert.equal(g.player.state.mode, 'dragged');
+  }
+
+  const g = street(t);
+  g.world.createCollider(RAPIER.ColliderDesc.cuboid(30, 4, 1).setTranslation(0, 4, -1.4));
+  g.until('latch');
+  const partner = g.state.officers[g.player.state.patrolLegSide > 0 ? 0 : 1];
+  partner.set(g.player.state.position.x - 22, partner.y, 1.2);
+  g.input.yaw = Math.PI / 2;
+  g.input.keys.add('KeyW');
+  for (let i = 0; i < 3 / dt; i++) g.step();
+  assert.equal(g.state.phase, 'latch', 'first officer stays on the leg past 2.8s while partner is actively closing');
+  g.until('drag', 2.5);
+  assert.equal(g.player.state.mode, 'dragged');
+});
+
 test('after breaking free and recovering, patrol must physically walk up to player before grabbing again', t => {
   const g = street(t);
   g.until('drag');
