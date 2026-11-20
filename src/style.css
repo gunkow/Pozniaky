@@ -197,6 +197,38 @@
 }
 #interface:not(.playing) .toast{display:none}
 .menu>section{flex:0 1 34rem;min-width:0;max-width:100%;margin:0}
+.mission-brief{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));
+  gap:12px;
+  margin:0 0 16px;
+}
+.mission-card{
+  padding:12px 14px;
+  border:1px solid #adc8d04a;
+  border-top:3px solid var(--mission-accent);
+  border-radius:5px;
+  background:#0c2533f5;
+  color:#e2edf0;
+  text-shadow:none;
+}
+.mission-day{--mission-accent:#f0dda9}
+.mission-night{--mission-accent:#ff9a85}
+.mission-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:2px 8px;
+  padding-bottom:8px;
+  margin-bottom:8px;
+  border-bottom:1px solid #adc8d04a;
+}
+.mission-head strong{font-size:16px;color:var(--mission-accent)}
+.mission-head small,.mission-paren{color:#b5d2df}
+.mission-card ul{margin:0;padding-left:17px;font-size:14px;line-height:1.4}
+.mission-card li+li{margin-top:5px}
+.mission-card li::marker{color:var(--mission-accent)}
 .menu-side{flex:0 1 52rem;min-width:0;max-width:100%;margin-left:auto}
 .menu-guide{
   padding:clamp(18px,2.2vw,32px);

@@ -192,6 +192,7 @@ test('actionHints surfaces hand launch at night and the menu keeps the guide ope
   const hudSrc = await readFile(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   assert.ok(hudSrc.includes('Дрон «Шершень»'), 'dashboard/menu uses Дрон «Шершень»');
   assert.match(hudSrc, /<aside class="menu-side menu-guide" aria-labelledby="guide-title">[\s\S]*?<h3>Клавіші<\/h3>[\s\S]*?<h3>Як це працює<\/h3>/);
+  assert.match(hudSrc, /class="mission-card mission-day"[\s\S]*?<strong>Удень<\/strong>[\s\S]*?class="mission-card mission-night"[\s\S]*?<strong>Уночі<\/strong>/);
   assert.match(hudSrc, /<details class="settings"><summary>Налаштування<\/summary>[\s\S]*?<\/details>\s*<\/section>\s*<aside class="menu-side menu-guide"/);
   assert.ok(hudSrc.includes('Запусти «Шершень» із руки вночі'));
   assert.equal(hudSrc.includes('Мавік'), false, 'no leftover Mavic strings in hud.js');

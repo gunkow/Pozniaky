@@ -1,20 +1,16 @@
 .menu.is-title {
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: flex-start;
-  padding: 84px clamp(24px, 5vw, 96px) clamp(28px, 7vh, 104px);
+  align-items: safe flex-end;
+  padding: clamp(98px, 18vh, 220px) clamp(24px, 5vw, 96px) clamp(24px, 4vh, 64px);
   background:
     linear-gradient(0deg, #070e1df5, #0b1528c9 19%, #0b152822 56%, transparent 80%),
     linear-gradient(90deg, #08122473, transparent 67%);
 }
 
 .is-title > section {
-  width: min(100%, 50rem);
-  flex: none;
-  margin: auto 0 0;
+  flex-basis: 38rem;
 }
 
-.is-title :is(.chapter, .intro, .character-hint, .menu-side, .title-colon, h1 br) {
+.is-title :is(.chapter, .intro, .character-hint, .title-colon, h1 br) {
   display: none;
 }
 
@@ -67,6 +63,25 @@
   background: #0d192df5;
 }
 
+@media (min-width: 901px) {
+  .is-title .menu-guide {
+    max-height: 58vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+@media (max-width: 900px) {
+  .menu.is-title {
+    align-items: flex-start;
+    padding-top: clamp(180px, 30vh, 320px);
+  }
+
+  .is-title > section {
+    flex-basis: auto;
+  }
+}
+
 @media (min-width: 701px) and (min-height: 501px) {
   .is-title h1 {
     font-size: clamp(60px, 8vw, 128px);
@@ -75,10 +90,13 @@
 
 @media (max-width: 700px) {
   .menu.is-title {
+    padding-top: clamp(170px, 29vh, 300px);
     background: linear-gradient(0deg, #070e1df8, #0b1528df 23%, #0b152833 59%, transparent 81%);
   }
 
-  .is-title .settings dl {
-    grid-template-columns: minmax(76px, 36%) 1fr;
-  }
+  .is-title h1 { margin-bottom: 18px; }
+  .is-title .start { margin-bottom: 14px; }
+  .is-title .mission-card { padding: 10px 14px; }
+  .is-title .mission-head { padding-bottom: 6px; margin-bottom: 6px; }
+  .is-title .mission-card li + li { margin-top: 4px; }
 }

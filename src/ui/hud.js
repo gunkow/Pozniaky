@@ -371,6 +371,26 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         <progress id="character-progress" max="1" aria-labelledby="character-loading-label"></progress>
       </div>
       <button class="start" id="start">Полетіли <span>↗</span></button>
+      <div class="mission-brief" role="group" aria-label="Активності вдень та вночі">
+        <div class="mission-card mission-day">
+          <div class="mission-head"><strong>Удень</strong><small>Активності</small></div>
+          <ul>
+            <li><b>Тікай від ТЦК</b></li>
+            <li><b>Дої оленя, лови рибу</b> <span class="mission-paren">(збільшити або зменшити ріст)</span></li>
+            <li><b>Катайся на машині</b> або <b>літаючому трамваї</b></li>
+            <li><b>Збирай пачки гривень</b> у дворах</li>
+          </ul>
+        </div>
+        <div class="mission-card mission-night">
+          <div class="mission-head"><strong>Уночі</strong><small>Оборона неба</small></div>
+          <ul>
+            <li><b>Стріляй із турелей</b> на дахах</li>
+            <li><b>Запускай «Шершні» з руки</b></li>
+            <li><b>Лови «Шахеди»</b> зачепом або <b>бий струмом</b> із трамвая</li>
+            <li><b>Збий червоний Мегашахед</b></li>
+          </ul>
+        </div>
+      </div>
       <p class="character-hint">Зміна героя повертає на старт.</p>
       <details class="settings"><summary>Налаштування</summary>
         <label>Деталізація <select id="quality"><option value="high">Висока</option><option value="medium">Збалансована</option><option value="low">Легка</option></select></label>
