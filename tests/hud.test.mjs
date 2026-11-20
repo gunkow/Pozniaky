@@ -155,7 +155,14 @@ test('crosshairHint surfaces wall attach, climbing, mantle, and hides in non-par
   assert.equal(roof.key, 'W + Space');
 });
 
-test('actionHints surfaces hand-mavic only at night when Mavics are available and HUD menu uses Mavic copy', async () => {
+test('fishing prompts show the action without promising growth', () => {
+  const cast = { actions: { fish: true } };
+  const bite = { ...cast, fishingPhase: 'bite' };
+  assert.equal(crosshairHint(cast)?.label, 'Ловити рибу');
+  assert.equal(actionHints(bite)[0]?.label, 'КЛЮЄ! Підсікти рибу');
+});
+
+test('actionHints surfaces hand launch at night and the menu keeps the guide open beside settings', async () => {
   const dayWithMavics = actionHints(
     { grounded: true, actions: { tether: true } },
     '',
@@ -184,12 +191,9 @@ test('actionHints surfaces hand-mavic only at night when Mavics are available an
   const { readFile } = await import('node:fs/promises');
   const hudSrc = await readFile(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   assert.ok(hudSrc.includes('Дрон «Шершень»'), 'dashboard/menu uses Дрон «Шершень»');
-  assert.ok(hudSrc.includes('«Шершні» з руки'), 'start panel explains hand launch at night');
-  assert.ok(hudSrc.includes('menu-details') && hudSrc.includes('details-group'), 'start menu renders structured details ledger');
-  assert.ok(hudSrc.indexOf('menu-anomalies') < hudSrc.indexOf('menu-details'), 'details ledger sits beneath anomalies in right rail');
-  assert.equal(hudSrc.includes('та швидкість зі стрибком'), false, 'speed/jump parenthesis removed from start menu');
-  const briefMatch = hudSrc.match(/<div class="mission-brief"[\s\S]*?<details class="settings">/);
-  assert.ok(briefMatch && !briefMatch[0].includes('menu-details') && !briefMatch[0].includes('зривай хватку'), 'day/night pair stands alone without patrol escape spoiler');
+  assert.match(hudSrc, /<aside class="menu-side menu-guide" aria-labelledby="guide-title">[\s\S]*?<h3>Клавіші<\/h3>[\s\S]*?<h3>Як це працює<\/h3>/);
+  assert.match(hudSrc, /<details class="settings"><summary>Налаштування<\/summary>[\s\S]*?<\/details>\s*<\/section>\s*<aside class="menu-side menu-guide"/);
+  assert.ok(hudSrc.includes('Запусти «Шершень» із руки вночі'));
   assert.equal(hudSrc.includes('Мавік'), false, 'no leftover Mavic strings in hud.js');
   assert.equal(hudSrc.includes('Перун'), false, 'no leftover Perun missile strings in hud.js');
 });

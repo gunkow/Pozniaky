@@ -165,17 +165,17 @@ export function actionHints(state, interaction = '', character = 'hero', defense
   if (actions?.fish && !grabbed && state?.mode !== 'turret') {
     const phase = state?.fishingPhase || 'idle';
     if (phase === 'bite') {
-      items.push({ id: 'fish-bite', key: 'ЛКМ', label: 'КЛЮЄ! Підсікти рибу (+50% зріст)', featured: true });
+      items.push({ id: 'fish-bite', key: 'ЛКМ', label: 'КЛЮЄ! Підсікти рибу', featured: true });
     } else if (phase === 'wait' || phase === 'cast') {
       items.push({ id: 'fish-wait', key: 'ЛКМ', label: 'Чекаємо кльову… (скасувати)', featured: false });
     } else if (phase === 'reel') {
       items.push({ id: 'fish-reel', key: '∿', label: 'Тягнемо рибу!', featured: true });
     } else {
       const castLabel = character === 'boxer'
-        ? 'Ловити рибу бинтом (+50% зріст)'
+        ? 'Ловити рибу бинтом'
         : character === 'lera'
-          ? 'Закинути вудочку у воду (+50%)'
-          : 'Ловити рибу косою (+50% зріст)';
+          ? 'Закинути вудочку у воду'
+          : 'Ловити рибу косою';
       items.push({ id: 'fish-cast', key: 'ЛКМ', label: castLabel, featured: true });
     }
   }
@@ -234,7 +234,7 @@ export function crosshairHint(state, defense = null, character = state?.characte
       return { id: 'fishWait', key: '∿', label: 'Чекаємо кльову…', secondaryKey: 'ЛКМ', secondaryLabel: 'змотати' };
     }
     if (phase === 'idle') {
-      return { id: 'fishCast', key: 'ЛКМ', label: 'Ловити рибу (+50%)', secondaryKey: null, secondaryLabel: null };
+      return { id: 'fishCast', key: 'ЛКМ', label: 'Ловити рибу', secondaryKey: null, secondaryLabel: null };
     }
   }
   return null;
@@ -371,75 +371,52 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         <progress id="character-progress" max="1" aria-labelledby="character-loading-label"></progress>
       </div>
       <button class="start" id="start">Полетіли <span>↗</span></button>
-      <div class="mission-brief" aria-label="Активності вдень та вночі">
-        <div class="mission-card mission-day">
-          <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Удень</strong><small>Активності</small></div>
-          <ul>
-            <li><b>Тікай від ТЦК</b></li>
-            <li><b>Дої оленя, лови рибу</b> <span class="mission-paren">(збільшити або зменшити ріст)</span></li>
-            <li><b>Катайся на машині</b> або <b>літаючому трамваї</b></li>
-            <li><b>Збирай пачки гривень</b> у дворах</li>
-          </ul>
-        </div>
-        <div class="mission-card mission-night">
-          <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Уночі</strong><small>Оборона неба</small></div>
-          <ul>
-            <li><b>Стріляй із турелей</b> на дахах</li>
-            <li><b>Запускай «Шершні» з руки</b></li>
-            <li><b>Лови «Шахеди»</b> зачепом або <b>бий струмом</b> із трамвая</li>
-            <li><b>Збий червоний Мегашахед</b></li>
-          </ul>
-        </div>
-      </div>
-      <details class="settings"><summary>Керування та налаштування</summary>
-        <dl><dt>WASD</dt><dd>Бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Вудочка, ліска й підтягування</dd><dt>ЛКМ + WASD</dt><dd>Розкручуватися; відпустити ЛКМ для польоту</dd><dt>ПКМ (уночі)</dt><dd>Запустити дрон «Шершень» з руки (сам шукає «Шахед»)</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>Space у стіни</dt><dd>Натиснути — вчепитися в стіну (WASD — лізти), ще раз — відстрибнути</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>У хватці ТЦК</dt><dd>ЛКМ за дах або ривки WASD + Space — зриває хватку й розкидає патруль</dd><dt>E (біля турелі)</dt><dd>Сісти / злізти; ЛКМ кулемет, ПКМ дрон «Шершень», Shift приціл + прожектор</dd><dt>N / R</dt><dd>Наближення ночі / повернення на старт</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
-        <p class="character-hint">Зміна героя повертає на старт.</p>
+      <p class="character-hint">Зміна героя повертає на старт.</p>
+      <details class="settings"><summary>Налаштування</summary>
         <label>Деталізація <select id="quality"><option value="high">Висока</option><option value="medium">Збалансована</option><option value="low">Легка</option></select></label>
         <label>Звук <input id="volume" type="range" min="0" max="1" step="0.05" value="0.45" aria-label="Гучність" /></label>
         <button class="reset" id="reset">Повернутися на старт</button>
       </details>
     </section>
-    <div class="menu-side">
-      <aside class="menu-anomalies" aria-label="Аномалії району">
-        <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Аномалії району</strong><small>На маршруті</small></div>
-        <ul>
-          <li>Балакучі вікна</li>
-          <li>Поштомат №12 → Урлівська, 4</li>
-          <li>Небесний Цар-Короп</li>
-          <li>Тор із голубів</li>
-          <li>Олень, якого можна подоїти</li>
-        </ul>
-      </aside>
-      <div class="menu-details" role="region" aria-label="Деталі та механіка гри">
-        <div class="details-head"><strong>Деталі й розрахунки</strong><small>Довідник району</small></div>
-        <div class="details-scroll">
-          <div class="details-group">
-            <span class="details-group-label">Дрони «Шершень»</span>
-            <dl>
-              <dt>На старті</dt><dd><b>1 дрон</b> у запасі · пуск із руки вночі (<kbd>ПКМ</kbd>) або з турелі (<kbd>E</kbd>), сам знаходить «Шахед».</dd>
-              <dt>Банка збору</dt><dd><b>3 пачки гривень</b> біля вікон і у дворах = <b>+1 «Шершень»</b>.</dd>
-              <dt>За збиття</dt><dd>Кожні <b>3 «Шахеди»</b> = <b>+1 дрон</b> · червоний <b>Мегашахед</b> = <b>+2 дрони</b>.</dd>
-            </dl>
-          </div>
-          <div class="details-group">
-            <span class="details-group-label">Ріст і озеро</span>
-            <dl>
-              <dt>Олень <kbd>E</kbd></dt><dd><b>+50% зросту</b> біля Жандарки · після <b>2 надоїв</b> валиш дерева на бігу й легше тягнеш дрони.</dd>
-              <dt>Риба <kbd>ЛКМ</kbd></dt><dd>Зменшення <b>у 1,5 раза</b> у воді · малого героя патруль ТЦК не може схопити.</dd>
-            </dl>
-          </div>
-          <div class="details-group">
-            <span class="details-group-label">Ніч і транспорт</span>
-            <dl>
-              <dt>Мегашахед</dt><dd>Виходить у фіналі хвилі й тримає <b>×5 міцності</b> (5 «Шершнів» або розрядів).</dd>
-              <dt>Трамвай-Змій</dt><dd><kbd>ЛКМ</kbd> зачіп або <kbd>E</kbd> кабіна й зупинка · вночі сам б’є цілі <b>електрохлистом</b>.</dd>
-              <dt>Бус ТЦК</dt><dd>Якщо дотягнуть до дверей — нічна зміна за туреллю до світанку замість штрафу.</dd>
-            </dl>
-          </div>
+    <aside class="menu-side menu-guide" aria-labelledby="guide-title">
+      <h2 id="guide-title">Довідник району</h2>
+      <div class="guide-columns">
+        <div>
+          <h3>Клавіші</h3>
+          <dl class="guide-keys">
+            <dt><kbd>WASD</kbd> / <kbd>Space</kbd></dt><dd>Рух / стрибок.</dd>
+            <dt>Миша / колесо</dt><dd>Огляд / відстань камери.</dd>
+            <dt><kbd>ЛКМ</kbd> утримуй</dt><dd id="tether-control">Вудочка, ліска й підтягування</dd>
+            <dt><kbd>ЛКМ</kbd> + <kbd>WASD</kbd></dt><dd>Розгойдуйся. Відпусти ЛКМ, щоб полетіти.</dd>
+            <dt><kbd>W</kbd> у повітрі</dt><dd>Біжи вздовж близької стіни.</dd>
+            <dt><kbd>Space</kbd> біля стіни</dt><dd>Вчепись, лізь на WASD. Натисни Space ще раз, щоб відстрибнути.</dd>
+            <dt><kbd>W</kbd> + <kbd>Space</kbd></dt><dd>Виберися на край даху.</dd>
+            <dt><kbd>E</kbd></dt><dd>Взаємодій за підказкою. Біля турелі або кабіни трамвая сідай і злізай.</dd>
+            <dt><kbd>ПКМ</kbd></dt><dd>Запусти «Шершень» із руки вночі або з турелі.</dd>
+            <dt>За туреллю</dt><dd>ЛКМ стріляє, Shift вмикає приціл і прожектор.</dd>
+            <dt>У хватці ТЦК</dt><dd>Зачепись ЛКМ за дах або виривайся на WASD + Space.</dd>
+            <dt><kbd>N</kbd> / <kbd>R</kbd> / <kbd>Esc</kbd></dt><dd>Наблизити ніч / повернутися на старт / пауза.</dd>
+          </dl>
+        </div>
+        <div>
+          <h3>Як це працює</h3>
+          <dl class="guide-rules">
+            <dt>Дрони «Шершень»</dt>
+            <dd>На старті маєш <b>1 дрон</b>. Він сам шукає «Шахед». Три пачки гривень із дворів і вікон або три збиті звичайні «Шахеди» дають <b>+1 дрон</b>. Червоний Мегашахед дає <b>+2</b>.</dd>
+            <dt>Ріст і озеро</dt>
+            <dd>Молоко оленя біля Жандарки додає <b>50% зросту</b>. Більшим героєм легше тягнути дрони, а після <b>двох надоїв</b> можна валити дерева на бігу. Лови рибу на ЛКМ біля води. Улов ділить зріст на <b>1,5</b>. Малого героя ТЦК не може схопити.</dd>
+            <dt>Мегашахед</dt>
+            <dd>З’являється у фіналі хвилі. Він у <b>5 разів міцніший</b> за звичайний «Шахед».</dd>
+            <dt>Трамвай-Змій</dt>
+            <dd>Вночі електрохлист автоматично б’є по цілях поблизу.</dd>
+            <dt>Бус ТЦК</dt>
+            <dd>Якщо патруль дотягне тебе до буса, доведеться чергувати за туреллю до світанку.</dd>
+            <dt>У дворах</dt>
+            <dd>Придивися до балакучих вікон, поштомата №12 і годівниці для голубів.</dd>
+          </dl>
         </div>
       </div>
-      <span class="menu-note">Григоренка · Урлівська · Жандарка</span>
-    </div></div>
+    </aside></div>
     <div class="fatal" id="fatal" hidden role="alert"></div>`;
   const $ = (id) => host.querySelector(`#${id}`);
   $('start').addEventListener('click', onStart);
@@ -1105,7 +1082,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         triggerClass($('tactical-dash'), 'is-fish-gain', 820, (t) => t !== undefined ? (dashTimer = t) : dashTimer);
         triggerClass($('crosshair-hit'), 'is-kill', 420, (t) => t !== undefined ? (hitTimer = t) : hitTimer);
         const fishTarget = targetCenter('dash-scale', (window.innerWidth || 1280) - 95, 168);
-        spawnBoomFx(fishTarget.x, fishTarget.y, `+50% · ${formatScale(payload.scale)}`, true);
+        spawnBoomFx(fishTarget.x, fishTarget.y, `Зріст ${formatScale(payload.scale)}`, true);
         popElement(fishTarget.el);
       }
     },
