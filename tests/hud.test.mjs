@@ -182,10 +182,11 @@ test('actionHints surfaces hand-mavic only at night when Mavics are available an
   const hudSrc = await readFile(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   assert.ok(hudSrc.includes('Дрон «Шершень»'), 'dashboard/menu uses Дрон «Шершень»');
   assert.ok(hudSrc.includes('«Шершні» з руки'), 'start panel explains hand launch at night');
-  assert.ok(hudSrc.includes('mission-details'), 'start menu renders 3rd details/math card');
+  assert.ok(hudSrc.includes('menu-details') && hudSrc.includes('details-group'), 'start menu renders structured details ledger');
+  assert.ok(hudSrc.indexOf('menu-anomalies') < hudSrc.indexOf('menu-details'), 'details ledger sits beneath anomalies in right rail');
   assert.equal(hudSrc.includes('та швидкість зі стрибком'), false, 'speed/jump parenthesis removed from start menu');
   const briefMatch = hudSrc.match(/<div class="mission-brief"[\s\S]*?<details class="settings">/);
-  assert.ok(briefMatch && !briefMatch[0].includes('зривай хватку'), 'start cards omit patrol escape key instructions');
+  assert.ok(briefMatch && !briefMatch[0].includes('menu-details') && !briefMatch[0].includes('зривай хватку'), 'day/night pair stands alone without patrol escape spoiler');
   assert.equal(hudSrc.includes('Мавік'), false, 'no leftover Mavic strings in hud.js');
   assert.equal(hudSrc.includes('Перун'), false, 'no leftover Perun missile strings in hud.js');
 });

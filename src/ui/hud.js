@@ -368,7 +368,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         <progress id="character-progress" max="1" aria-labelledby="character-loading-label"></progress>
       </div>
       <button class="start" id="start">Полетіли <span>↗</span></button>
-      <div class="mission-brief" aria-label="Активності вдень, уночі та деталі">
+      <div class="mission-brief" aria-label="Активності вдень та вночі">
         <div class="mission-card mission-day">
           <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Удень</strong><small>Активності</small></div>
           <ul>
@@ -387,15 +387,6 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
             <li><b>Збий червоний Мегашахед</b></li>
           </ul>
         </div>
-        <div class="mission-card mission-details">
-          <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Деталі</strong><small>Математика</small></div>
-          <ul>
-            <li>На старті є <b>1 дрон «Шершень»</b> (<kbd>ПКМ</kbd> з руки вночі або на турелі <kbd>E</kbd>) — сам знаходить «Шахед».</li>
-            <li><b>3 пачки гривень</b> у Банку = <b>+1 дрон «Шершень»</b>.</li>
-            <li>Кожні <b>3 збиті «Шахеди»</b> = <b>+1 «Шершень»</b>, червоний = <b>+2 дрони</b>.</li>
-            <li><b>Подоїти оленя</b> (<kbd>E</kbd> біля озера) — <b>+50% зросту</b>; <b>зловити рибу</b> (<kbd>ЛКМ</kbd> у воду) — зменшення <b>у 1,5 раза</b>.</li>
-          </ul>
-        </div>
       </div>
       <details class="settings"><summary>Керування та налаштування</summary>
         <dl><dt>WASD</dt><dd>Бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Вудочка, ліска й підтягування</dd><dt>ЛКМ + WASD</dt><dd>Розкручуватися; відпустити ЛКМ для польоту</dd><dt>ПКМ (уночі)</dt><dd>Запустити дрон «Шершень» з руки (сам шукає «Шахед»)</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>Space у стіни</dt><dd>Натиснути — вчепитися в стіну (WASD — лізти), ще раз — відстрибнути</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>У хватці ТЦК</dt><dd>ЛКМ за дах або ривки WASD + Space — зриває хватку й розкидає патруль</dd><dt>E (біля турелі)</dt><dd>Сісти / злізти; ЛКМ кулемет, ПКМ дрон «Шершень», Shift приціл + прожектор</dd><dt>N / R</dt><dd>Наближення ночі / повернення на старт</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
@@ -405,17 +396,47 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         <button class="reset" id="reset">Повернутися на старт</button>
       </details>
     </section>
-    <aside class="menu-anomalies" aria-label="Аномалії району">
-      <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Аномалії району</strong></div>
-      <ul>
-        <li>Балакучі вікна</li>
-        <li>Поштомат №12 → Урлівська, 4</li>
-        <li>Небесний Цар-Короп</li>
-        <li>Тор із голубів</li>
-        <li>Олень, якого можна подоїти</li>
-      </ul>
-    </aside>
-    <span class="menu-note">Григоренка · Урлівська · Жандарка</span></div>
+    <div class="menu-side">
+      <aside class="menu-anomalies" aria-label="Аномалії району">
+        <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Аномалії району</strong><small>На маршруті</small></div>
+        <ul>
+          <li>Балакучі вікна</li>
+          <li>Поштомат №12 → Урлівська, 4</li>
+          <li>Небесний Цар-Короп</li>
+          <li>Тор із голубів</li>
+          <li>Олень, якого можна подоїти</li>
+        </ul>
+      </aside>
+      <div class="menu-details" role="region" aria-label="Деталі та механіка гри">
+        <div class="details-head"><strong>Деталі й розрахунки</strong><small>Довідник району</small></div>
+        <div class="details-scroll">
+          <div class="details-group">
+            <span class="details-group-label">Дрони «Шершень»</span>
+            <dl>
+              <dt>На старті</dt><dd><b>1 дрон</b> у запасі · пуск із руки вночі (<kbd>ПКМ</kbd>) або з турелі (<kbd>E</kbd>), сам знаходить «Шахед».</dd>
+              <dt>Банка збору</dt><dd><b>3 пачки гривень</b> біля вікон і у дворах = <b>+1 «Шершень»</b>.</dd>
+              <dt>За збиття</dt><dd>Кожні <b>3 «Шахеди»</b> = <b>+1 дрон</b> · червоний <b>Мегашахед</b> = <b>+2 дрони</b>.</dd>
+            </dl>
+          </div>
+          <div class="details-group">
+            <span class="details-group-label">Ріст і озеро</span>
+            <dl>
+              <dt>Олень <kbd>E</kbd></dt><dd><b>+50% зросту</b> біля Жандарки · після <b>2 надоїв</b> валиш дерева на бігу й легше тягнеш дрони.</dd>
+              <dt>Риба <kbd>ЛКМ</kbd></dt><dd>Зменшення <b>у 1,5 раза</b> у воді · малого героя патруль ТЦК не може схопити.</dd>
+            </dl>
+          </div>
+          <div class="details-group">
+            <span class="details-group-label">Ніч і транспорт</span>
+            <dl>
+              <dt>Мегашахед</dt><dd>Виходить у фіналі хвилі й тримає <b>×5 міцності</b> (5 «Шершнів» або розрядів).</dd>
+              <dt>Трамвай-Змій</dt><dd><kbd>ЛКМ</kbd> зачіп або <kbd>E</kbd> кабіна й зупинка · вночі сам б’є цілі <b>електрохлистом</b>.</dd>
+              <dt>Бус ТЦК</dt><dd>Якщо дотягнуть до дверей — нічна зміна за туреллю до світанку замість штрафу.</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+      <span class="menu-note">Григоренка · Урлівська · Жандарка</span>
+    </div></div>
     <div class="fatal" id="fatal" hidden role="alert"></div>`;
   const $ = (id) => host.querySelector(`#${id}`);
   $('start').addEventListener('click', onStart);
