@@ -359,6 +359,10 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       <h1>Коса над<br>Позняками</h1>
       <p class="intro" id="intro">Каштани цвітуть. Район живе.<br>Хтось сьогодні вийшов на Позняки з вудочкою.</p>
       <label class="character-choice">Герой <select id="character" disabled><option value="lera">Лера · вудочка</option><option value="hero">Юлія · коса</option><option value="boxer">Віталій · бинти</option></select></label>
+      <div class="character-loading" id="character-loading" hidden>
+        <span id="character-loading-label" role="status"></span>
+        <progress id="character-progress" max="1" aria-labelledby="character-loading-label"></progress>
+      </div>
       <button class="start" id="start">Полетіли <span>↗</span></button>
       <div class="mission-brief" aria-label="Завдання вдень і вночі">
         <div class="mission-card mission-day">
@@ -929,6 +933,16 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     updatePatrol,
     loading(text, progress) { $('loading-text').textContent = text; $('loading-progress').style.width = `${progress * 100}%`; },
     ready(value, localPlaces = []) { city = value; places = localPlaces; host.classList.add('ready'); $('character').disabled=false; },
+    characterLoading(name, value) {
+      const loading = Boolean(name);
+      $('character-loading').hidden = !loading;
+      $('start').disabled = $('character').disabled = loading;
+      const label = name ? `${name} · ${value === 1 ? 'Готуємо модель…' : 'Завантажуємо модель…'}` : '';
+      if ($('character-loading-label').textContent !== label) $('character-loading-label').textContent = label;
+      const progress = $('character-progress');
+      if (value === undefined) progress.removeAttribute('value');
+      else progress.value = value;
+    },
     character(value) {
       character=value; $('character').value=value;
       $('tether-key').textContent=value==='boxer'?'бинт':value==='lera'?'ліска':'коса';

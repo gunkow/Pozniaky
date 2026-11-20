@@ -64,15 +64,18 @@ function fallback() {
   return model;
 }
 
-export async function createHero({ scene, character = 'hero' }) {
+export async function createHero({ scene, character = 'hero', onProgress, allowFallback = true }) {
   const boxer = character === 'boxer', lera = character === 'lera';
-  const root = new THREE.Group(); root.name = 'HeroRoot'; scene.add(root);
-  root.userData.character = character;
   let model;
   try {
     if (typeof window === 'undefined') throw new Error('No browser asset loader');
-    model = (await new GLTFLoader().loadAsync(`/assets/characters/${boxer ? 'boxer' : lera ? 'lera' : 'hero'}.glb`)).scene;
-  } catch { model = boxer ? createBoxerModel() : lera ? createLeraModel() : fallback(); }
+    model = (await new GLTFLoader().loadAsync(`/assets/characters/${boxer ? 'boxer' : lera ? 'lera' : 'hero'}.glb`, onProgress)).scene;
+  } catch (error) {
+    if (!allowFallback) throw error;
+    model = boxer ? createBoxerModel() : lera ? createLeraModel() : fallback();
+  }
+  const root = new THREE.Group(); root.name = 'HeroRoot'; scene.add(root);
+  root.userData.character = character;
   root.add(model);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const rigNames = ['Torso','Head','Crown','Arm.L','Arm.R','Forearm.L','Forearm.R','Leg.L','Leg.R','Shin.L','Shin.R','Scarf.L','Scarf.R','Rod','ReelSpool','RodSeg1','RodSeg2','RodSeg3','RodTip','RodLure'];

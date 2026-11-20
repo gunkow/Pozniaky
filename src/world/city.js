@@ -189,9 +189,20 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   add(groundUV(lineGeometry(data.roads, 7, 0.03)), groundMaterials[1]).name='asphalt roads';
   add(groundUV(lineGeometry(data.paths.filter(p => !isBridgePath(p)), 2.1, 0.04)), groundMaterials[2]).name='paved paths';
   const palette = ['#d2c5b0', '#c3bbb0', '#c9b6a0', '#c6c4b6', '#d5c4ac', '#b9c1be'];
-  const facadeMaterials = palette.map(c => material(c));
-  const batches = palette.map(() => []);
+  const shellMaterial = material('#ffffff', { vertexColors: true });
   const buildings = [], colliderBuildings = new Map(), anchorPoints = [];
+  const shellBatches = new Map(), shellTileSize = 600, buildingShadows = [];
+  const detailTiles = new Map(), tileSize = 200, tileRadius = Math.SQRT2 * tileSize / 2;
+  const tileKey = (x, z) => `${Math.floor(x/tileSize)},${Math.floor(z/tileSize)}`;
+  function getTile(key) {
+    if (!detailTiles.has(key)) {
+      const [x,z] = key.split(',').map(Number);
+      const tile = { group: new THREE.Group(), x: (x+0.5)*tileSize, z: (z+0.5)*tileSize, distances: [], facade: null, shadowCasters: [] };
+      detailTiles.set(key, tile); group.add(tile.group);
+    }
+    return detailTiles.get(key);
+  }
+  const shellColors = palette.map(c => new THREE.Color(c));
   const farFacades = new Map();
   const windows = [], balconies = [], openBalconyCandidates = [], acCandidates = [], seams = [], bands = [], parapets = [], rooftopUnits = [], canopies = [], plaques = [], priorityRoofs = [];
   let spawnCandidate = null, requestedSpawn = null;
@@ -206,7 +217,13 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
     const building = { id: f.id, building: f.building, center: new THREE.Vector3((minX+maxX)/2, 0, (minZ+maxZ)/2), height: f.height, footprint: f.points, holes: f.holes, address: f.address, priority: f.priority, heightSource: f.heightSource, mesh: null };
     buildings.push(building);
     const bucket = n % palette.length;
-    batches[bucket].push({ geometry, building });
+    const color = shellColors[bucket];
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const shellKey = `${Math.floor(building.center.x/shellTileSize)},${Math.floor(building.center.z/shellTileSize)}`;
+    if (!shellBatches.has(shellKey)) shellBatches.set(shellKey, []);
+    shellBatches.get(shellKey).push({ geometry, building });
     const outer = f.points.map(([x,z]) => new THREE.Vector2(x, -z));
     const holes = (f.holes || []).map(h => h.map(([x,z]) => new THREE.Vector2(x, -z)));
     const verts = outer.concat(...holes);
@@ -322,26 +339,20 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   windows.push(...openBalconies.map(e => [e[0]-Math.sin(e[3])*0.15,e[1],e[2]-Math.cos(e[3])*0.15,e[3],e[4],e[5],e[6],e[7]]));
   balconies.push(...openBalconyCandidates.filter(e => !nearSpawn(e)));
   const airConditioners = acCandidates.filter(nearSpawn);
-  for (let i = 0; i < batches.length; i++) {
-    if (!batches[i].length) continue;
-    const merged = mergeGeometries(batches[i].map(b => b.geometry));
-    const mesh = add(merged, facadeMaterials[i]); mesh.castShadow = true;
-    for (const b of batches[i]) { b.building.mesh = mesh; b.geometry.dispose(); }
+  // Shells use larger batches than facade details to limit draw calls in the main pass.
+  for (const batch of shellBatches.values()) {
+    const merged = mergeGeometries(batch.map(b => b.geometry));
+    merged.computeBoundingBox();
+    const mesh = add(merged, shellMaterial);
+    mesh.name = 'building shells';
+    buildingShadows.push(mesh);
+    for (const b of batch) { b.building.mesh = mesh; b.geometry.dispose(); }
   }
+  shellBatches.clear();
   if (priorityRoofs.length) {
     const roofGeometry = mergeGeometries(priorityRoofs);
     priorityRoofs.forEach(g => g.dispose());
     add(roofGeometry, material('#a59f91', { side: THREE.DoubleSide }));
-  }
-  // Details are grouped spatially so both frustum culling and distance LOD remain effective.
-  const detailTiles = new Map(), tileSize = 200, tileRadius = Math.SQRT2 * tileSize / 2;
-  function getTile(key) {
-    if (!detailTiles.has(key)) {
-      const [x,z] = key.split(',').map(Number);
-      const tile = { group: new THREE.Group(), x: (x+0.5)*tileSize, z: (z+0.5)*tileSize, distances: [], facade: null };
-      detailTiles.set(key, tile); group.add(tile.group);
-    }
-    return detailTiles.get(key);
   }
   let facadeMaterial = null;
   if (farFacades.size) {
@@ -406,7 +417,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
     const tiles = new Map();
     const refs = new Array(entries.length);
     entries.forEach((e, idx) => {
-      const key = `${Math.floor(e[0]/tileSize)},${Math.floor(e[2]/tileSize)}`;
+      const key = tileKey(e[0], e[2]);
       if (!tiles.has(key)) tiles.set(key, []);
       tiles.get(key).push({ entry: e, idx });
     });
@@ -415,7 +426,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       const tile = getTile(key);
       const mesh = new THREE.InstancedMesh(geometry, mat, items.length);
       mesh.name = name;
-      mesh.castShadow = name.startsWith('tree ');
+      if (name.startsWith('tree ')) tile.shadowCasters.push(mesh);
       mesh.receiveShadow = true;
       mesh.userData.buildingDetail = !name.startsWith('tree ') && !name.includes('chestnut');
       items.forEach(({ entry: [x,y,z,angle,sx,sy,sz], idx }, i) => {
@@ -622,8 +633,19 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
       panopticon.update(dt, playerState || (playerPosition ? { position: playerPosition, mode: 'ground' } : null), camera, curDusk, curNight, curBlackout);
       if (!playerPosition) return;
       const facadeDistance = quality === 'high' ? 300 : 160;
+      const shadowRange = (quality === 'high' ? 100 : 70) * Math.min(4.5, Math.sqrt(Math.max(1, playerState?.scale || 1)));
+      const { x, z } = playerPosition;
+      for (const mesh of buildingShadows) {
+        const { min, max } = mesh.geometry.boundingBox;
+        const dx = Math.max(0, min.x-x, x-max.x), dz = Math.max(0, min.z-z, z-max.z);
+        mesh.castShadow = quality !== 'low' && Math.hypot(dx, dz) < shadowRange;
+      }
       for (const tile of detailTiles.values()) {
-        const distance = Math.hypot(tile.x-playerPosition.x, tile.z-playerPosition.z);
+        const dx = Math.abs(tile.x-x), dz = Math.abs(tile.z-z);
+        const distance = Math.hypot(dx, dz);
+        const castsShadow = quality !== 'low' &&
+          Math.hypot(Math.max(0, dx-tileSize/2), Math.max(0, dz-tileSize/2)) < shadowRange;
+        for (const mesh of tile.shadowCasters) mesh.castShadow = castsShadow;
         for (const [mesh, limit] of tile.distances) mesh.visible = mesh.userData.buildingDetail
           ? quality !== 'low' && distance < Math.min(limit, facadeDistance) + tileRadius
           : distance < limit * (quality === 'high' ? 1 : .65) + tileRadius && (quality !== 'low' || !(mesh.name.includes('blossoms') || mesh.name==='tree foliage'));

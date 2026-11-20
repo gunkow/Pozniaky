@@ -22,7 +22,9 @@ let renderer, scene, camera, world, city, streets, hero, player, follow, life, d
 let patrol;
 let accumulator = 0, elapsed = 0, lastTime = 0, hudTime = 0, frame = 0;
 let startYaw = 0.6;
-let character = 'lera', characters;
+let character = 'lera', loadingCharacter = false;
+const characters = new Map();
+const characterNames = { lera: 'Лера', hero: 'Юлія', boxer: 'Віталій' };
 const timings = [];
 const metrics = { fps: 0, frameMs: 0, updateMs: 0, drawCalls: 0, triangles: 0 };
 
@@ -47,8 +49,12 @@ function pause() {
 }
 
 async function start() {
-  if (!ready) return;
+  if (!ready || loadingCharacter) return;
   const captured = await input.capture();
+  if (loadingCharacter) {
+    if (captured) document.exitPointerLock();
+    return;
+  }
   paused = false; hasPlayed = true; input.clear();
   hud.paused(false, true);
   try { await sound.start(); } catch { hud.toast('Звук недоступний. Гра працює без нього.'); }
@@ -68,10 +74,29 @@ function reset() {
 
 function createPlayer() { return createTraversal({ world, RAPIER, camera, scene, city, input, character }); }
 
-function setCharacter(value) {
-  if (!ready || !characters[value] || value === character) return;
-  pause(); hero.setVisible(false); player.dispose();
-  character = value; hero = characters[value]; hero.setVisible(true);
+async function setCharacter(value) {
+  if (!ready || loadingCharacter || !Object.hasOwn(characterNames, value) || value === character) return;
+  pause();
+  let next = characters.get(value);
+  if (!next) {
+    loadingCharacter = true;
+    hud.characterLoading(characterNames[value]);
+    try {
+      next = await createHero({ scene, character: value, allowFallback: false, onProgress: event => {
+        if (event.lengthComputable) hud.characterLoading(characterNames[value], Math.min(1, event.loaded / event.total));
+      } });
+      characters.set(value, next);
+    } catch {
+      hud.character(character);
+      hud.toast('Не вдалося завантажити героя. Обери його ще раз, щоб повторити.', 5, 'danger');
+      return;
+    } finally {
+      loadingCharacter = false;
+      hud.characterLoading();
+    }
+  }
+  hero.setVisible(false); player.dispose();
+  character = value; hero = next; hero.setVisible(true);
   player = createPlayer(); reset();
   world.step(); player.afterStep(FIXED_STEP); hero.update(FIXED_STEP,player.state);
   hud.character(value); setupDebug();
@@ -319,13 +344,8 @@ async function boot() {
     });
     streets = createStreets({ scene, world, RAPIER, city });
     hud.loading('Намотуємо ліску на котушку…', 0.63);
-    const [lera, heroine, boxer] = await Promise.all([
-      createHero({ scene, character: 'lera' }),
-      createHero({ scene }),
-      createHero({ scene, character: 'boxer' }),
-    ]);
-    characters = { lera, hero: heroine, boxer };
-    heroine.setVisible(false); boxer.setVisible(false); hero = lera;
+    hero = await createHero({ scene, character });
+    characters.set(character, hero);
     hud.character(character);
     player = createPlayer();
     follow = createFollowCamera(camera, world, RAPIER, input);

@@ -76,6 +76,13 @@ test('city creates matching colliders and a safe spawn near Hryhorenka 12, then 
     assert.ok(facades.every(mesh => mesh.visible), 'distant buildings retain textured walls');
     city.update(0, city.spawn);
     assert.ok(detailMeshes.some(mesh => mesh.visible));
+    const shells = [...new Set(city.buildings.map(building => building.mesh))];
+    const trees = detailMeshes.filter(mesh => mesh.name.startsWith('tree '));
+    for (const meshes of [shells, trees]) {
+      assert.ok(meshes.some(mesh => mesh.castShadow), 'nearby city geometry casts shadows');
+      assert.ok(meshes.some(mesh => !mesh.castShadow), 'distant city geometry skips shadows');
+    }
+    assert.ok(shells.every(mesh => mesh.visible && mesh.receiveShadow), 'shadow culling preserves visible buildings');
     assert.ok(facades.some(mesh => !mesh.visible) && facades.some(mesh => mesh.visible), 'near and distant facade LODs coexist');
     for (const facade of facades) {
       const windows = facade.parent.children.find(mesh => mesh.name === 'window glass');
@@ -85,6 +92,7 @@ test('city creates matching colliders and a safe spawn near Hryhorenka 12, then 
     city.group.traverse(o=>{if(o.name==='district facades')outerFacades.push(o);});
     assert.ok(outerFacades.length>0, 'district outside P1 also has readable facades');
     city.setQuality('low'); city.update(0,city.spawn);
+    assert.ok([...shells, ...trees].every(mesh => !mesh.castShadow));
     assert.ok(detailMeshes.filter(mesh=>mesh.userData.buildingDetail).every(mesh=>!mesh.visible));
     assert.ok(facades.every(mesh=>mesh.visible), 'low detail keeps windows through textured facades');
     city.setQuality('high'); city.update(0,city.spawn);

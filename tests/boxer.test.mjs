@@ -4,6 +4,12 @@ import * as THREE from 'three';
 import { createHero } from '../src/characters/hero.js';
 import { BOXER_BANDAGE_ORIGIN } from '../src/characters/boxer-model.js';
 
+test('a failed optional model load leaves the scene untouched for a retry', async () => {
+  const scene = new THREE.Scene();
+  await assert.rejects(createHero({scene, character: 'boxer', allowFallback: false}));
+  assert.equal(scene.children.length, 0);
+});
+
 test('boxer keeps his guard and shoots a persistent flat bandage from the wrapped fist',async()=>{
   const scene=new THREE.Scene(),hero=await createHero({scene,character:'boxer'});
   const state={position:new THREE.Vector3(2,1.225,3),halfHeight:1.225,heading:0,velocity:new THREE.Vector3(),speed:0,grounded:true,mode:'ground',anchor:null,landImpact:0};
