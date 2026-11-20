@@ -80,7 +80,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
   };
   let collider, held, legHolder, route = [], heading = 0, time = 0, age = 0, retry = 1, lost = 0;
   let dragSpeed = 0, opening = 0, patrolHits = 0, chaseStart = 0;
-  let tetherActive = false, tetherTime = 0, tetherAirTime = 0;
+  let tetherActive = false, tetherTime = 0, tetherAirTime = 0, tetherRest = 1;
   let cachedVehicleShape = null, cachedShapeDims = '';
 
   function removeOfficerBody(o) {
@@ -146,14 +146,14 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       for (const o of officers) { o.route = []; o.repathAt = 0; o.stumble = 0; }
     }
     if (value !== 'drag') {
-      tetherActive = false; tetherTime = 0; tetherAirTime = 0;
+      tetherActive = false; tetherTime = 0; tetherAirTime = 0; tetherRest = 1;
       state.tethered = false; state.tetherAir = 0; state.struggle = 0; state.canTether = false;
     }
   }
 
   function release() {
     for (const o of officers) o.tetherHeld = false;
-    tetherActive = false; tetherTime = 0; tetherAirTime = 0;
+    tetherActive = false; tetherTime = 0; tetherAirTime = 0; tetherRest = 1;
     if (legHolder) {
       legHolder.legGrip = 0;
       if (legHolder.mode === 'walk') legHolder.position.y = legHolder.halfHeight;
@@ -165,6 +165,9 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
     held.state.grabDragVel = null;
     held.state.grabStruggle = 0;
     held.state.grabStruggleDir = null;
+    held.state.grabTetherPull = 0;
+    held.state.grabTetherMaxRope = 0;
+    held.state.grabTetherEffort = 0;
     held.state.gripSway = 0;
     if (held.state.mode === 'dragged') held.state.mode = held.state.grounded ? 'ground' : 'air';
     held = null;
@@ -543,7 +546,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
     player.state.grabDragVel = velocity;
     player.state.grounded = true;
     player.state.mode = 'dragged';
-    tetherActive = false; tetherTime = 0; tetherAirTime = 0;
+    tetherActive = false; tetherTime = 0; tetherAirTime = 0; tetherRest = 1;
     center.copy(p);
     Object.assign(state, {
       tethered: false, tetherAir: 0, struggle: 0, canTether: !!player.state.candidateAnchor,
@@ -558,6 +561,7 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
     walk(p, dragSpeed, dt);
     player.state.grabbed = true;
     player.state.grabDragVel = velocity;
+    player.state.grabTetherPull = Math.cos(tetherTime * 8.4);
     player.update(dt);
 
     const s = player.state;
@@ -586,12 +590,13 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       return;
     }
 
-    // 2. LMB tether pull: drag both officers in ragdoll; >=1.0s airborne snaps the grip & scatters them.
+    // 2. LMB tether tug-of-war: surge toward anchor & get yanked back by officers until tension snaps the grip.
     if (s.anchor) {
       if (!tetherActive) {
         tetherActive = true;
-        tetherTime = 0;
-        tetherAirTime = 0;
+        if (tetherRest >= 0.55) tetherTime = 0;
+        tetherRest = 0;
+        s.grabTetherMaxRope = p.distanceTo(s.anchor);
         for (const o of officers) {
           o.tetherHeld = true;
           if (o.mode === 'walk') {
@@ -604,10 +609,16 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
         }
       }
       tetherTime += dt;
-      const airborne = !s.grounded || p.y > 1.32;
-      if (airborne) tetherAirTime += dt;
+      const tug = Math.cos(tetherTime * 8.4);
+      s.grabTetherPull = tug;
+      const effort = THREE.MathUtils.clamp(s.grabTetherEffort || 0, 0, 1.2);
+      if (tug >= 0) {
+        tetherAirTime = Math.min(1, tetherAirTime + (0.82 + 0.24 * effort) * dt);
+      } else {
+        tetherAirTime = Math.max(0.03, tetherAirTime - (0.22 - 0.08 * Math.min(1, effort)) * dt);
+      }
       state.tethered = true;
-      state.tetherAir = THREE.MathUtils.clamp(tetherAirTime / 1.0, 0, 1);
+      state.tetherAir = tetherAirTime;
 
       const dx = s.anchor.x - p.x, dy = s.anchor.y - p.y, dz = s.anchor.z - p.z;
       const dLen = Math.hypot(dx, dy, dz) || 1;
@@ -615,22 +626,30 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       const hLen = Math.hypot(dx, dz) || 1;
       const fx = dx / hLen, fz = dz / hLen;
       const rx = -fz, rz = fx;
+      const turn = Math.atan2(fx, fz) - (s.heading || 0);
+      s.heading = (s.heading || 0) + Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 14));
+      const yanking = tug < 0;
+      const trail = yanking ? 1.95 : 1.18;
+      const spread = yanking ? 0.74 : 0.66;
+      const pullVel = yanking
+        ? { x: s.velocity.x - fx * 3.8 * (-tug), y: Math.min(0, s.velocity.y - 2.2), z: s.velocity.z - fz * 3.8 * (-tug) }
+        : s.velocity;
       for (const o of officers) {
         const side = o.id ? 1 : -1;
         const targetPos = {
-          x: p.x - fx * 1.25 + rx * side * 0.68,
-          y: Math.max(0.75, p.y - 0.72),
-          z: p.z - fz * 1.25 + rz * side * 0.68,
+          x: p.x - fx * trail + rx * side * spread,
+          y: yanking ? 0.72 : Math.max(0.78, p.y - 0.62),
+          z: p.z - fz * trail + rz * side * spread,
         };
-        if (o.ragdoll) o.ragdoll.dragToward(targetPos, s.velocity, 14.5);
+        if (o.ragdoll) o.ragdoll.dragToward(targetPos, pullVel, yanking ? 17.5 : 15);
         else if (o.body) o.body.setLinvel({
-          x: s.velocity.x + (targetPos.x - o.position.x) * 9,
-          y: s.velocity.y + (targetPos.y - o.position.y) * 9,
-          z: s.velocity.z + (targetPos.z - o.position.z) * 9,
+          x: pullVel.x + (targetPos.x - o.position.x) * 10,
+          y: pullVel.y + (targetPos.y - o.position.y) * 10,
+          z: pullVel.z + (targetPos.z - o.position.z) * 10,
         }, true);
       }
 
-      if (tetherAirTime >= 1.0 || tetherTime >= 2.2) {
+      if (tetherAirTime >= 1.0 || tetherTime >= 5.2) {
         scatterBoth(fx, fz, 7.8, -2.6, 4.4, p);
         const cur = player.body.linvel();
         player.body.setLinvel({
@@ -643,17 +662,19 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
       }
 
       state.distance = distance(p, door);
-      state.feedback = 'Тягни вгору — тримай натяг!';
+      state.feedback = tug < -0.15 ? 'ТЦК смикають назад — тримай ЛКМ і тисни WASD!' : 'Тягни вперед — перетягуй патруль!';
       center.copy(p);
       return;
     }
+
+    s.grabTetherMaxRope = 0;
+    s.grabTetherEffort = 0;
 
     // 3. Player let go of LMB early before snapping the grip.
     if (tetherActive) {
       tetherActive = false;
       state.tethered = false;
-      state.tetherAir = 0;
-      if (tetherAirTime >= 0.9 || p.y > 5.5) {
+      if (tetherAirTime >= 0.96) {
         const fx = Math.sin(s.heading || heading), fz = Math.cos(s.heading || heading);
         scatterBoth(fx, fz, 5.2, -1.8, 2.8, p);
         finish('Хватку зірвано!');
@@ -666,15 +687,27 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
         o.fallTime = 0;
         o.settled = 0;
       }
-      tetherTime = 0;
-      tetherAirTime = 0;
+      if (!s.grounded) {
+        const cur = player.body.linvel();
+        player.body.setLinvel({ x: cur.x * 0.35, y: Math.min(cur.y, -5), z: cur.z * 0.35 }, true);
+      }
+      tetherTime = 0.22;
+      tetherRest = 0;
+      tetherAirTime = Math.max(0, tetherAirTime - 0.18);
+      state.tetherAir = tetherAirTime;
       state.feedback = 'Тримай зачіп довше, щоб вирватися!';
-    } else if (state.struggle > 0) {
-      state.feedback = 'Ще ривок WASD + Space — хватка тріщить!';
-    } else if (s.candidateAnchor) {
-      state.feedback = 'ЛКМ за дах або WASD + Space ривок!';
     } else {
-      state.feedback = 'Тисни WASD + Space — розштовхай патруль!';
+      tetherRest += dt;
+      tetherAirTime = Math.max(0, tetherAirTime - dt * 0.55);
+      if (!tetherAirTime && tetherRest >= 0.55) tetherTime = 0;
+      state.tetherAir = tetherAirTime;
+      if (state.struggle > 0) {
+        state.feedback = 'Ще ривок WASD + Space — хватка тріщить!';
+      } else if (s.candidateAnchor) {
+        state.feedback = 'ЛКМ за дах або WASD + Space ривок!';
+      } else {
+        state.feedback = 'Тисни WASD + Space — розштовхай патруль!';
+      }
     }
 
     state.distance = distance(p, door);

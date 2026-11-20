@@ -116,7 +116,7 @@ test('officers pace near a tiny hero, watch her head, and can grab again at norm
   assert.equal(s.patrolLegSide, 0);
 });
 
-test('LMB tether from grab drags officers in ragdoll and snaps after >=1.0s airborne, scattering both', t => {
+test('LMB tether from grab runs a multi-cycle back-and-forth tug-of-war before snapping and scattering both officers', t => {
   const g = street(t, { withBuilding: true });
   g.until('drag');
   // Look away from the building: grab fallback still finds nearest building anchor
@@ -125,21 +125,36 @@ test('LMB tether from grab drags officers in ragdoll and snaps after >=1.0s airb
   g.input.buttons.add(0);
   g.step();
   assert.ok(g.player.state.anchor, 'LMB attaches to nearby building straight out of TCC grab');
+  const anchor = g.player.state.anchor.clone();
   assert.equal(g.state.phase, 'drag', 'initially remains tethered while starting to drag officers');
   assert.equal(g.state.tethered, true);
   assert.ok(g.patrol.snapshot().every(o => o.mode === 'fall' && o.ragdoll), 'both officers enter ragdoll when yanked by tether');
 
-  // Drag airborne for ~0.65s (39 ticks): still struggling & dragging officers along behind the player
-  for (let i = 0; i < 39; i++) g.step();
-  assert.equal(g.state.phase, 'drag', 'officers are still dragged in ragdoll before 1.0s airborne threshold');
-  assert.equal(g.player.state.grabbed, true);
-  assert.ok(g.player.state.position.y > 1.6, 'player is lifted off the street');
-  assert.ok(g.state.tetherAir >= 0.45 && g.state.tetherAir < 1, `tether tension climbs gradually (${g.state.tetherAir.toFixed(2)})`);
-  assert.ok(g.state.officers.every(p => p.distanceTo(g.player.state.position) < 4.8), 'dragged ragdoll officers follow behind player');
+  // Track forward surges toward the anchor and officer counter-yanks away from the anchor.
+  let surgedForward = 0, yankedBack = 0, reversals = 0, lastDir = 0;
+  const stepTug = () => {
+    const before = anchor.distanceTo(g.player.state.position);
+    g.step();
+    const delta = before - anchor.distanceTo(g.player.state.position);
+    if (delta > 0.02) surgedForward += delta;
+    else if (delta < -0.02) yankedBack += -delta;
+    const dir = Math.abs(delta) > 0.02 ? Math.sign(delta) : lastDir;
+    if (lastDir && dir && dir !== lastDir) reversals++;
+    if (dir) lastDir = dir;
+  };
 
-  // Continue past 1.0s airborne threshold -> grip snaps and scatters both officers outward
-  for (let i = 0; i < 65 && g.state.phase === 'drag'; i++) g.step();
-  assert.equal(g.state.phase, 'rest', 'grip breaks once airborne tension exceeds 1.0s');
+  // Past 2.0s (120 ticks), grip must still hold while tug-of-war oscillates forward and back.
+  for (let i = 0; i < 120; i++) stepTug();
+  assert.equal(g.state.phase, 'drag', 'grip holds well past 2.0s during tug-of-war');
+  assert.equal(g.player.state.grabbed, true);
+  assert.ok(surgedForward > 3 && yankedBack > 2 && reversals >= 4,
+    `tether pulls forward (${surgedForward.toFixed(2)}m) and officers yank back (${yankedBack.toFixed(2)}m) across ${reversals} reversals`);
+  assert.ok(g.state.tetherAir >= 0.45 && g.state.tetherAir < 0.85, `tether tension builds gradually (${g.state.tetherAir.toFixed(2)})`);
+  assert.ok(g.state.officers.every(p => p.distanceTo(g.player.state.position) < 5.2), 'dragged ragdoll officers stay in the tug-of-war');
+
+  // Continue past ~3.1s -> grip finally snaps and scatters both officers outward
+  for (let i = 0; i < 100 && g.state.phase === 'drag'; i++) stepTug();
+  assert.equal(g.state.phase, 'rest', 'grip breaks once sustained tug-of-war reaches full tension');
   assert.equal(g.player.state.grabbed, false);
   assert.equal(g.seizures(), 0);
   assert.ok(g.patrol.snapshot().every(o => o.mode === 'fall' && o.ragdoll), 'both officers remain scattered in ragdoll');
@@ -150,6 +165,17 @@ test('LMB tether from grab drags officers in ragdoll and snaps after >=1.0s airb
   const [n0, n1] = g.patrol.snapshot();
   const sepAfter = Math.hypot(n0.position[0] - n1.position[0], n0.position[2] - n1.position[2]);
   assert.ok(sepAfter > sepBefore + 1.0, `scattered officers fly apart (sep ${sepBefore.toFixed(2)} -> ${sepAfter.toFixed(2)})`);
+
+  // Releasing LMB early (~1.2s) no longer snaps the grip for free
+  const gEarly = street(t, { withBuilding: true });
+  gEarly.until('drag');
+  gEarly.input.buttons.add(0);
+  for (let i = 0; i < 72; i++) gEarly.step();
+  assert.equal(gEarly.state.phase, 'drag');
+  gEarly.input.buttons.clear();
+  gEarly.step();
+  assert.equal(gEarly.state.phase, 'drag', 'releasing LMB early drops player back into escort instead of breaking free');
+  assert.equal(gEarly.player.state.grabbed, true);
 });
 
 test('WASD + Space tugs from grab build struggle and break grip while scattering officers in opposite directions', t => {

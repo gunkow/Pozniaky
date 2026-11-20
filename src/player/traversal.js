@@ -45,7 +45,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     pneumatic: null, pneumaticScale: 1, pneumaticPop: 0,
     knockbackImpulse: null, knockbackOrigin: null, knockbackLocalHit: null, knockbackStrength: 0, knockbackPhase: null, fallProgress: null,
     ragdoll: null,
-    grabbed: false, patrolLegSide: 0, grabDragVel: null, grabStruggle: 0, grabStruggleDir: null,
+    grabbed: false, patrolLegSide: 0, grabDragVel: null, grabStruggle: 0, grabStruggleDir: null, grabTetherPull: 0, grabTetherMaxRope: 0, grabTetherEffort: 0,
     actions: {
       wallClimb: false, wallClimbing: false, wallRun: false, wallJump: false,
       mantle: false, tether: false, pull: false, fish: false,
@@ -311,8 +311,12 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     const delta = new THREE.Vector3().subVectors(state.anchor, p);
     const distance = delta.length();
     if (distance < 0.01) return true;
-    const hit = raycast(p, delta.multiplyScalar(1 / distance), distance + 0.05);
-    return !hit || (city.colliderBuildings.get(hit.collider.handle) === city.colliderBuildings.get(attachedCollider) && hit.timeOfImpact >= distance - 0.2);
+    const hit = world.castRayAndGetNormal(
+      new RAPIER.Ray(p, delta.multiplyScalar(1 / distance)), distance + 0.05, true,
+      RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      collider.collisionGroups(), collider, body,
+    );
+    return !hit || (city.colliderBuildings.get(hit.collider.handle) === city.colliderBuildings.get(attachedCollider) && (state.grabbed || hit.timeOfImpact >= distance - 0.2));
   };
   const clearPlayerRagdoll = () => {
     if (!playerRagdoll) return;
@@ -728,8 +732,8 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       }
     }
     if (state.anchor && !ropeClear(p)) { detach(); regrabDelay = 0.2; }
-    if (state.anchor && grounded) {
-      v.y = Math.max(v.y, (state.grabbed ? 4.4 : 8.5) * jumpScale);
+    if (state.anchor && grounded && (!state.grabbed || (state.grabTetherPull ?? 1) >= 0)) {
+      v.y = Math.max(v.y, (state.grabbed ? 4.2 : 8.5) * jumpScale);
       state.grounded = false;
     }
 
@@ -1212,9 +1216,24 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
           v.addScaledVector(orbitDir, acceleration * orbitSign);
         }
       } else {
+        let pullAlign = 0;
+        if (state.grabbed) {
+          const hx = state.anchor.x - p.x, hz = state.anchor.z - p.z, hl = Math.hypot(hx, hz) || 1;
+          pullAlign = Math.max(0, (move.x * hx + move.z * hz) / hl);
+          state.grabTetherEffort = pullAlign + (jump && !jumpHeldBefore ? 0.75 : 0);
+          const tug = state.grabTetherPull ?? 1;
+          if (tug < 0) {
+            const back = -tug * (1 - 0.32 * pullAlign);
+            const maxRope = (state.grabTetherMaxRope || distance) + 2.5 * s;
+            state.ropeLength = Math.min(maxRope, Math.max(state.ropeLength, distance) + 10.5 * moveScale * back * dt);
+          } else {
+            const surge = (2.2 + pullAlign * 2.8) * moveScale * tug;
+            state.ropeLength = Math.max(minRope, Math.min(state.ropeLength, distance) - surge * dt);
+          }
+        }
         move.addScaledVector(toward, -move.dot(toward));
         v.addScaledVector(move, (state.grabbed ? 5.5 : 13 * moveScale) * dt);
-        if (state.grabbed && toward.y > 0) v.y += toward.y * 6.8 * dt;
+        if (state.grabbed && toward.y > 0 && (state.grabTetherPull ?? 1) >= 0) v.y += toward.y * 6.8 * dt;
       }
       if (state.grabbed && !state.grounded) v.y -= 3.5 * dt;
       const outward = -v.dot(toward);
@@ -1224,8 +1243,20 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       if (correction > 0) v.addScaledVector(toward, correction);
       if (state.grabbed) {
         state.grabStruggle = Math.max(0, state.grabStruggle - dt * 0.5);
-        v.clampLength(0, 9.2);
-        if (toward.y > 0.1 && !state.grounded) v.y = Math.max(v.y, 1.9);
+        const tug = state.grabTetherPull ?? 1;
+        if (tug < 0) {
+          const hx = state.anchor.x - p.x, hz = state.anchor.z - p.z, hl = Math.hypot(hx, hz) || 1;
+          const back = -tug * (1 - 0.32 * Math.min(1, state.grabTetherEffort || 0));
+          const dragVel = state.grabDragVel;
+          const backSpeed = 9.6 * moveScale * back;
+          const blend = 1 - Math.exp(-dt * 22);
+          v.x = THREE.MathUtils.lerp(v.x, -(hx / hl) * backSpeed + (dragVel?.x || 0) * 0.1, blend);
+          v.z = THREE.MathUtils.lerp(v.z, -(hz / hl) * backSpeed + (dragVel?.z || 0) * 0.1, blend);
+          if (!state.grounded) v.y = Math.min(v.y, -5.6 * back * jumpScale);
+        } else {
+          v.clampLength(0, 10.2 * moveScale);
+          if (toward.y > 0.1 && !state.grounded) v.y = Math.max(v.y, (1.5 + 1.8 * tug) * jumpScale);
+        }
       }
       state.mode = orbiting ? 'swing' : 'pull';
 
@@ -1823,7 +1854,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     state.fishingEvent = null;
     state.justCaughtFish = null;
     wasHoldingLmb = false;
-    state.grabbed = false; state.patrolLegSide = 0; state.grabDragVel = null; state.grabStruggle = 0; state.grabStruggleDir = null;
+    state.grabbed = false; state.patrolLegSide = 0; state.grabDragVel = null; state.grabStruggle = 0; state.grabStruggleDir = null; state.grabTetherPull = 0; state.grabTetherMaxRope = 0; state.grabTetherEffort = 0;
     state.turret = null; state.mavicLaunch = null; state.ejectImpulse = null; state.turretReturnPosition = null; wasOnTurret = false; wasSwimming = false;
     state.pneumatic = null; state.pneumaticScale = 1; state.pneumaticPop = 0;
     knockbackActive = false; knockbackTimer = 0; fallTimer = 0; knockbackFacing = 0;

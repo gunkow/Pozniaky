@@ -504,7 +504,7 @@ export async function createHero({ scene, character = 'hero', onProgress, allowF
     poseLaunch('Forearm.L','x',droneHooked ? -.95 : turret ? -.65 : knockback ? -0.65 + flailCos * 0.25 : fall ? -0.28 * fallBlend : swim ? -.4+.2*(swimMoving?sL:0) : wallclimb ? -.74+.36*csL : freeAir ? (boxer ? -1.18 + Math.max(0, airFwd) * 0.35 : -0.35 - highFlight * 0.15) : guard ? -1.55 : wallrun ? (wallSide<0 ? -.55 : -1.35) : swing||pull ? -.65 : mantle ? -.9 : run ? -1.05 : -.2, launchForearmLX);
     pose('Forearm.R','x',droneHooked ? (droneTow ? -.25 : -.7) : turret ? -.65 : knockback ? -0.65 - flailCos * 0.25 : fall ? -0.22 * fallBlend : swim ? -.4+.2*(swimMoving?sR:0) : wallclimb ? -.74+.36*csR : leraCarry ? (swing||pull||isFishing ? -.48-.22*throwFlick : wallrun ? -.72 : air ? -.68 : run ? -.84 : -.70) : swing||pull||isFishing ? -.75-Math.cos(whipSpin)*.12*throwFlick : freeAir ? (boxer ? -1.18 + Math.max(0, airFwd) * 0.35 : -0.35 - highFlight * 0.15) : guard ? -1.55 : wallrun ? (wallSide>0 ? -.55 : -1.35) : mantle ? -.9 : run ? -1.05 : -.2);
 
-    poseLaunch('Torso','x',droneHooked ? (droneTow ? .42 : -.28-.22*droneHeave) : turret ? .12 - turretPitch * 0.25 : knockback ? -0.32 + flailCos * 0.12 : fall ? (fallBlend > 0.5 ? -0.14 * fallBlend : (1 - fallBlend) * 0.28) : swim ? -.08 : wallclimb ? THREE.MathUtils.lerp(.18,.40,upBlend)+.04*climbMove*Math.sin(climbPhase*2) : vault ? .7 : settle ? landing*.3 : mantle ? .35 : wallrun ? .32+.035*wallPulse : pull ? -.22 : swing ? .18+THREE.MathUtils.clamp(forward*.012,-.2,.2) : freeAir ? airPitch : run ? .25 - .2 * walkBlend : landing, launchTorsoX);
+    poseLaunch('Torso','x',droneHooked ? (droneTow ? .42 : -.28-.22*droneHeave) : turret ? .12 - turretPitch * 0.25 : knockback ? -0.32 + flailCos * 0.12 : fall ? (fallBlend > 0.5 ? -0.14 * fallBlend : (1 - fallBlend) * 0.28) : swim ? -.08 : wallclimb ? THREE.MathUtils.lerp(.18,.40,upBlend)+.04*climbMove*Math.sin(climbPhase*2) : vault ? .7 : settle ? landing*.3 : mantle ? .35 : wallrun ? .32+.035*wallPulse : pull ? (state.grabbed ? .22 * (state.grabTetherPull || 0) - .08 : -.22) : swing ? .18+THREE.MathUtils.clamp(forward*.012,-.2,.2) : freeAir ? airPitch : run ? .25 - .2 * walkBlend : landing, launchTorsoX);
     poseLaunch('Torso','y',droneHooked ? (droneLine?.spinning ? -0.18 * (droneLine.spinDir || 1) : .08*Math.sin(time*11)) : wallclimb ? .16*csL : freeAir ? airBank*.24 : 0, launchTorsoY);
     pose('Torso','z',droneHooked ? (droneLine?.spinning ? -0.34 * (droneLine.spinDir || 1) : .06*Math.sin(time*17)) : knockback ? flail * 0.14 : fall ? 0 : swim ? (swimMoving?.12*cL:0) : wallclimb ? climbBank+.055*ccL : wallrun ? -wallSide*(.38+.035*wallPulse) : swing || pull ? THREE.MathUtils.clamp(-sideways*.012,-.2,.2) : freeAir ? airBank*.65 : legGrip ? legGrip * (.12 + stride * .07) : -steerSide*.42);
     poseLaunch('Arm.L','z',droneHooked ? .48 : turret ? .22 : knockback ? -0.58 - flailCos * 0.25 : fall ? -0.68 * fallBlend : wallclimb ? -.24-.12*csL : freeAir ? airArmLZ : guard ? .1 : swing||pull ? -.12 : wallrun ? (wallSide<0 ? -.75 : -.3) : 0, launchArmLZ);
@@ -555,11 +555,11 @@ export async function createHero({ scene, character = 'hero', onProgress, allowF
         if (rig.RodLure) rig.RodLure.visible = !(hasAnchor && extension > 0.01);
         if (rig.ReelSpool) {
           if (whip > 0.02) reelAngle += dt * 34 * whip;
-          else if ((pull && state.anchor) || isFishingReel) reelAngle += dt * (isFishingReel ? 28 : 18);
+          else if ((pull && state.anchor) || isFishingReel) reelAngle += dt * (isFishingReel ? 28 : state.grabbed ? 22 * (state.grabTetherPull || 1) : 18);
           rig.ReelSpool.rotation.x = reelAngle;
         }
         const desiredRodLoad = (!rodHolstered && (state.anchor || isFishingReel))
-          ? (droneHooked ? droneLine.tension : 1)
+          ? (droneHooked ? droneLine.tension : state.grabbed ? 1.05 - 0.28 * (state.grabTetherPull || 0) : 1)
           : (!rodHolstered && isFishingBite)
             ? 0.65 + 0.2 * Math.sin(time * 24)
             : (!rodHolstered && isFishingWait)
