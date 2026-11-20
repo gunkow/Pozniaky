@@ -259,6 +259,12 @@ export function createSound() {
       }
     },
     coo() { tone(320, 0.18, 0.055, 'sine', 250); setTimeout(() => tone(290, 0.32, 0.035, 'sine', 220), 150); },
+    patrolSpot() {
+      if (!context || !active) return;
+      punchTone(0, 523.25, 440, 0.14, 0.055, 'sawtooth');
+      punchTone(0.34, 587.33, 493.88, 0.14, 0.058, 'sawtooth');
+      punchTone(0.68, 698.46, 783.99, 0.24, 0.06, 'triangle');
+    },
     siren() {
       if (!context || !active) return;
       const now = context.currentTime;

@@ -1,5 +1,8 @@
 import { Vector3 } from 'three';
 import { inRing, segmentDistance } from '../life/routes.js';
+import { HINT_TYPES, SPOT_CALLOUTS, renderSpotCalloutsHTML, updateSpotCalloutElement } from './hints.js';
+
+export { HINT_TYPES, SPOT_CALLOUTS };
 
 const modeNames = { ground: 'На своїх двох', swim: 'Пливемо', air: 'Вільний політ', swing: 'Тримайся коси', pull: 'До самого даху', wallrun: 'По стіні', wallclimb: 'На стіні', mantle: 'На дах', vault: 'Через перешкоду', turret: 'Зенітна турель', tram: 'Трамвай-Змій', knockback: 'Вибухова хвиля', fall: 'Падіння', drive: 'За кермом', dragged: 'У хватці ТЦК' };
 
@@ -116,7 +119,7 @@ export function actionHints(state, interaction = '', character = 'hero', defense
     items.push({
       id: 'turret-missile',
       key: 'ПКМ',
-      label: missiles > 0 ? `Дрон «Мавік» (×${missiles})` : 'Дрон «Мавік» (3 пачки або 3 шахеди)',
+      label: missiles > 0 ? `Дрон «Шершень» (×${missiles})` : 'Дрон «Шершень» (3 пачки або 3 шахеди)',
       featured: missiles > 0,
     });
     items.push({ id: 'turret-zoom', key: 'Shift', label: 'Приціл + прожектор', featured: false });
@@ -129,7 +132,7 @@ export function actionHints(state, interaction = '', character = 'hero', defense
       items.push({
         id: 'hand-mavic',
         key: 'ПКМ',
-        label: `Запустити «Мавік» з руки (×${handMissiles})`,
+        label: `Запустити «Шершень» з руки (×${handMissiles})`,
         featured: true,
       });
     }
@@ -271,7 +274,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
                 <text x="13" y="20.8" text-anchor="middle" font-size="8.8" font-weight="800" fill="#f8fff9">₴</text>
               </svg>
             </span>
-            <div><strong>Банка</strong><small id="dash-jar-sub">3 пачки = 1 «Мавік»</small></div>
+            <div><strong>Банка</strong><small id="dash-jar-sub">3 пачки = 1 «Шершень»</small></div>
           </div>
           <div class="dash-jar-meter">
             <div class="dash-pips" id="dash-jar-pips"><i></i><i></i><i></i></div>
@@ -290,10 +293,10 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
                 <rect x="7.5" y="7.2" width="5" height="5.6" rx="1.5" fill="currentColor"/>
               </svg>
             </span>
-            <div><strong>Дрон «Мавік»</strong><small id="dash-missile-sub">ПКМ з руки вночі або з турелі</small></div>
+            <div><strong>Дрон «Шершень»</strong><small id="dash-missile-sub">ПКМ з руки вночі або з турелі</small></div>
           </div>
           <div class="dash-missile-val">
-            <strong id="dash-missiles">0</strong>
+            <strong id="dash-missiles">1</strong>
             <kbd id="dash-missile-key">ПКМ</kbd>
           </div>
         </div>
@@ -340,6 +343,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     <div id="mega-alert" class="mega-alert" role="alert"></div>
     <div id="turret-marker" class="turret-marker" hidden aria-hidden="true"><i></i><b id="turret-range"></b></div>
     <div id="lead-marker" class="lead-marker" hidden aria-hidden="true"><i></i></div>
+    ${renderSpotCalloutsHTML()}
     <div id="hud-fx" class="hud-fx" aria-hidden="true"></div>
     <div class="minimap"><canvas id="map" width="540" height="360" aria-label="Мінікарта району"></canvas><span>Пн</span></div>
     <div class="motion"><span id="motion-label">На своїх двох</span><div><strong id="speed">0</strong><small>км/год</small></div><div class="speed-track"><i id="speed-bar"></i></div></div>
@@ -353,7 +357,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     </section>
     <div class="interaction" id="interaction"></div>
     <div class="toast" id="toast" role="status"></div>
-    <footer class="foot"><span class="keys keys-foot"><kbd>WASD</kbd> рух <kbd>Space</kbd> стрибок <kbd>ЛКМ</kbd> <span id="tether-key">ліска</span> <kbd>ПКМ</kbd> «Мавік» вночі <kbd>N</kbd> ніч <kbd>Esc</kbd> пауза</span><span class="keys keys-turret"><kbd>ЛКМ</kbd> кулемет <kbd>ПКМ</kbd> дрон «Мавік» <kbd>Shift</kbd> приціл + прожектор <kbd>E</kbd> злізти <kbd>Esc</kbd> пауза</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></footer>
+    <footer class="foot"><span class="keys keys-foot"><kbd>WASD</kbd> рух <kbd>Space</kbd> стрибок <kbd>ЛКМ</kbd> <span id="tether-key">ліска</span> <kbd>ПКМ</kbd> «Шершень» вночі <kbd>N</kbd> ніч <kbd>Esc</kbd> пауза</span><span class="keys keys-turret"><kbd>ЛКМ</kbd> кулемет <kbd>ПКМ</kbd> дрон «Шершень» <kbd>Shift</kbd> приціл + прожектор <kbd>E</kbd> злізти <kbd>Esc</kbd> пауза</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></footer>
     <div class="menu" id="menu"><section>
       <p class="chapter">Історії лівого берега</p>
       <h1>ПОЗНЯКИ: <br>Висока напруга</h1>
@@ -364,25 +368,37 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         <progress id="character-progress" max="1" aria-labelledby="character-loading-label"></progress>
       </div>
       <button class="start" id="start">Полетіли <span>↗</span></button>
-      <div class="mission-brief" aria-label="Завдання вдень і вночі">
+      <div class="mission-brief" aria-label="Активності вдень, уночі та деталі">
         <div class="mission-card mission-day">
-          <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Удень</strong><small>Збір і патрулі</small></div>
+          <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Удень</strong><small>Активності</small></div>
           <ul>
-            <li>Збирай <b>пачки гривень</b> біля вікон і у дворах у <b>Банку</b> — <b>3 пачки = +1 дрон «Мавік»</b>.</li>
-            <li><b>Збільшити зріст на +50%</b> (та швидкість зі стрибком) — <b>подоїти оленя</b> (<kbd>E</kbd> біля озера); <b>зменшити</b> у 1,5 раза — <b>зловити рибу</b> (<kbd>ЛКМ</kbd> у воду).</li>
-            <li><b>Тікай від ТЦК</b> або зривай хватку (<kbd>ЛКМ</kbd> зачіп за дах, <kbd>WASD</kbd> + <kbd>Space</kbd> ривок).</li>
+            <li><b>Тікай від ТЦК</b></li>
+            <li><b>Дої оленя, лови рибу</b> <span class="mission-paren">(збільшити або зменшити ріст)</span></li>
+            <li><b>Катайся на машині</b> або <b>літаючому трамваї</b></li>
+            <li><b>Збирай пачки гривень</b> у дворах</li>
           </ul>
         </div>
         <div class="mission-card mission-night">
           <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Уночі</strong><small>Оборона неба</small></div>
           <ul>
-            <li>Залазь на дахи, сідай на турелі (<kbd>E</kbd>) або запускай <b>«Мавіки» з руки</b> (<kbd>ПКМ</kbd>) — дрон сам знайде й перехопить <b>«Шахед»</b>.</li>
-            <li>Кожні <b>3 збиті дрони</b> теж дають <b>+1 дрон «Мавік»</b>.</li>
+            <li><b>Стріляй із турелей</b> на дахах</li>
+            <li><b>Запускай «Шершні» з руки</b></li>
+            <li><b>Лови «Шахеди»</b> зачепом або <b>бий струмом</b> із трамвая</li>
+            <li><b>Збий червоний Мегашахед</b></li>
+          </ul>
+        </div>
+        <div class="mission-card mission-details">
+          <div class="mission-head"><span class="mission-dot" aria-hidden="true"></span><strong>Деталі</strong><small>Математика</small></div>
+          <ul>
+            <li>На старті є <b>1 дрон «Шершень»</b> (<kbd>ПКМ</kbd> з руки вночі або на турелі <kbd>E</kbd>) — сам знаходить «Шахед».</li>
+            <li><b>3 пачки гривень</b> у Банку = <b>+1 дрон «Шершень»</b>.</li>
+            <li>Кожні <b>3 збиті «Шахеди»</b> = <b>+1 «Шершень»</b>, червоний = <b>+2 дрони</b>.</li>
+            <li><b>Подоїти оленя</b> (<kbd>E</kbd> біля озера) — <b>+50% зросту</b>; <b>зловити рибу</b> (<kbd>ЛКМ</kbd> у воду) — зменшення <b>у 1,5 раза</b>.</li>
           </ul>
         </div>
       </div>
       <details class="settings"><summary>Керування та налаштування</summary>
-        <dl><dt>WASD</dt><dd>Бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Вудочка, ліска й підтягування</dd><dt>ЛКМ + WASD</dt><dd>Розкручуватися; відпустити ЛКМ для польоту</dd><dt>ПКМ (уночі)</dt><dd>Запустити дрон «Мавік» з руки (сам шукає «Шахед»)</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>Space у стіни</dt><dd>Натиснути — вчепитися в стіну (WASD — лізти), ще раз — відстрибнути</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>У хватці ТЦК</dt><dd>ЛКМ за дах або ривки WASD + Space — зриває хватку й розкидає патруль</dd><dt>E (біля турелі)</dt><dd>Сісти / злізти; ЛКМ кулемет, ПКМ дрон «Мавік», Shift приціл + прожектор</dd><dt>N / R</dt><dd>Наближення ночі / повернення на старт</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
+        <dl><dt>WASD</dt><dd>Бігти</dd><dt>Space</dt><dd>Стрибнути</dd><dt>ЛКМ утримувати</dt><dd id="tether-control">Вудочка, ліска й підтягування</dd><dt>ЛКМ + WASD</dt><dd>Розкручуватися; відпустити ЛКМ для польоту</dd><dt>ПКМ (уночі)</dt><dd>Запустити дрон «Шершень» з руки (сам шукає «Шахед»)</dd><dt>W у повітрі</dt><dd>Бігти вздовж близької стіни</dd><dt>Space у стіни</dt><dd>Натиснути — вчепитися в стіну (WASD — лізти), ще раз — відстрибнути</dd><dt>W + Space</dt><dd>Вибратися на край даху</dd><dt>У хватці ТЦК</dt><dd>ЛКМ за дах або ривки WASD + Space — зриває хватку й розкидає патруль</dd><dt>E (біля турелі)</dt><dd>Сісти / злізти; ЛКМ кулемет, ПКМ дрон «Шершень», Shift приціл + прожектор</dd><dt>N / R</dt><dd>Наближення ночі / повернення на старт</dd><dt>Миша / колесо</dt><dd>Огляд / відстань камери</dd></dl>
         <p class="character-hint">Зміна героя повертає на старт.</p>
         <label>Деталізація <select id="quality"><option value="high">Висока</option><option value="medium">Збалансована</option><option value="low">Легка</option></select></label>
         <label>Звук <input id="volume" type="range" min="0" max="1" step="0.05" value="0.45" aria-label="Гучність" /></label>
@@ -409,6 +425,9 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
   $('character').addEventListener('change', (event) => onCharacter(event.target.value));
   const context = $('map').getContext('2d');
   let megaAlertUntil = 0;
+  let deerSpotUntil = 0, latestDeer = null;
+  let tramSpotUntil = 0, latestTram = null;
+  let patrolSpotUntil = 0, patrolSpotStartedAt = 0, latestPatrolSpot = null;
   let toastUntil = 0, city, places = [], mapLast = 0, character = 'lera', lastActionsSignature = '', lastCrosshairSignature = '';
   let signalTimer = 0, hitTimer = 0, statusTimer = 0, dashTimer = 0;
 
@@ -499,14 +518,16 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     const killTarget = targetCenter('dash-killed', vw - 95, 132);
     const tx = killTarget.x;
     const ty = killTarget.y;
-    const missileEarned = !!payload.missileEarned;
+    const earnedCount = payload.missilesEarned || (payload.missileEarned ? 1 : 0);
+    const missileEarned = earnedCount > 0;
+    const missileBoomText = earnedCount > 1 ? `+${earnedCount} Шершні` : '+1 Шершень';
 
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       spawnBoomFx(tx, ty, '+1', false);
       popElement(killTarget.el);
       if (missileEarned) {
         const missileTarget = targetCenter('dash-missiles', vw - 95, 98);
-        spawnBoomFx(missileTarget.x, missileTarget.y, '+1 Мавік', true);
+        spawnBoomFx(missileTarget.x, missileTarget.y, missileBoomText, true);
         popElement(missileTarget.el);
       }
       return;
@@ -564,7 +585,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         if (missileEarned) {
           setTimeout(() => {
             const missileTarget = targetCenter('dash-missiles', vw - 95, 98);
-            spawnBoomFx(missileTarget.x, missileTarget.y, '+1 Мавік', true);
+            spawnBoomFx(missileTarget.x, missileTarget.y, missileBoomText, true);
             popElement(missileTarget.el);
           }, 110);
         }
@@ -582,6 +603,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     const latched = value.phase === 'latch';
     const active = dragging || latched || value.phase === 'chase';
     if (active === panel.hidden) panel.hidden = !active;
+    panel.classList.toggle('is-held', dragging || latched);
     if (!active) return;
     if (grip.hidden === dragging) grip.hidden = !dragging;
     const title = dragging || latched
@@ -733,7 +755,9 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     ctx.restore();
   }
 
-  function updateMarkers(state, camera, defense = null) {
+  function updateMarkers(state, camera, defense = null, deer = null, tram = null) {
+    if (deer) latestDeer = deer;
+    if (tram) latestTram = tram;
     const anchor = state.anchor || state.candidateAnchor;
     $('anchor-range').textContent = anchor?.distanceTo ? `${Math.round(anchor.distanceTo(state.position))} м` : '';
     const point = anchor && camera ? anchor.clone().project(camera) : null;
@@ -946,6 +970,25 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       $('lead-marker').style.left = `${(lead.x + 1) * 50}%`;
       $('lead-marker').style.top = `${(1 - lead.y) * 50}%`;
     }
+
+    const nowMs = performance.now();
+    if (state.tram) tramSpotUntil = 0;
+    const grabbedNow = !!(state.grabbed || state.patrolLegSide || state.mode === 'dragged');
+    if (nowMs < patrolSpotUntil) {
+      if (grabbedNow && state.position) {
+        latestPatrolSpot = {
+          position: [state.position.x, state.position.y, state.position.z],
+          height: (character === 'boxer' ? 2.24 : 1.8) * (state.scale || 1) - (state.halfHeight || 1.05),
+          extraLift: 0.48 * Math.max(1, Math.sqrt(state.scale || 1)),
+        };
+        if (patrolSpotUntil - nowMs < 1100) patrolSpotUntil = nowMs + 1100;
+      } else if (nowMs - patrolSpotStartedAt > 900 && patrolSpotUntil - nowMs > 420) {
+        patrolSpotUntil = nowMs + 420;
+      }
+    }
+    updateSpotCalloutElement($('deer-spot-marker'), SPOT_CALLOUTS.deerSpot, deer || latestDeer, camera, nowMs, deerSpotUntil);
+    updateSpotCalloutElement($('tram-spot-marker'), SPOT_CALLOUTS.tramSpot, tram || latestTram, camera, nowMs, tramSpotUntil);
+    updateSpotCalloutElement($('patrol-spot-marker'), SPOT_CALLOUTS.patrolSpot, latestPatrolSpot, camera, nowMs, patrolSpotUntil);
   }
 
   return {
@@ -984,6 +1027,27 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         megaAlertUntil = performance.now() + 6500;
         $('mega-alert').textContent = 'УВАГА · ЧЕРВОНИЙ МЕГАШАХЕД';
         $('mega-alert').classList.add('show');
+      } else if (SPOT_CALLOUTS[type]) {
+        const spec = SPOT_CALLOUTS[type];
+        const nowMs = performance.now();
+        if (type === 'deerSpot') {
+          if (payload?.position) latestDeer = payload;
+          deerSpotUntil = nowMs + spec.durationMs;
+        } else if (type === 'tramSpot') {
+          if (payload?.position) latestTram = payload;
+          tramSpotUntil = nowMs + spec.durationMs;
+        } else if (type === 'patrolSpot') {
+          if (payload?.position) latestPatrolSpot = payload;
+          patrolSpotStartedAt = nowMs;
+          patrolSpotUntil = nowMs + spec.durationMs;
+        }
+        const marker = $(spec.id);
+        if (marker) {
+          marker.hidden = false;
+          marker.classList.remove('is-active', 'is-fading', 'is-offscreen');
+          void marker.offsetWidth;
+          marker.classList.add('is-active');
+        }
       } else if (type === 'droneHit') {
         triggerClass($('crosshair-hit'), 'is-hit', 180, (t) => t !== undefined ? (hitTimer = t) : hitTimer);
       } else if (type === 'droneKill') {
@@ -1007,7 +1071,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         if (payload.completed) {
           const missileTarget = targetCenter('dash-missiles', (window.innerWidth || 1280) - 95, 108);
           setTimeout(() => {
-            spawnBoomFx(missileTarget.x, missileTarget.y, '+1 Мавік', true);
+            spawnBoomFx(missileTarget.x, missileTarget.y, '+1 Шершень', true);
             popElement(missileTarget.el);
           }, 90);
         }
@@ -1123,7 +1187,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         fillRect.setAttribute('y', String(+(27.2 - fillH).toFixed(2)));
         fillRect.setAttribute('height', String(fillH));
         $('dash-jar-val').textContent = `${fullFlash ? jarsPerMissile : jarBank}/${jarsPerMissile}`;
-        $('dash-jar-sub').textContent = jarsCollected > 0 ? `зібрано пачок: ${jarsCollected}` : '3 пачки = 1 «Мавік»';
+        $('dash-jar-sub').textContent = jarsCollected > 0 ? `зібрано пачок: ${jarsCollected}` : '3 пачки = 1 «Шершень»';
 
         const killBank = defense.killBank || 0;
         const killsPerMissile = defense.killsPerMissile || 3;
@@ -1134,7 +1198,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
             ? (defense.phase === 'night'
               ? (defense.lockedDrone ? 'ціль захоплена · ПКМ з руки!' : 'ПКМ — запустити з руки!')
               : 'готові · ПКМ вночі з руки')
-            : defense.phase === 'night' ? `до «Мавіка»: ${killBank}/${killsPerMissile} шахедів` : '3 пачки або 3 шахеди');
+            : defense.phase === 'night' ? `до «Шершня»: ${killBank}/${killsPerMissile} шахедів` : '3 пачки або 3 шахеди');
         $('dash-missile-key').textContent = lockReady ? 'ЗАХВАТ' : 'ПКМ';
 
         $('dash-killed').textContent = totalKilled;

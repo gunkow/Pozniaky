@@ -930,6 +930,13 @@ export function createPatrol({ scene, city, world, RAPIER, confiscate, onMessage
     };
   }
 
+  let grabSpotted = false;
+  function checkFirstGrab(paused = false) {
+    if (paused || grabSpotted || (state.phase !== 'latch' && state.phase !== 'drag')) return false;
+    grabSpotted = true;
+    return true;
+  }
+
   function dispose() { reset(); model.dispose(); van.dispose(); group.removeFromParent(); }
-  return { state, step, checkVehicleImpacts, snapshot, metrics, reset, dispose };
+  return { state, step, checkFirstGrab, checkVehicleImpacts, snapshot, metrics, reset, dispose };
 }

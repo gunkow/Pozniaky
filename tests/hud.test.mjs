@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { actionHints, computeOffscreenDroneMarkers, computeOffscreenJarMarkers, crosshairHint, locationName } from '../src/ui/hud.js';
+import { HINT_TYPES, SPOT_CALLOUTS, actionHints, computeOffscreenDroneMarkers, computeOffscreenJarMarkers, crosshairHint, locationName } from '../src/ui/hud.js';
+import { renderSpotCalloutsHTML, updateSpotCalloutElement } from '../src/ui/hints.js';
 
 test('location title follows a street or nearby shore instead of a distant lake',()=>{
   const city={roads:[{name:'Урлівська вулиця',points:[[-200,0],[300,0]]}],waterAreas:[{name:'Жандарка',points:[[0,100],[100,100],[100,200],[0,200]]}]};
@@ -170,16 +171,50 @@ test('actionHints surfaces hand-mavic only at night when Mavics are available an
     nightWithMavics.map((item) => [item.id, item.key, item.featured]),
     [['hand-mavic', 'ПКМ', true]],
   );
-  assert.ok(nightWithMavics[0].label.includes('Мавік'));
+  assert.ok(nightWithMavics[0].label.includes('Шершень'));
   assert.ok(nightWithMavics[0].label.includes('×2'));
 
   const onTurret = actionHints({ mode: 'turret', turret: { missiles: 1 }, actions: {} });
   const turretMavic = onTurret.find((item) => item.id === 'turret-missile');
-  assert.ok(turretMavic?.label.includes('Мавік'));
+  assert.ok(turretMavic?.label.includes('Шершень'));
 
   const { readFile } = await import('node:fs/promises');
   const hudSrc = await readFile(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  assert.ok(hudSrc.includes('Дрон «Мавік»'), 'dashboard/menu uses Дрон «Мавік»');
-  assert.ok(hudSrc.includes('«Мавіки» з руки'), 'start panel explains hand launch at night');
+  assert.ok(hudSrc.includes('Дрон «Шершень»'), 'dashboard/menu uses Дрон «Шершень»');
+  assert.ok(hudSrc.includes('«Шершні» з руки'), 'start panel explains hand launch at night');
+  assert.ok(hudSrc.includes('mission-details'), 'start menu renders 3rd details/math card');
+  assert.equal(hudSrc.includes('та швидкість зі стрибком'), false, 'speed/jump parenthesis removed from start menu');
+  const briefMatch = hudSrc.match(/<div class="mission-brief"[\s\S]*?<details class="settings">/);
+  assert.ok(briefMatch && !briefMatch[0].includes('зривай хватку'), 'start cards omit patrol escape key instructions');
+  assert.equal(hudSrc.includes('Мавік'), false, 'no leftover Mavic strings in hud.js');
   assert.equal(hudSrc.includes('Перун'), false, 'no leftover Perun missile strings in hud.js');
+});
+
+test('HINT_TYPES and patrolSpot callout define first-time patrol grab hint projected above the hero', () => {
+  assert.ok(HINT_TYPES.spotCallout && HINT_TYPES.actionList && HINT_TYPES.crosshair && HINT_TYPES.interaction);
+  assert.ok(SPOT_CALLOUTS.patrolSpot, 'patrolSpot defined in SPOT_CALLOUTS');
+  const rendered = renderSpotCalloutsHTML();
+  assert.ok(rendered.includes('id="patrol-spot-marker"'));
+  assert.ok(rendered.includes('СХОПИЛИ ТЦК!'));
+  assert.ok(rendered.includes('Зривай хватку'));
+
+  const camera = new THREE.PerspectiveCamera(61, 16 / 9, 0.12, 6000);
+  camera.position.set(0, 3, -8);
+  camera.lookAt(0, 1.8, 0);
+  camera.updateMatrixWorld();
+  const classes = new Set(['is-active']);
+  const el = {
+    hidden: true,
+    style: { left: '', top: '' },
+    classList: {
+      toggle(cls, on) { if (on) classes.add(cls); else classes.delete(cls); },
+      remove(...list) { list.forEach((c) => classes.delete(c)); },
+    },
+  };
+  updateSpotCalloutElement(el, SPOT_CALLOUTS.patrolSpot, { position: [0, 1, 0], height: 0.9 }, camera, 1000, 6000);
+  assert.equal(el.hidden, false);
+  assert.equal(classes.has('is-offscreen'), false);
+  assert.ok(parseFloat(el.style.left) > 45 && parseFloat(el.style.left) < 55);
+  updateSpotCalloutElement(el, SPOT_CALLOUTS.patrolSpot, { position: [0, 1, 0], height: 0.9 }, camera, 7000, 6000);
+  assert.equal(el.hidden, true);
 });

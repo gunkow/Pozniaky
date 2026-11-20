@@ -648,7 +648,9 @@ test('each night spawns one slower red boss and the fifth Mavic drops it into a 
     placeWhipDrone(boss, 0, 27, 40);
     city.waterAreas.push({ points: [[-80, 8], [80, 8], [80, 90], [-80, 90]] });
     city.splashes = { emitBlast: splash => splashes.push(splash) };
+    assert.equal(defense.getState().missiles, 1, 'starts with 1 drone in inventory');
     defense.addJars(15);
+    assert.equal(defense.getState().missiles, 6);
     for (const hp of [12, 9, 6, 3, 0]) {
       input.buttons.add(2);
       update(.05, state);
@@ -656,10 +658,13 @@ test('each night spawns one slower red boss and the fifth Mavic drops it into a 
       update(.95, state);
       assert.equal(boss.hp, hp);
     }
+    assert.equal(defense.getState().missiles, 1, '5 interceptor drones spent on red boss');
     assert.ok(boss.falling && boss.active, 'lethal damage starts the crash');
     assert.equal(defense.getState().phase, 'night');
     update(2, state);
     assert.equal(boss.active, false);
+    assert.equal(defense.getState().missiles, 3, 'downing the red MegaShahed awards +2 drones');
+    assert.equal(events.findLast(e => e.type === 'droneKill')?.payload?.missilesEarned, 2);
     assert.equal(defense.getState().phase, 'clear');
     assert.equal(events.filter(e => e.type === 'allClear').length, 1);
     assert.ok(events.some(e => e.type === 'explosion' && e.payload.kind === 'mega' && e.payload.shake > 1));

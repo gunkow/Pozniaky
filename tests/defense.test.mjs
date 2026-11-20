@@ -9,6 +9,7 @@ import { createFollowCamera } from '../src/camera.js';
 import { inRing } from '../src/life/routes.js';
 import {
   createDefense,
+  INITIAL_MISSILES,
   selectTurretSites,
   selectDefenseTargets,
   selectJarSites,
@@ -545,7 +546,7 @@ test('daytime donation jars spawn near windows/courtyards and every 3 jars grant
     const st = defense.getState();
     assert.equal(st.jarsCollected, 3);
     assert.equal(st.jarBank, 0);
-    assert.equal(st.missiles, 1, '3 jars convert into 1 Perun missile');
+    assert.equal(st.missiles, INITIAL_MISSILES + 1, 'starts with 1 drone and 3 jars add +1');
     const pickupEvents = events.filter(e => e.type === 'jarPickup');
     assert.equal(pickupEvents.length, 3);
     assert.equal(pickupEvents[2].payload.completed, true);
@@ -576,8 +577,9 @@ test('night turret seeker locks inside spotlight cone, RMB fires accelerating Pe
     });
 
     // Grant 1 Perun missile from 3 jars before nightfall
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES);
     defense.addJars(JARS_PER_MISSILE);
-    assert.equal(defense.getState().missiles, 1);
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES + 1);
 
     defense.triggerNight();
     let elapsed = 0;
@@ -612,7 +614,7 @@ test('night turret seeker locks inside spotlight cone, RMB fires accelerating Pe
     const lockedState = defense.getState();
     assert.ok(lockedState.lockedDrone, 'seeker acquires Shahed within spotlight cone');
     assert.ok(events.some(e => e.type === 'missileLock'), 'emits missileLock event on acquisition');
-    assert.equal(lockedState.mounted.missiles, 1);
+    assert.equal(lockedState.mounted.missiles, INITIAL_MISSILES + 1);
 
     // Press RMB to launch Perun homing missile
     input.buttons.add(2);
@@ -626,7 +628,7 @@ test('night turret seeker locks inside spotlight cone, RMB fires accelerating Pe
     assert.ok(events.some(e => e.type === 'missileLaunch'), 'emits missileLaunch on RMB');
     const activeMissile = defense.missilesPool.find(m => m.active);
     assert.ok(activeMissile, 'Perun missile is in flight');
-    assert.equal(defense.getState().missiles, 0, 'consumes 1 missile');
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES, 'consumes 1 missile');
 
     // Step forward and confirm booster acceleration + homing intercept kill
     let peakSpeed = activeMissile.speed;
@@ -723,11 +725,11 @@ test('every 3 downed Shaheds grant 1 Perun missile', async () => {
       assert.ok(Number.isFinite(killsNow[k].payload.pos?.x) && Number.isFinite(killsNow[k].payload.pos?.y) && Number.isFinite(killsNow[k].payload.pos?.z), 'droneKill payload includes world pos for HUD orb animation');
       const st = defense.getState();
       if (k < KILLS_PER_MISSILE - 1) {
-        assert.equal(st.missiles, 0, `no missile yet after ${k + 1} kills`);
+        assert.equal(st.missiles, INITIAL_MISSILES, `no bonus missile yet after ${k + 1} kills`);
         assert.equal(st.killBank, k + 1);
       } else {
-        assert.equal(st.missiles, 1, '3 downed Shaheds grant 1 Perun missile');
-        assert.equal(st.mounted.missiles, 1, 'mounted turret sees granted missile immediately');
+        assert.equal(st.missiles, INITIAL_MISSILES + 1, '3 downed Shaheds grant +1 Shershen drone');
+        assert.equal(st.mounted.missiles, INITIAL_MISSILES + 1, 'mounted turret sees granted missile immediately');
         assert.equal(st.killBank, 0);
         assert.equal(killsNow[k].payload.missileEarned, true);
       }
@@ -759,7 +761,7 @@ test('Perun missile locks in wide cone, auto-acquires off-axis/behind Shaheds, s
     });
 
     defense.addJars(JARS_PER_MISSILE * 4);
-    assert.equal(defense.getState().missiles, 4);
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES + 4);
 
     defense.triggerNight();
     let elapsed = 0;
@@ -790,7 +792,7 @@ test('Perun missile locks in wide cone, auto-acquires off-axis/behind Shaheds, s
     stepFrame();
     input.buttons.delete(2);
     stepFrame();
-    assert.equal(defense.getState().missiles, 4, 'does not waste a Perun missile when sky has no active Shaheds');
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES + 4, 'does not waste a Shershen drone when sky has no active Shaheds');
 
     // 2. Wide seeker lock (~20 deg off-axis) acquires target easily
     const d0 = defense.drones[0];
@@ -815,7 +817,7 @@ test('Perun missile locks in wide cone, auto-acquires off-axis/behind Shaheds, s
     input.buttons.add(2);
     stepFrame();
     input.buttons.delete(2);
-    assert.equal(defense.getState().missiles, 3, 'consumes 1 missile on autonomous launch');
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES + 3, 'consumes 1 missile on autonomous launch');
     const launchEvt = events.findLast(e => e.type === 'missileLaunch');
     assert.equal(launchEvt?.payload?.locked, true, 'missile auto-acquires target even when aiming away');
     assert.equal(launchEvt?.payload?.autoAcquired, true);
@@ -945,7 +947,7 @@ test('Mavic quadcopter uses 4-rotor mesh, cannot launch from hand by day, and ha
     assert.equal(visual?.plume, undefined, 'Mavic mesh has no rocket flame plume');
 
     defense.addJars(JARS_PER_MISSILE * 2);
-    assert.equal(defense.getState().missiles, 2);
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES + 2);
 
     let elapsed = 0;
     const stepFrame = () => {
@@ -962,7 +964,7 @@ test('Mavic quadcopter uses 4-rotor mesh, cannot launch from hand by day, and ha
     stepFrame();
     input.buttons.delete(2);
     stepFrame();
-    assert.equal(defense.getState().missiles, 2, 'daytime RMB off-turret does not launch a Mavic');
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES + 2, 'daytime RMB off-turret does not launch a Shershen');
     assert.equal(events.some(e => e.type === 'missileLaunch'), false);
 
     // 2. Advance to night wave while remaining off-turret
@@ -1001,7 +1003,7 @@ test('Mavic quadcopter uses 4-rotor mesh, cannot launch from hand by day, and ha
     const launchEvt = events.findLast(e => e.type === 'missileLaunch');
     assert.ok(launchEvt, 'emits missileLaunch event on night RMB off-turret');
     assert.equal(launchEvt.payload.fromHand, true, 'marks missileLaunch as fromHand: true');
-    assert.equal(defense.getState().missiles, 1, 'consumes 1 Mavic');
+    assert.equal(defense.getState().missiles, INITIAL_MISSILES + 1, 'consumes 1 Shershen');
     assert.ok(player.state.mavicLaunch && player.state.mavicLaunch.timer > 0.3, 'sets player.state.mavicLaunch animation state');
 
     // Step a couple of frames and verify flight telemetry + rotor spin
@@ -1021,7 +1023,7 @@ test('Mavic quadcopter uses 4-rotor mesh, cannot launch from hand by day, and ha
     assert.equal(targetDrone.active, false, 'hand-launched Mavic homes onto and destroys moving Shahed');
     for (let i = 0; i < 32 && player.state.mavicLaunch; i++) stepFrame();
     assert.equal(player.state.mavicLaunch, null, 'mavicLaunch timer expires and clears automatically');
-    assert.ok(messages.some(m => m.includes('Мавік')), 'displays Ukrainian Mavic status message');
+    assert.ok(messages.some(m => m.includes('Шершень')), 'displays Ukrainian Shershen status message');
 
     defense.dispose();
     player.dispose();

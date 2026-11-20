@@ -295,6 +295,13 @@ function render(now) {
   sky.position.copy(camera.position);
   const defenseState = defense.getState();
   camera.updateMatrixWorld();
+  if (!paused && patrol.checkFirstGrab?.()) {
+    sound.patrolSpot?.();
+    hud.signal?.('patrolSpot', {
+      position: player.state.position.toArray(),
+      height: (player.state.character === 'boxer' ? 2.24 : 1.8) * (player.state.scale || 1) - (player.state.halfHeight || 1.05),
+    }, camera);
+  }
   hud.updatePatrol(patrol.state);
   hud.updateMarkers?.(player.state, camera, defenseState);
   if (now - hudTime > 95) {

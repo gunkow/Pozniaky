@@ -16,6 +16,8 @@ export const HEAT_PER_SHOT = 0.0275 / 1.5;
 export const HEAT_COOLING_FIRING = 0.03 / 1.5;
 export const JARS_PER_MISSILE = 3;
 export const KILLS_PER_MISSILE = 3;
+export const INITIAL_MISSILES = 1;
+export const MEGA_KILL_MISSILES = 2;
 export const MAX_ACTIVE_JARS = 6;
 export const JAR_PICKUP_RADIUS = 3.5;
 export const SEEKER_HALF_ANGLE_DEG = 28;
@@ -1441,7 +1443,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   let totalWaveDrones = 0;
   let wavesCleared = 0;
   let jarsCollected = 0;
-  let missiles = 0;
+  let killBank = 0;
+  let missiles = INITIAL_MISSILES;
   let missileCooldown = 0;
   let emptyClickCooldown = 0;
   let prevRmbDown = false;
@@ -2577,7 +2580,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     spawnTimer = 1.0;
     hideJars();
     onEvent('siren', { wave });
-    onMessage(`Повітряна тривога! Хвиля ${wave} — сідай на турель (E) або пускай «Мавіки» з руки (ПКМ)!`);
+    onMessage(`Повітряна тривога! Хвиля ${wave} — сідай на турель (E) або пускай «Шершні» з руки (ПКМ)!`);
   }
 
   function finishNightWave() {
@@ -2626,9 +2629,12 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     hitDrone.visual.root.visible = false;
     waveShotDown++;
     totalShotDown++;
-    const missileEarned = totalShotDown % KILLS_PER_MISSILE === 0;
-    if (missileEarned) {
-      missiles++;
+    const mega = hitDrone.mega;
+    if (!mega) killBank = (killBank + 1) % KILLS_PER_MISSILE;
+    const missilesEarned = mega ? MEGA_KILL_MISSILES : (killBank === 0 ? 1 : 0);
+    const missileEarned = missilesEarned > 0;
+    if (missilesEarned) {
+      missiles += missilesEarned;
       if (mountedTurret) mountedTurret.missiles = missiles;
     }
     globalKillGlow = 1.0;
@@ -2637,7 +2643,6 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     const isFishing = source === 'fishing';
     const isWhip = source === 'tram-whip';
     spawnSparks(hitDrone.pos, null, isWhip ? '#9cefff' : isMissile ? '#5ef2a8' : '#4cf596');
-    const mega = hitDrone.mega;
     spawnExplosion(hitDrone.pos, mega ? MEGA_BLAST_SCALE : isWhip ? 1.9 : isMissile ? 1.45 : isFishing ? 1.2 : 1.0,
       mega ? 'mega' : isWhip ? 'impact' : 'kill');
     if (isWhip) spawnShockRing(hitDrone.pos, lastPlayerPos, 1.8, '#73caff');
@@ -2654,15 +2659,16 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       total: waveTotal,
       totalShotDown,
       totalWaveDrones,
-      killBank: totalShotDown % KILLS_PER_MISSILE,
+      killBank,
       killsPerMissile: KILLS_PER_MISSILE,
       source,
       missileEarned,
+      missilesEarned,
       missiles,
       pos: { x: hitDrone.pos.x, y: hitDrone.pos.y, z: hitDrone.pos.z },
     });
     const killMsg = mega ? 'Мегашахед збито!'
-      : isMissile ? `«Мавік» перехопив «Шахед»! (${waveShotDown}/${waveTotal})`
+      : isMissile ? `«Шершень» перехопив «Шахед»! (${waveShotDown}/${waveTotal})`
       : source === 'tram-chain'
         ? `Подвійне збиття електрохлистом! (${waveShotDown}/${waveTotal})`
       : isWhip
@@ -2672,7 +2678,10 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       : isGiant
         ? `Збито голіруч у польоті! (${waveShotDown}/${waveTotal})`
         : `Ціль знищено! (${waveShotDown}/${waveTotal})`;
-    onMessage(missileEarned ? `${killMsg} +1 дрон «Мавік» (всього: ${missiles})` : killMsg);
+    const earnedLabel = missilesEarned > 1
+      ? `+${missilesEarned} дрони «Шершень» (всього: ${missiles})`
+      : `+1 дрон «Шершень» (всього: ${missiles})`;
+    onMessage(missileEarned ? `${killMsg} ${earnedLabel}` : killMsg);
   }
 
   function findBestMissileTarget(origin, forwardDir, maxRange = 760, excludeMissile = null) {
@@ -2712,7 +2721,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       if (emptyClickCooldown <= 0) {
         emptyClickCooldown = 1.1;
         onEvent('missileEmpty');
-        onMessage('Немає дронів «Мавік» — наповни банку вдень (3 пачки) або збий 3 «Шахеди»!');
+        onMessage('Немає дронів «Шершень» — наповни банку вдень (3 пачки) або збий 3 «Шахеди»!');
       }
       return false;
     }
@@ -2720,7 +2729,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       if (emptyClickCooldown <= 0) {
         emptyClickCooldown = 0.9;
         onEvent('missileEmpty');
-        onMessage('У небі зараз немає «Шахедів» — «Мавік» чекає на ціль!');
+        onMessage('У небі зараз немає «Шахедів» — «Шершень» чекає на ціль!');
       }
       return false;
     }
@@ -3102,9 +3111,9 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
           const beforeMissiles = missiles;
           addJars(1);
           if (missiles > beforeMissiles) {
-            onMessage(`Банку зібрано! +1 дрон «Мавік» (всього: ${missiles})`);
+            onMessage(`Банку зібрано! +1 дрон «Шершень» (всього: ${missiles})`);
           } else {
-            onMessage(`+1 пачка гривень у банку (${jarBank}/${JARS_PER_MISSILE} до «Мавіка»)`);
+            onMessage(`+1 пачка гривень у банку (${jarBank}/${JARS_PER_MISSILE} до «Шершня»)`);
           }
         }
       }
@@ -3719,9 +3728,9 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
           onEvent('missileEmpty');
           onMessage(missiles > 0
             ? (phase === 'night'
-              ? 'У небі зараз немає «Шахедів» — «Мавік» чекає на ціль!'
-              : 'Дрон «Мавік» готовий — чекай на «Шахеди»!')
-            : 'Немає дронів «Мавік» — наповни банку вдень (3 пачки) або збий 3 «Шахеди»!');
+              ? 'У небі зараз немає «Шахедів» — «Шершень» чекає на ціль!'
+              : 'Дрон «Шершень» готовий — чекай на «Шахеди»!')
+            : 'Немає дронів «Шершень» — наповни банку вдень (3 пачки) або збий 3 «Шахеди»!');
         }
       }
     }
@@ -4120,7 +4129,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       jarsCollected,
       jarBank,
       jarsPerMissile: JARS_PER_MISSILE,
-      killBank: totalShotDown % KILLS_PER_MISSILE,
+      killBank,
       killsPerMissile: KILLS_PER_MISSILE,
       missiles,
       activeMavics,

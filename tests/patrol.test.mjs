@@ -64,6 +64,19 @@ test('both officers chase, physically escort to the rear doors and confiscate on
   assert.equal(g.seizures(), 1);
 });
 
+test('checkFirstGrab triggers once on the first patrol grab and stays false on later grabs', t => {
+  const g = street(t);
+  g.until('watch');
+  assert.equal(g.patrol.checkFirstGrab(), false);
+  g.until('latch');
+  assert.equal(g.patrol.checkFirstGrab(), true);
+  assert.equal(g.patrol.checkFirstGrab(), false);
+  g.patrol.reset();
+  g.until('watch');
+  g.until('latch');
+  assert.equal(g.patrol.checkFirstGrab(), false);
+});
+
 test('officers pace near a tiny hero, watch her head, and can grab again at normal height', t => {
   const g = street(t);
   const s = g.player.state;
