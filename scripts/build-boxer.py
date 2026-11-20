@@ -1,6 +1,7 @@
 import bpy, json, math, struct, sys
+import numpy as np
 from pathlib import Path
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE/'assets-source/hero'))
@@ -199,13 +200,45 @@ paint(body,lambda p:skin_tint((p.x/.94,p.y,p.z/1.152-1.03)))
 merge_palette()
 # Import after palette merging and body proportion baking to preserve the portrait's UVs and normals.
 bpy.ops.import_scene.gltf(filepath=str(OUT/'klitschko-head.glb'))
-portrait=bpy.data.objects['Klitschko_Head']
+portrait=bpy.data.objects['Klitschko_Head_6500']
 assert portrait.type=='MESH' and portrait.data.uv_layers.active
-portrait.parent=head; portrait.location=(0,.015,-.201)
+portrait.name='Klitschko_Head'
+portrait.parent=head; portrait.location=(0,.005,-.201)
 bpy.context.view_layer.update()
 scale=(2.450304-portrait.matrix_world.translation.z)/max(v.co.z for v in portrait.data.vertices)
-portrait.data.transform(Matrix.Scale(scale,4))
-portrait['portrait_source']='Politics Pack Caricature / Klishko_low_face_1_0'
+mesh=portrait.data
+mesh.transform(Matrix.Scale(scale,4))
+# The bottom atlas strip maps the reconstructed neck. Sink its cap into the
+# torso and blend the neck normals and pigment into the shoulders.
+neck_uv=[0.]*len(mesh.vertices)
+for loop,uv in zip(mesh.loops,mesh.uv_layers.active.uv):
+    neck_uv[loop.vertex_index]=max(neck_uv[loop.vertex_index],uv.vector.y)
+for vert in mesh.vertices:
+    weight=max(0,1-neck_uv[vert.index]/.105)
+    vert.co.x*=1-.26*weight
+    vert.co.y*=1-.22*weight
+    vert.co.z-=.038*weight
+mesh.update()
+normals=[]
+for loop,corner,uv in zip(mesh.loops,mesh.corner_normals,mesh.uv_layers.active.uv):
+    v=mesh.vertices[loop.vertex_index].co
+    weight=min(1,max(0,(.105-neck_uv[loop.vertex_index])/.045)) if uv.vector.y>.01 else 0
+    up=Vector((v.x,v.y,.16)).normalized()
+    normals.append(corner.vector.lerp(up,weight).normalized())
+mesh.normals_split_custom_set(normals)
+image=next(n.image for n in mesh.materials[0].node_tree.nodes if n.type=='TEX_IMAGE')
+width,height=image.size
+rgba=np.empty((height,width,4),np.float32)
+image.pixels.foreach_get(rgba.ravel())
+v=(np.arange(height)+.5)/height
+t=np.clip((.105-v)/.027,0,1)
+blend=(t*t*(3-2*t))[:,None,None]
+rgb=np.array(skin.diffuse_color[:3])
+rgb=1.055*rgb**(1/2.4)-.055
+rgba[:,:,:3]=rgba[:,:,:3]*(1-blend)+rgb*blend
+image.pixels.foreach_set(rgba.ravel())
+image.update(); image.pack()
+portrait['portrait_source']='Male_Head_Bust.meshy'
 assert abs(max((portrait.matrix_world @ v.co).z for v in portrait.data.vertices)-2.450304)<1e-5
 asset=BASE/'public/assets/characters/boxer.glb'
 bpy.ops.export_scene.gltf(filepath=str(asset),export_format='GLB',export_extras=True)

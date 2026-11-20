@@ -11,16 +11,16 @@
     "headTriangles": 7480
   },
   "after": {
-    "bytes": 2210256,
-    "sha256": "44183ef7e4c541e6a4701c81b7616e08c0c68830a605a34c1fb21fa68c9e6802",
-    "gzipBytes": 1403172,
-    "vertices": 25340,
-    "triangles": 46340,
+    "bytes": 2482412,
+    "sha256": "9016f62641787ba11fc0b54d26bad4c01916420a2ee934ea513e8b547baf37f9",
+    "gzipBytes": 1663597,
+    "vertices": 26055,
+    "triangles": 45356,
     "draws": 12,
     "meshes": 12,
     "coloredMeshes": 11,
     "skinnedMeshes": 1,
-    "height": 2.4503042101860046,
+    "height": 2.45030415058136,
     "width": 0.9155600666999817,
     "bounds": {
       "min": [
@@ -30,8 +30,8 @@
       ],
       "max": [
         0.45778003334999084,
-        2.4503040313720703,
-        0.29598905239254236
+        2.4503039717674255,
+        0.3683200730010867
       ]
     },
     "joints": {
@@ -226,11 +226,11 @@
         ]
       }
     },
-    "geometryBytes": 1446892,
-    "headTriangles": 7480
+    "geometryBytes": 1466442,
+    "headTriangles": 6496
   },
   "verification": {
-    "blendBytes": 2798856,
+    "blendBytes": 2276830,
     "passedTests": [
       "exported model dimensions, joints, portrait and offline loading",
       "fallback rig and resources",
@@ -239,9 +239,9 @@
       "boxer guard, bandage and landing",
       "hero animation and wallrun integration"
     ],
-    "fullSuite": "248 of 254 passed in an isolated snapshot. The same six failures reproduced on the baseline revision.",
-    "renderSource": "Compared the previous and optimized GLBs in Blender from the front, in the boxing guard, and in flight.",
+    "fullSuite": "255 of 261 passed in an isolated snapshot. The same six failures reproduced on the baseline revision.",
+    "renderSource": "Viewed the loaded game GLB in Orca in the boxing guard and with scripted climbing and turret poses.",
     "binaryNote": "Voxel meshing and Blender export ordering can vary; geometry, skin weights and rig behavior are checked rather than binary equality.",
-    "portrait": "The geometry buffers and embedded 1024x1024 PNG are byte-identical to the previous export."
+    "portrait": "The approved 6496-triangle head and its 1024 x 1024 color atlas are embedded. The builder fits the lower neck to the torso."
   }
 }

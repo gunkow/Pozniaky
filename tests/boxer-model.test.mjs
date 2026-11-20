@@ -51,7 +51,7 @@ test('GLB has grounded 2.45m boxer and articulated matching joints', async () =>
   const head=joint(model,'Head'), portrait=model.getObjectByName('Klitschko_Head');
   assert.ok(portrait?.isMesh, 'imported portrait head exists');
   assert.equal(portrait.parent,head, 'portrait is attached to the head pivot');
-  assert.equal(portrait.userData.portrait_source,'Politics Pack Caricature / Klishko_low_face_1_0');
+  assert.equal(portrait.userData.portrait_source,'Male_Head_Bust.meshy');
   assert.ok(head.position.distanceTo(new THREE.Vector3(0,.8294401168823242,0))<1e-6, 'head pivot position is unchanged');
   const headMeshes=[]; head.traverse(o=>{ if(o.isMesh) headMeshes.push(o); });
   assert.deepEqual(headMeshes,[portrait], 'old procedural face, hair and eyes are removed');
@@ -70,6 +70,7 @@ test('GLB has grounded 2.45m boxer and articulated matching joints', async () =>
   });
   assert.ok(triangles<=48000,`boxer triangle budget: ${triangles}`);
   const geometry=portrait.geometry, position=geometry.attributes.position, normal=geometry.attributes.normal, index=geometry.index;
+  assert.equal((index?.count??position.count)/3,6496,'approved portrait triangle count');
   let matching=0, faces=0;
   const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), face=new THREE.Vector3(), average=new THREE.Vector3(), vertexNormal=new THREE.Vector3();
   for(let i=0;i<(index?.count??position.count);i+=3) {
