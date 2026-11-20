@@ -102,6 +102,7 @@ export function createSkyTram({ scene, world, RAPIER, destructibles, cruiseY = 1
     mint: new THREE.MeshBasicMaterial({ color: 0x9affdc }),
     warm: new THREE.MeshBasicMaterial({ color: 0xffe2a7 }),
   };
+  materials.glass.name = 'TramWindows';
   const cars = Array.from({ length: 3 }, (_, index) => {
     const mesh = createCar(index, materials);
     group.add(mesh);

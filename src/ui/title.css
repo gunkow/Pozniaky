@@ -1,0 +1,84 @@
+.menu.is-title {
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  padding: 84px clamp(24px, 5vw, 96px) clamp(28px, 7vh, 104px);
+  background:
+    linear-gradient(0deg, #070e1df5, #0b1528c9 19%, #0b152822 56%, transparent 80%),
+    linear-gradient(90deg, #08122473, transparent 67%);
+}
+
+.is-title > section {
+  width: min(100%, 50rem);
+  flex: none;
+  margin: auto 0 0;
+}
+
+.is-title :is(.chapter, .intro, .character-hint, .menu-side, .title-colon, h1 br) {
+  display: none;
+}
+
+.is-title h1 {
+  max-width: none;
+  margin: 0 0 clamp(21px, 3.6vh, 38px);
+  color: #f0f5ff;
+  font-size: clamp(48px, 8vw, 128px);
+  font-weight: 900;
+  line-height: .92;
+  letter-spacing: -.07em;
+  text-shadow: 0 5px 36px #041020bf;
+}
+
+.is-title .title-subtitle {
+  display: block;
+  margin-top: .22em;
+  color: #f4c684;
+  font-size: .44em;
+  font-weight: 650;
+  letter-spacing: -.035em;
+}
+
+.is-title .character-choice {
+  gap: 12px;
+  margin: 0 0 12px;
+  color: #e2eaff;
+}
+
+.is-title .character-choice select {
+  min-width: 0;
+  border: 1px solid #74869d;
+  background: #0c1a30;
+  color: #f0f5ff;
+}
+
+.is-title .start {
+  min-width: min(248px, 100%);
+  margin-bottom: 20px;
+  background: #f4c684;
+  color: #172034;
+}
+
+.is-title .start:hover {
+  background: #ffdaa4;
+}
+
+.is-title .settings[open] {
+  max-width: 36rem;
+  background: #0d192df5;
+}
+
+@media (min-width: 701px) and (min-height: 501px) {
+  .is-title h1 {
+    font-size: clamp(60px, 8vw, 128px);
+  }
+}
+
+@media (max-width: 700px) {
+  .menu.is-title {
+    background: linear-gradient(0deg, #070e1df8, #0b1528df 23%, #0b152833 59%, transparent 81%);
+  }
+
+  .is-title .settings dl {
+    grid-template-columns: minmax(76px, 36%) 1fr;
+  }
+}

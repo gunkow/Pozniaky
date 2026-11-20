@@ -1,7 +1,9 @@
 import './style.css';
+import './ui/title.css';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createCity } from './world/city.js';
+import { createTitleShot } from './world/title-shot.js';
 import { createStreets } from './world/streets.js';
 import { createHero } from './characters/hero.js';
 import { createTraversal } from './player/traversal.js';
@@ -18,6 +20,7 @@ const canvas = document.querySelector('#game');
 const host = document.querySelector('#interface');
 const sound = createSound();
 let paused = true, hasPlayed = false, ready = false, quality = 'high';
+let titleShot;
 let renderer, scene, camera, world, city, streets, hero, player, follow, life, defense, sun, hemisphere, cameraFill, sky;
 let patrol;
 let accumulator = 0, elapsed = 0, lastTime = 0, hudTime = 0, frame = 0;
@@ -40,6 +43,8 @@ const DAY_HEMI_GND = new THREE.Color('#6c7461');
 const NIGHT_HEMI_GND = new THREE.Color('#465668');
 const tmpColorA = new THREE.Color();
 const tmpColorB = new THREE.Color();
+const TITLE_NIGHT = { nightFactor: 1 };
+const reduceTitleMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function pause() {
   if (!ready || paused) return;
@@ -130,11 +135,12 @@ function makeSky() {
     uniforms: {
       sun: { value: new THREE.Vector3(-0.55, 0.65, -0.28).normalize() },
       night: { value: 0 },
+      title: { value: false },
       dusk: { value: 0 },
       flash: { value: 0 },
     },
     vertexShader: `varying vec3 direction; void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 direction;uniform vec3 sun;uniform float night;uniform float dusk;uniform float flash;
+    fragmentShader: `varying vec3 direction;uniform vec3 sun;uniform float night;uniform float dusk;uniform float flash;uniform bool title;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
       void main(){vec3 d=normalize(direction);float h=max(0.,d.y);
@@ -145,12 +151,22 @@ function makeSky() {
       c=mix(c,nightC,clamp(night,0.,1.));
       float s=max(0.,dot(d,sun));
       c+=mix(vec3(1.,.81,.48),vec3(1.,.48,.24),dusk)*(1.-night*.85)*(pow(s,700.)*.5+pow(s,8.)*.22);
-      if(night>.05){vec2 sp=floor(vec2(atan(d.x,d.z)*95.,d.y*160.));float st=step(.9935,hash(sp))*smoothstep(.04,.35,d.y);c+=vec3(.78,.86,1.)*st*night*.9;}
+      if(night>.05){
+        vec2 starGrid=vec2(atan(d.x,d.z)*95.,d.y*160.);
+        float seed=hash(floor(starGrid));
+        float st=title ? step(.978,seed)*(1.-smoothstep(.04,.16,length(fract(starGrid)-.5))) : step(.9935,seed);
+        c+=vec3(.78,.86,1.)*st*night*.9*smoothstep(.04,.35,d.y);
+      }
       vec2 p=d.xz/max(.13,d.y)*2.8;float n=noise(p)*.6+noise(p*2.1)*.28+noise(p*4.2)*.12;
       float cloud=smoothstep(.57,.77,n)*smoothstep(.04,.25,d.y)*mix(.65,.32,night);
       vec3 cloudCol=mix(vec3(.96,.96,.91),vec3(.88,.54,.44),dusk);
       cloudCol=mix(cloudCol,vec3(.20,.29,.41)+vec3(.65,.32,.12)*flash,night);
       c=mix(c,cloudCol,cloud);
+      if(title){
+        float moon=length(d-normalize(vec3(1.,.265,.25)));
+        c+=vec3(.33,.47,.72)*exp(-moon*32.)*.55;
+        c=mix(c,vec3(.86,.92,1.),1.-smoothstep(.012,.014,moon));
+      }
       c+=vec3(.35,.18,.07)*flash*(1.-h*.6)*.5;
       gl_FragColor=vec4(c,1.);}`,
   });
@@ -158,13 +174,14 @@ function makeSky() {
   return mesh;
 }
 
-function updateAtmosphere(defenseState) {
+function updateAtmosphere(defenseState, title = false) {
   const night = defenseState?.nightFactor || 0;
   const dusk = defenseState?.duskFactor || 0;
   const blackout = defenseState?.blackoutFactor || 0;
   const flash = defenseState?.flashIntensity || 0;
 
   sky.material.uniforms.night.value = night;
+  sky.material.uniforms.title.value = title;
   sky.material.uniforms.dusk.value = dusk;
   sky.material.uniforms.flash.value = flash;
   sky.material.uniforms.sun.value.set(-0.55, THREE.MathUtils.lerp(0.65, 0.14, dusk), -0.28).normalize();
@@ -191,6 +208,21 @@ function updateAtmosphere(defenseState) {
   streets?.setLighting?.(night, blackout);
 }
 
+function renderTitle(dt) {
+  const reducedMotion = reduceTitleMotion.matches;
+  titleShot.update(dt, camera.aspect, reducedMotion);
+  updateAtmosphere(TITLE_NIGHT, true);
+  city.update(reducedMotion ? 0 : dt, titleShot.focus);
+  sky.position.copy(titleShot.camera.position);
+  hero.root.visible = false;
+  sun.castShadow = false;
+  titleShot.flyby.visible = true;
+  renderer.render(scene, titleShot.camera);
+  titleShot.flyby.visible = false;
+  sun.castShadow = true;
+  hero.root.visible = true;
+}
+
 function physicsStep(dt) {
   const tram = city.skyTram;
   const wasDocked = tram.phase === 'docked';
@@ -215,6 +247,10 @@ function render(now) {
   const rawDt = lastTime ? now - lastTime : 16.67;
   lastTime = now;
   if (!ready) return;
+  if (!hasPlayed) {
+    renderTitle(dt);
+    return;
+  }
   const begin = performance.now();
   let landImpact = 0;
   let hardLandImpact = 0;
@@ -406,6 +442,9 @@ async function boot() {
     const tramStops = city.skyTram.stops.map(({ x, z, name }) => ({
       point: [x, z], kind: 'tram', label: `Трамвай · ${name}`,
     }));
+    titleShot = createTitleShot(city.skyTram.trams?.[0] ?? city.skyTram);
+    titleShot.flyby.visible = false;
+    scene.add(titleShot.flyby);
     ready = true; hud.ready(city, [...life.places, ...tramStops]); hud.paused(true, false); hud.loading('Можна летіти', 1);
     setupDebug();
     requestAnimationFrame(render);
