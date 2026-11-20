@@ -11,10 +11,10 @@
     "headTriangles": 7480
   },
   "after": {
-    "bytes": 2482412,
-    "sha256": "9016f62641787ba11fc0b54d26bad4c01916420a2ee934ea513e8b547baf37f9",
-    "gzipBytes": 1663597,
-    "vertices": 26055,
+    "bytes": 2456756,
+    "sha256": "f9db793bfdc6b9edbd8cb6c3365129f18b26229a80f0043bf4ca1a3f55f69245",
+    "gzipBytes": 1641930,
+    "vertices": 26054,
     "triangles": 45356,
     "draws": 12,
     "meshes": 12,
@@ -226,22 +226,22 @@
         ]
       }
     },
-    "geometryBytes": 1466442,
+    "geometryBytes": 1466353,
     "headTriangles": 6496
   },
   "verification": {
-    "blendBytes": 2276830,
+    "blendBytes": 2278591,
     "passedTests": [
-      "exported model dimensions, joints, portrait and offline loading",
+      "exported model dimensions, joints, skin roughness, portrait and offline loading",
       "fallback rig and resources",
-      "continuous skin weights, inverse binds and posed bounds",
+      "continuous skin weights including the neck, inverse binds and posed bounds",
       "allocated skeleton texture disposal",
       "boxer guard, bandage and landing",
       "hero animation and wallrun integration"
     ],
-    "fullSuite": "255 of 261 passed in an isolated snapshot. The same six failures reproduced on the baseline revision.",
-    "renderSource": "Viewed the loaded game GLB in Orca in the boxing guard and with scripted climbing and turret poses.",
+    "checks": "17 focused tests and the production build passed.",
+    "renderSource": "Viewed the game GLB in Orca from the front and back, with the normal game camera and with a scripted head tilt under day and night lighting.",
     "binaryNote": "Voxel meshing and Blender export ordering can vary; geometry, skin weights and rig behavior are checked rather than binary equality.",
-    "portrait": "The approved 6496-triangle head and its 1024 x 1024 color atlas are embedded. The builder fits the lower neck to the torso."
+    "portrait": "The approved 6496-triangle head uses a regraded 1024 x 1024 color atlas. The fitted neck shares skin shading with the shoulders and bends with the head joint."
   }
 }

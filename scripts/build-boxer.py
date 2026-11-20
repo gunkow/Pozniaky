@@ -14,8 +14,12 @@ def mat(name, rgb, rough=.75):
     m=bpy.data.materials.new(name); m.diffuse_color=(*rgb,1); m.use_nodes=True
     p=m.node_tree.nodes.get('Principled BSDF'); p.inputs['Base Color'].default_value=(*rgb,1); p.inputs['Roughness'].default_value=rough
     return m
-# Match the body's pigment to the imported lower-neck texture in linear RGB.
-skin=mat('warm skin',(.423,.184,.122),.58); shade=mat('skin creases',(.30,.12,.075),.58)
+
+def smoothstep(lo,hi,value):
+    t=max(0,min(1,(value-lo)/(hi-lo))); return t*t*(3-2*t)
+
+skin_roughness=.76
+skin=mat('warm skin',(.44,.209,.149),skin_roughness); shade=mat('skin creases',(.32,.146,.102),skin_roughness)
 blue=mat('royal blue satin',(.009,.065,.25),.38); yellow=mat('champion gold satin',(.88,.47,.035),.38)
 white=mat('cotton boxing wraps',(.88,.87,.79),.88); seam=mat('wrap seams',(.57,.55,.48),.88)
 boot=mat('navy boxing leather',(.012,.021,.040),.50); sole=mat('ivory rubber sole',(.68,.68,.60),.50)
@@ -62,7 +66,7 @@ def anatomy(p,a):
     rear+=.018*gauss(abs(x),z,.07,.53,.055,.10)
     rear-=.013*gauss(x,z,0,.35,.018,.24)
     return x,y-chest*front+rear*back,z
-body=profile('sculpted heavyweight torso',[(-.035,0,.005,.225,.135),(.07,0,.006,.225,.137),(.18,0,.008,.238,.145),(.29,0,.008,.285,.17),(.40,0,.009,.335,.182),(.47,0,.012,.345,.168),(.52,0,.013,.29,.137),(.57,0,.008,.18,.105),(.62,0,0,.092,.087)],skin,torso,96,anatomy)
+body=profile('sculpted heavyweight torso',[(-.035,0,.005,.225,.135),(.07,0,.006,.225,.137),(.18,0,.008,.238,.145),(.29,0,.008,.285,.17),(.40,0,.009,.335,.182),(.47,0,.012,.345,.168),(.52,0,.013,.29,.137),(.57,0,.008,.18,.115),(.62,0,-.009,.114,.101),(.65,0,-.012,.091,.084)],skin,torso,96,anatomy)
 def skin_tint(p):
     x,y,z=p; front=max(0,min(1,-y/.12)); back=max(0,min(1,y/.12))
     shadow=front*(.12*gauss(abs(x),z,.14,.315,.11,.025)+.09*gauss(x,z,0,.22,.018,.19))
@@ -208,34 +212,45 @@ bpy.context.view_layer.update()
 scale=(2.450304-portrait.matrix_world.translation.z)/max(v.co.z for v in portrait.data.vertices)
 mesh=portrait.data
 mesh.transform(Matrix.Scale(scale,4))
-# The bottom atlas strip maps the reconstructed neck. Sink its cap into the
-# torso and blend the neck normals and pigment into the shoulders.
-neck_uv=[0.]*len(mesh.vertices)
-for loop,uv in zip(mesh.loops,mesh.uv_layers.active.uv):
-    neck_uv[loop.vertex_index]=max(neck_uv[loop.vertex_index],uv.vector.y)
+# Use position for the fit so duplicate vertices at UV seams deform together.
 for vert in mesh.vertices:
-    weight=max(0,1-neck_uv[vert.index]/.105)
+    _,y,z=vert.co
+    weight=(1-smoothstep(.081,.167,z))*smoothstep(-.168,-.118,y)
     vert.co.x*=1-.26*weight
-    vert.co.y*=1-.22*weight
-    vert.co.z-=.038*weight
+    vert.co.y*=1-.29*weight
+    vert.co.z-=.033*weight
 mesh.update()
-normals=[]
-for loop,corner,uv in zip(mesh.loops,mesh.corner_normals,mesh.uv_layers.active.uv):
-    v=mesh.vertices[loop.vertex_index].co
-    weight=min(1,max(0,(.105-neck_uv[loop.vertex_index])/.045)) if uv.vector.y>.01 else 0
-    up=Vector((v.x,v.y,.16)).normalized()
-    normals.append(corner.vector.lerp(up,weight).normalized())
-mesh.normals_split_custom_set(normals)
-image=next(n.image for n in mesh.materials[0].node_tree.nodes if n.type=='TEX_IMAGE')
+# Share the shading of the neck flare across both sides of the overlap.
+def blend_neck_normals(obj, weight_at):
+    normals=[]
+    for loop,corner in zip(obj.data.loops,obj.data.corner_normals):
+        p=obj.matrix_world @ obj.data.vertices[loop.vertex_index].co
+        tilt=.093*(1-smoothstep(1.88,2.025,p.z))
+        flare=Vector((p.x,p.y+.006,tilt)).normalized()
+        normals.append(corner.vector.lerp(flare,weight_at(p)).normalized())
+    obj.data.normals_split_custom_set(normals)
+
+blend_neck_normals(body,lambda p:smoothstep(1.81,1.872,p.z))
+blend_neck_normals(portrait,lambda p:(1-smoothstep(1.94,2.065,p.z))*smoothstep(-.212,-.145,p.y))
+nodes=mesh.materials[0].node_tree.nodes
+portrait_shader=nodes.get('Principled BSDF')
+portrait_shader.inputs['Roughness'].default_value=skin_roughness
+portrait_shader.inputs['Specular IOR Level'].default_value=.5
+image=next(n.image for n in nodes if n.type=='TEX_IMAGE')
 width,height=image.size
 rgba=np.empty((height,width,4),np.float32)
 image.pixels.foreach_get(rgba.ravel())
+pixels=rgba[:,:,:3]
+rgb=1.055*np.array(skin.diffuse_color[:3])**(1/2.4)-.055
+# Lift baked shadows on skin while keeping the darkest detail in the hair and eyes.
+red,_,blue=np.moveaxis(pixels,-1,0)
+skin_mask=np.clip((red-.21)/.28,0,1)*np.clip((red-blue-.045)/.15,0,1)
+pixels+=(rgb-pixels)*(.34*skin_mask[:,:,None])
+# The bottom strip maps the reconstructed neck, including its exposed side walls.
 v=(np.arange(height)+.5)/height
-t=np.clip((.105-v)/.027,0,1)
+t=np.clip((.116-v)/.038,0,1)
 blend=(t*t*(3-2*t))[:,None,None]
-rgb=np.array(skin.diffuse_color[:3])
-rgb=1.055*rgb**(1/2.4)-.055
-rgba[:,:,:3]=rgba[:,:,:3]*(1-blend)+rgb*blend
+pixels+=(rgb-pixels)*blend
 image.pixels.foreach_set(rgba.ravel())
 image.update(); image.pack()
 portrait['portrait_source']='Male_Head_Bust.meshy'
@@ -247,7 +262,7 @@ bpy.ops.export_scene.gltf(filepath=str(asset),export_format='GLB',export_extras=
 data=asset.read_bytes(); json_size=struct.unpack_from('<I',data,12)[0]
 gltf=json.loads(data[20:20+json_size]); binary=bytearray(data[28+json_size:])
 nodes=gltf['nodes']; parents={child:i for i,node in enumerate(nodes) for child in node.get('children',[])}
-names=['Torso','Arm.L','Forearm.L','Arm.R','Forearm.R','Leg.L','Shin.L','Leg.R','Shin.R']
+names=['Torso','Arm.L','Forearm.L','Arm.R','Forearm.R','Leg.L','Shin.L','Leg.R','Shin.R','Head']
 joints=[next(i for i,node in enumerate(nodes) if node['name']==name) for name in names]
 def world_position(i):
     p=nodes[i].get('translation',[0,0,0])
@@ -264,8 +279,6 @@ for i in joints:
     inverse.extend([1,0,0,0,0,1,0,0,0,0,1,0,-x,-y,-z,1])
 gltf['skins']=[{'joints':joints,'skeleton':joints[0],'inverseBindMatrices':accessor(inverse,'f',5126,'MAT4',len(joints))}]
 body_node=next(node for node in nodes if node['name']=='Continuous athlete skin'); body_node['skin']=0
-def smoothstep(lo,hi,value):
-    t=max(0,min(1,(value-lo)/(hi-lo))); return t*t*(3-2*t)
 for primitive in gltf['meshes'][body_node['mesh']]['primitives']:
     position=gltf['accessors'][primitive['attributes']['POSITION']]; view=gltf['bufferViews'][position['bufferView']]
     offset=view.get('byteOffset',0)+position.get('byteOffset',0); stride=view.get('byteStride',12)
@@ -282,6 +295,9 @@ for primitive in gltf['meshes'][body_node['mesh']]['primitives']:
             knee=world_position(joints[lower+1])[1]
             shin=1-smoothstep(knee-.065,knee+.065,y)
             indices.extend([lower,lower+1,0,0]); weights.extend([1-shin,shin,0,0])
+        elif y>1.79:
+            neck=smoothstep(1.79,1.92,y)*(1-smoothstep(.10,.21,abs(x)))
+            indices.extend([0,names.index('Head'),0,0]); weights.extend([1-neck,neck,0,0])
         else:
             indices.extend([0,0,0,0]); weights.extend([1,0,0,0])
     primitive['attributes']['JOINTS_0']=accessor(indices,'H',5123,'VEC4',position['count'])
@@ -291,8 +307,9 @@ encoded=json.dumps(gltf,separators=(',',':')).encode(); encoded+=b' '*(-len(enco
 asset.write_bytes(struct.pack('<III',0x46546c67,2,28+len(encoded)+len(binary))+struct.pack('<II',len(encoded),0x4e4f534a)+encoded+struct.pack('<II',len(binary),0x004e4942)+binary)
 # Keep the editable Blender file on the same weighted rig as the shipped GLB.
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
+bpy.data.images.remove(image)
 bpy.ops.import_scene.gltf(filepath=str(asset))
 bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'boxer.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'boxer.blend'),compress=True)
 
 # Review separately: Blender --background --python assets-source/hero/render-check.py -- boxer

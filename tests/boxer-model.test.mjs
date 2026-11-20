@@ -56,6 +56,8 @@ test('GLB has grounded 2.45m boxer and articulated matching joints', async () =>
   const headMeshes=[]; head.traverse(o=>{ if(o.isMesh) headMeshes.push(o); });
   assert.deepEqual(headMeshes,[portrait], 'old procedural face, hair and eyes are removed');
   assert.ok(portrait.material.map?.isTexture, 'portrait uses a texture');
+  const bodyMaterial=model.getObjectByName('Continuous_athlete_skin').material;
+  assert.equal(portrait.material.roughness,bodyMaterial.roughness,'head and body share skin roughness');
   let triangles=0;
   model.traverse(o=>{
     if(!o.isMesh) return;
@@ -124,7 +126,7 @@ test('fallback has matching rig, finite geometry, and disposable resources', () 
   assert.equal(disposed,geometries.size+materials.size);
 });
 
-test('continuous boxer skin blends shoulders, elbows and knees on the existing animation rig', async () => {
+test('continuous boxer skin blends neck, shoulders, elbows and knees on the animation rig', async () => {
   const data=await readFile(new URL('../public/assets/characters/boxer.glb',import.meta.url));
   const loader=new GLTFLoader().register(()=>({name:'test-texture',loadTexture:()=>Promise.resolve(new THREE.Texture())}));
   const model=(await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')).scene;
@@ -142,7 +144,7 @@ test('continuous boxer skin blends shoulders, elbows and knees on the existing a
     rest.fromBufferAttribute(position,i);
     assert.ok(skin.getVertexPosition(i,posed).distanceTo(rest)<1e-5,'inverse binds preserve the authored silhouette at rest');
   }
-  for(const [parent,child] of [['Torso','Arm.L'],['Torso','Arm.R'],['Arm.L','Forearm.L'],['Arm.R','Forearm.R'],['Leg.L','Shin.L'],['Leg.R','Shin.R']]) {
+  for(const [parent,child] of [['Torso','Head'],['Torso','Arm.L'],['Torso','Arm.R'],['Arm.L','Forearm.L'],['Arm.R','Forearm.R'],['Leg.L','Shin.L'],['Leg.R','Shin.R']]) {
     assert.ok(blended.has(`${joint(model,parent).name}/${joint(model,child).name}`),`${parent}/${child} has a soft joint transition`);
   }
   for(const [name,angle] of [['Arm.L',-1.2],['Arm.R',-1.15],['Forearm.L',-1.55],['Forearm.R',-1.55],['Leg.L',-.38],['Shin.L',.5]]) joint(model,name).rotation.x=angle;
