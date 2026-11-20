@@ -901,6 +901,30 @@ export function createDestructibles({ scene, world, RAPIER, onSound = null } = {
     return results;
   }
 
+  function checkVehicleShapeSweep(shape, position, rotation, movement, dt, obstacle) {
+    const speed = movement.length() / dt;
+    if (disposed || speed < 2) return 1;
+    const maxToi = obstacle?.time_of_impact ?? 1;
+    const blockingProp = obstacle && byCollider.get(obstacle.collider.handle);
+    const { x, y, z } = shape.halfExtents;
+    const reach = Math.hypot(x, y, z) + PLAYER_CONTACT_MARGIN;
+    const endX = position.x + movement.x * maxToi;
+    const endZ = position.z + movement.z * maxToi;
+    const candidates = queryBox(Math.min(position.x, endX) - reach, Math.max(position.x, endX) + reach,
+      Math.min(position.z, endZ) - reach, Math.max(position.z, endZ) + reach);
+    let scrub = 1;
+    for (const prop of candidates) {
+      if (prop.broken || speed < (BREAK_SPEED[prop.kind] ?? 5)) continue;
+      const hit = prop === blockingProp || (!prop.colliders.length && shape.castShape(position, rotation, movement,
+          prop.impactShape ??= new RAPIER.Cuboid(prop.hx, prop.hy, prop.hz), prop,
+          { x: 0, y: Math.sin(prop.yaw / 2), z: 0, w: Math.cos(prop.yaw / 2) }, stationary, .06, maxToi, false));
+      if (!hit) continue;
+      shatterProp(prop, movement.x || prop.x - position.x, movement.z || prop.z - position.z, speed);
+      scrub = Math.min(scrub, CAR_SCRUB[prop.kind] ?? .9);
+    }
+    return scrub;
+  }
+
   function checkPlayerImpact(player, dt = 0) {
     if (disposed || !physics || !player?.state || !player?.body) return 0;
     const st = player.state;
@@ -1116,6 +1140,7 @@ export function createDestructibles({ scene, world, RAPIER, onSound = null } = {
     registerTree,
     registerFenceBay,
     checkCarSweeps,
+    checkVehicleShapeSweep,
     checkPlayerImpact,
     applyBlast,
     shatterProp,

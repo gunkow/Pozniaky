@@ -7,6 +7,7 @@ import { createCity } from '../src/world/city.js';
 import { createStreets } from '../src/world/streets.js';
 import { createSkyTram, TRAM_STOPS } from '../src/world/sky-tram.js';
 import { createTraversal } from '../src/player/traversal.js';
+import { createDestructibles } from '../src/physics/destructibles.js';
 import { FIXED_STEP as dt } from '../src/runtime.js';
 import { actionHints } from '../src/ui/hud.js';
 
@@ -69,7 +70,8 @@ function withTram(character, run) {
   const stop = TRAM_STOPS[0];
   const spawn = new THREE.Vector3(stop.x, 1.05, stop.z);
   world.createCollider(RAPIER.ColliderDesc.cuboid(900, .5, 900).setTranslation(0, -.5, 0));
-  const skyTram = createSkyTram({ scene, world, RAPIER, cruiseY: 43 });
+  const destructibles = createDestructibles({ scene, world, RAPIER });
+  const skyTram = createSkyTram({ scene, world, RAPIER, cruiseY: 43, destructibles });
   const city = { spawn, skyTram, colliderBuildings: new Map(), anchorPoints: [] };
   const input = { keys: new Set(), pressed: new Set(), buttons: new Set(), yaw: 0, pitch: 0, zoom: 8 };
   const player = createTraversal({ scene, world, RAPIER, city, input, character });
@@ -84,13 +86,41 @@ function withTram(character, run) {
   try {
     for (let i = 0; i < 240 && skyTram.phase !== 'docked'; i++) step();
     assert.equal(skyTram.phase, 'docked');
-    run({ player, input, tram: skyTram, step });
+    run({ player, input, tram: skyTram, step, world, destructibles });
   } finally {
     player.dispose();
     skyTram.dispose();
+    destructibles.dispose();
     world.free();
   }
 }
+
+test('a piloted tram breaks street props on impact and stops at a solid wall', () => {
+  withTram('lera', ({ player, input, tram, step, world, destructibles }) => {
+    assert.equal(player.interactTram(), true);
+    const origin = tram.position.clone();
+    const ahead = new THREE.Vector3(Math.sin(tram.heading), 0, Math.cos(tram.heading));
+    const point = distance => origin.clone().addScaledVector(ahead, distance);
+    const colliderAt = (distance, hx, hz) => {
+      const { x, y, z } = point(distance);
+      return world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 1, hz).setTranslation(x, y, z));
+    };
+    const solidProp = destructibles.registerProp({ kind: 'lamp', ...point(14), collider: colliderAt(14, .3, .3) });
+    const visualProp = destructibles.registerProp({ kind: 'planter', ...point(19) });
+    const wall = colliderAt(26, 4, 4);
+    const behindWall = destructibles.registerProp({ kind: 'planter', ...point(32) });
+    step();
+    input.pitch = 0;
+    input.buttons.add(0);
+    step(120);
+    const advance = tram.position.clone().sub(origin).dot(ahead);
+    assert.ok(solidProp.broken, `lamp should break (tram advanced ${advance} m)`);
+    assert.ok(visualProp.broken, `planter should break (tram advanced ${advance} m)`);
+    assert.equal(behindWall.broken, false);
+    assert.ok(wall.isValid());
+    assert.ok(advance < 26);
+  });
+});
 
 test('E boards at a stop, flight controls bend the train, and dismount inherits its velocity', () => {
   withTram('lera', ({ player, input, tram, step }) => {

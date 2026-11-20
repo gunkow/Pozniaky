@@ -89,7 +89,7 @@ function createCar(index, materials) {
   return car;
 }
 
-export function createSkyTram({ scene, world, RAPIER, cruiseY = 124, stops = TRAM_STOPS }) {
+export function createSkyTram({ scene, world, RAPIER, destructibles, cruiseY = 124, stops = TRAM_STOPS }) {
   const group = new THREE.Group();
   group.name = 'Трамвай-Змій';
   scene.add(group);
@@ -285,6 +285,7 @@ export function createSkyTram({ scene, world, RAPIER, cruiseY = 124, stops = TRA
     next.set(Math.sin(yaw) * horizSpeed * dt, nextVertical * dt, Math.cos(yaw) * horizSpeed * dt).add(position);
     next.y = clamp(next.y, 2.15, cruiseY + 85);
     remember();
+    let scrub = 1;
     function clear(quat, lift = null) {
       return cars.every(({ mesh }, i) => {
         if (lift !== null) {
@@ -293,12 +294,20 @@ export function createSkyTram({ scene, world, RAPIER, cruiseY = 124, stops = TRA
         } else if (i) sample(i * SPACING, probe, next);
         else probe.copy(next);
         sweep.subVectors(probe, mesh.position);
-        return !world.castShape(mesh.position, i ? mesh.quaternion : quat, sweep, hull, .06, 1, false, solid);
+        const orientation = i ? mesh.quaternion : quat;
+        let hit;
+        do {
+          hit = world.castShape(mesh.position, orientation, sweep, hull, .06, 1, false, solid);
+          if (!destructibles) break;
+          scrub = Math.min(scrub, destructibles.checkVehicleShapeSweep(hull, mesh.position, orientation,
+            sweep, dt, hit));
+        } while (hit && !hit.collider.isValid());
+        return !hit;
       });
     }
     rotation.setFromEuler(euler.set(nextPitch, yaw, nextBank));
     if (clear(rotation)) {
-      speed = nextSpeed;
+      speed = nextSpeed * scrub;
       pitch = nextPitch;
       bank = nextBank;
       heading = yaw;

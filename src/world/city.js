@@ -599,7 +599,7 @@ export async function createCity({ scene, world, RAPIER, quality = 'high' }) {
   const splashes = createWaterSplashes({scene:group,waterAreas});
   const fish = createFish({scene:group,waterAreas,splashes});
   const skyTram = createSkyTram({
-    scene: group, world, RAPIER,
+    scene: group, world, RAPIER, destructibles,
     cruiseY: Math.max(90, ...buildings.map(b => b.height + 12)),
   });
   let curNight = 0, curDusk = 0, curBlackout = 0;
