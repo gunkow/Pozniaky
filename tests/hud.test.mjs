@@ -18,7 +18,7 @@ test('actionHints stays empty during ordinary walking and surfaces contextual ac
 
   const nearWall = actionHints({
     grounded: false,
-    actions: { wallClimb: true, pull: false, tether: false },
+    actions: { wallClimb: true, tetherBurst: true, tether: false },
   });
   assert.deepEqual(
     nearWall.map((item) => [item.id, item.key, item.featured]),
@@ -26,6 +26,9 @@ test('actionHints stays empty during ordinary walking and surfaces contextual ac
       ['wallClimb', 'Space', true],
     ],
   );
+
+  const tethered = actionHints({ actions: { tetherBurst: true } });
+  assert.deepEqual(tethered.map(({ id, key }) => [id, key]), [['tether-burst', 'W + Space']]);
 
   const climbingBoxer = actionHints({
     grounded: false,

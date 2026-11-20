@@ -288,6 +288,45 @@ test('LMB shortens rope automatically, and a new obstruction releases without a 
   assert.ok(new THREE.Vector3().copy(t.body.linvel()).distanceTo(before) < 0.01);
 });
 
+test('W + Space adds one burst per building tether and releasing keeps the speed', () => {
+  function run(burst) {
+    const { world, city, traversal: t, input, step } = setup({ spawn: [0, 1.05, 0], building: false, character: 'lera' });
+    try {
+      const wall = world.createCollider(RAPIER.ColliderDesc.cuboid(8, 18, 2).setTranslation(0, 18, -122));
+      city.colliderBuildings.set(wall.handle, {});
+      input.pitch = Math.atan2(34, 120);
+      world.step();
+      input.keys.add('KeyW');
+      input.buttons.add(0);
+      step(30);
+      assert.ok(t.state.actions.tetherBurst);
+      if (burst) input.pressed.add('Space');
+      step(16);
+      const speed = -t.state.velocity.z;
+      const length = t.state.ropeLength;
+      assert.equal(t.state.actions.tetherBurst, !burst);
+      if (burst) {
+        input.pressed.add('Space');
+        step();
+        assert.ok(Math.abs(t.state.ropeLength - (length - 18 * dt)) < 1e-6);
+        const velocity = t.state.velocity.clone();
+        input.buttons.clear();
+        t.update(dt);
+        assert.equal(t.state.anchor, null);
+        assert.ok(velocity.distanceTo(new THREE.Vector3().copy(t.body.linvel())) < 1e-5);
+        step();
+        input.buttons.add(0);
+        step();
+        assert.ok(t.state.actions.tetherBurst);
+      }
+      return speed;
+    } finally { world.free(); }
+  }
+  const normal = run(false);
+  const boosted = run(true);
+  assert.ok(boosted > normal + 10, `forward speed: ${normal} → ${boosted}`);
+});
+
 test('ground and roof landings, jump, wall collisions, and reset', () => {
   const { world, traversal: t, input, step, city } = setup({ spawn: [0, 5, 0] });
   step(90);
@@ -530,16 +569,46 @@ test('mantle climbs a supported roof with clearance and remains collision bound'
   assert.equal(run(false, true).started, false, 'narrow unsupported ledge blocks mantle');
 });
 
-test('looking down at a nearby roof selects a visible overhead anchor instead', () => {
+test('shallow downward aim can still select an overhead anchor when the crosshair misses', () => {
   const { world, city, traversal: t, input, step } = setup({ spawn: [0, 21.05, -20] });
-  const high = world.createCollider(RAPIER.ColliderDesc.cuboid(4, 20, 2).setTranslation(0, 20, -50));
+  const high = world.createCollider(RAPIER.ColliderDesc.cuboid(4, 20, 2).setTranslation(6, 20, -50));
   city.colliderBuildings.set(high.handle, {});
-  city.anchorPoints = [new THREE.Vector3(0, 40, -48)];
+  city.anchorPoints = [new THREE.Vector3(6, 40, -48)];
   input.pitch = -0.17;
   world.step();
   input.buttons.add(0);
   step();
   assert.ok(t.state.anchor && t.state.anchor.y > t.state.position.y + 1, `anchor ${t.state.anchor?.toArray()}`);
+});
+
+test('the live crosshair hooks a lower roof across the gap but ignores the roof underfoot', () => {
+  const { world, city, traversal: t, camera, input, step } = setup({ spawn: [0, 31.05, -4.5] });
+  try {
+    const support = world.createCollider(RAPIER.ColliderDesc.cuboid(6, 15, 5).setTranslation(0, 15, 0));
+    city.colliderBuildings.set(support.handle, { id: 'support' });
+    camera.userData.followActive = true;
+    camera.position.set(0, 33, -2);
+    world.step();
+
+    input.pitch = -0.85;
+    step();
+    assert.ok(t.state.grounded);
+    assert.equal(t.state.candidateAnchor, null);
+
+    input.pitch = Math.atan2(-13, 18);
+    input.buttons.add(0);
+    step();
+    assert.ok(t.state.anchor?.distanceTo(new THREE.Vector3(0, 20, -20)) < 0.05);
+    step(10);
+    assert.ok(t.state.position.z < -5.5 && t.state.position.y < 31.05, `pulled forward off the roof: ${t.state.position.toArray()}`);
+
+    input.buttons.clear();
+    step();
+    world.createCollider(RAPIER.ColliderDesc.cuboid(3, 3, 1).setTranslation(0, 26, -11));
+    world.step();
+    step();
+    assert.equal(t.state.candidateAnchor, null, 'an obstruction blocks the downward cast');
+  } finally { world.free(); }
 });
 
 test('street-level attachment ignores kiosks too low to support a swing',()=>{

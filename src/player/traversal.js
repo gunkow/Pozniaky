@@ -48,7 +48,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     grabbed: false, patrolLegSide: 0, grabDragVel: null, grabStruggle: 0, grabStruggleDir: null, grabTetherPull: 0, grabTetherMaxRope: 0, grabTetherEffort: 0,
     actions: {
       wallClimb: false, wallClimbing: false, wallRun: false, wallJump: false,
-      mantle: false, tether: false, pull: false, fish: false,
+      mantle: false, tether: false, tetherBurst: false, fish: false,
     },
   };
   const FALL_DURATION = 0.95;
@@ -61,6 +61,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
   let attachedCollider = null;
   const attachedNormal = new THREE.Vector3();
   let orbiting = false, orbitSign = 1;
+  let tetherBurst = null;
   let regrabDelay = 0, sweepBlockedRope = false;
   let jumpHeld = false, giantJump = false;
   let previousVertical = 0, previousHorizX = 0, previousHorizZ = 0;
@@ -201,14 +202,19 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     }
     return null;
   };
-  const findCandidate = p => {
+  const findCandidate = (p, support, belowOnly) => {
     const s = state.scale || 1;
     const reach = currentReach();
     const look = lookDirection();
     const minHeight = Math.max(5.5, p.y + 0.6 * s);
+    const followActive = camera?.userData?.followActive;
+    const canHitBelow = (point, hit) => look.y < 0 && point.y < p.y &&
+      (point.y > 5.5 || point.y < p.y - curHeight) &&
+      Math.hypot(point.x - p.x, point.z - p.z) > 3 * s &&
+      (!support || city.colliderBuildings.get(hit.collider.handle) !== city.colliderBuildings.get(support.handle));
 
     // 1. Exact crosshair target along the live follow camera ray when reachable from player.
-    if (camera?.userData?.followActive) {
+    if (followActive) {
       const camPos = camera.position;
       const camHit = raycast(camPos, look, reach + 35 * s);
       if (isGrappleTarget(camHit)) {
@@ -217,7 +223,9 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
         const playerToHit = hitPt.clone().sub(p);
         const dist = playerToHit.length();
         const ahead = camHit.timeOfImpact > p.clone().sub(camPos).dot(look) + 0.5;
-        if (ahead && dist > 3 * s && dist <= reach && hitPt.y > (tramCar ? 4.5 : minHeight)) {
+        const eligible = tramCar ? !belowOnly && hitPt.y > 4.5 :
+          (!belowOnly && hitPt.y > minHeight) || canHitBelow(hitPt, camHit);
+        if (eligible && ahead && dist > 3 * s && dist <= reach) {
           const dir = playerToHit.clone().multiplyScalar(1 / dist);
           const los = raycast(p, dir, dist + 0.15);
           if (!los || (tramCar && tramCarHit(los)) || (city.colliderBuildings.get(los.collider.handle) === city.colliderBuildings.get(camHit.collider.handle) && Math.abs(los.timeOfImpact - dist) < 0.85)) {
@@ -228,13 +236,16 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     }
 
     // 2. Direct ray from player center along aim vector.
+    if (belowOnly && followActive) return null;
     const direct = raycast(p, look, reach);
     if (isGrappleTarget(direct) && direct.timeOfImpact > 3 * s) {
       const tramCar = tramCarHit(direct);
-      const hitY = p.y + look.y * direct.timeOfImpact;
-      if (tramCar ? tramCar.anchor.y > 4.5 : hitY > minHeight) {
+      const hitPt = tramCar ? tramCar.anchor.clone() : p.clone().addScaledVector(look, direct.timeOfImpact);
+      const eligible = tramCar ? !belowOnly && hitPt.y > 4.5 :
+        (!belowOnly && hitPt.y > minHeight) || (!followActive && canHitBelow(hitPt, direct));
+      if (eligible) {
         return {
-          point: tramCar ? tramCar.anchor.clone() : p.clone().addScaledVector(look, direct.timeOfImpact),
+          point: hitPt,
           collider: direct.collider,
           normal: tramCar ? { x: 0, y: 1, z: 0 } : direct.normal,
         };
@@ -242,6 +253,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     }
 
     // 3. Fallback when crosshair misses or exceeds reach: pick the nearest reachable anchor in look direction (or anywhere nearby when grabbed).
+    if (belowOnly || (look.y < -0.35 && !state.grabbed && !state.patrolLegSide)) return null;
     const searchAnchors = (minAlignment) => {
       let best = null, bestScore = -Infinity;
       if (city.skyTram?.group.visible) {
@@ -298,7 +310,10 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     state.ropeLength = 0;
     attachedCollider = null;
     orbiting = false;
+    tetherBurst = null;
   };
+  const canTetherBurst = () => !!state.anchor && !state.grabbed && tetherBurst === null &&
+    city.colliderBuildings.has(attachedCollider) && state.ropeLength > 8 * state.scale;
   const ropeClear = p => {
     if (getTramCar(attachedCollider)) {
       if (!city.skyTram.group.visible) return false;
@@ -688,7 +703,8 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     }
     const p = position();
     const v = new THREE.Vector3().copy(body.linvel());
-    const grounded = isGrounded(groundHit(p), v.y);
+    const support = groundHit(p);
+    const grounded = isGrounded(support, v.y);
     state.grounded = grounded;
     if (state.milking) {
       const { stand, heading } = state.milking;
@@ -709,7 +725,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     const droneCast = !!(state.droneLine || state.droneAimNear || state.droneCastHeld);
     const fishingBlocked = !!(droneCast || state.anchor || wallClimb || state.grabbed || knockbackActive || fallTimer > 0);
     const rawFishCand = !fishingBlocked ? findFishingCandidate(p) : null;
-    const candidate = droneCast || fishingPhase !== 'idle' || rawFishCand ? null : findCandidate(p);
+    const candidate = droneCast || fishingPhase !== 'idle' ? null : findCandidate(p, grounded ? support.collider : null, !!rawFishCand);
     state.candidateAnchor = candidate?.point.clone() ?? null;
     const holding = input.buttons.has(0);
     const lmbJustPressed = holding && !wasHoldingLmb;
@@ -732,7 +748,8 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       }
     }
     if (state.anchor && !ropeClear(p)) { detach(); regrabDelay = 0.2; }
-    if (state.anchor && grounded && (!state.grabbed || (state.grabTetherPull ?? 1) >= 0)) {
+    if (state.anchor && grounded && (state.anchor.y > p.y || getTramCar(attachedCollider)) &&
+        (!state.grabbed || (state.grabTetherPull ?? 1) >= 0)) {
       v.y = Math.max(v.y, (state.grabbed ? 4.2 : 8.5) * jumpScale);
       state.grounded = false;
     }
@@ -962,7 +979,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       climbCooldown = 0.25;
       if (Math.hypot(v.x, v.z) > 0.5) state.heading = Math.atan2(v.x, v.z);
       state.mode = 'air';
-    } else if (!state.grabbed && (wallClimb || ((!state.anchor || (!grounded && hadAnchor)) && !mantle && !knockbackActive && fallTimer === 0 && jump && !jumpHeldBefore && climbCooldown === 0 && !wallJumpFromRun && (!grounded || moving)))) {
+    } else if (!state.grabbed && (wallClimb || ((!state.anchor || hadAnchor) && !mantle && !knockbackActive && fallTimer === 0 && jump && !jumpHeldBefore && climbCooldown === 0 && !wallJumpFromRun && (!grounded || moving)))) {
       const probeRange = curRadius + 0.65 * s;
       if (wallClimb) {
         const into = climbNormal.clone().negate();
@@ -1186,8 +1203,9 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       const distance = toward.length();
       if (distance > 1e-4) toward.multiplyScalar(1 / distance);
       else toward.set(0, 1, 0);
-      if (spaceHeld || state.grabbed) orbiting = false;
-      if (!state.grabbed && !orbiting && !spaceHeld && moving && distance < 14 * s) {
+      if (forwardHeld && jump && !jumpHeldBefore && canTetherBurst()) tetherBurst = 0.24;
+      if (spaceHeld || state.grabbed || tetherBurst > 0) orbiting = false;
+      else if (!orbiting && moving && distance < 14 * s) {
         orbiting = true;
         orbitSign = input.keys.has('KeyA') || input.keys.has('KeyS') ? -1 : 1;
         state.ropeLength = Math.max(10 * s, state.ropeLength);
@@ -1197,7 +1215,9 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       const reelSpeed = moveScale * (state.grabbed
         ? 7.6
         : state.ropeLength > 8 * s ? 18 : THREE.MathUtils.lerp(6, 18, Math.max(0, (state.ropeLength - minRope) / (8 * s - minRope))));
-      state.ropeLength = Math.max(minRope, state.ropeLength - reelSpeed * dt);
+      const burstStep = state.grabbed ? 0 : Math.min(dt, tetherBurst ?? 0);
+      if (tetherBurst > 0) tetherBurst = Math.max(0, tetherBurst - dt);
+      state.ropeLength = Math.max(minRope, state.ropeLength - reelSpeed * dt - 18 * moveScale * burstStep);
       if (onTram) {
         const { x, z } = city.skyTram.velocity;
         const blend = Math.min(1, dt * 3.2);
@@ -1479,7 +1499,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     const actions = state.actions;
     actions.tether = !state.anchor && !!state.candidateAnchor && knockbackTimer === 0 && fallTimer === 0;
     actions.fish = !state.anchor && !candidate && (!!state.fishingCandidate || !!state.fishingAnchor) && knockbackTimer === 0 && fallTimer === 0;
-    actions.pull = false;
+    actions.tetherBurst = canTetherBurst();
     actions.wallClimbing = wallClimb;
     actions.wallJump = !wallClimb && !!wallNormal && state.mode === 'wallrun';
     actions.mantle = false;
@@ -1829,7 +1849,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
     state.actions.wallJump = !wallClimb && !!wallNormal && state.mode === 'wallrun';
     state.actions.tether = !state.anchor && !!state.candidateAnchor && knockbackTimer === 0 && fallTimer === 0;
     state.actions.fish = !state.anchor && !state.candidateAnchor && (!!state.fishingCandidate || !!state.fishingAnchor) && knockbackTimer === 0 && fallTimer === 0;
-    state.actions.pull = false;
+    state.actions.tetherBurst = canTetherBurst();
     wasSwimming = state.mode === 'swim';
   }
 

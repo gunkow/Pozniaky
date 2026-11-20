@@ -155,6 +155,9 @@ export function actionHints(state, interaction = '', character = 'hero', defense
     if (actions?.tether) items.push({ id: 'grab-tether', key: 'ЛКМ', label: tetherLabel, featured: true });
     items.push({ id: 'grab-struggle', key: 'WASD + Space', label: 'Рвонути — розштовхати патруль', featured: !actions?.tether });
   }
+  if (actions?.tetherBurst && !actions.wallClimb) {
+    items.push({ id: 'tether-burst', key: 'W + Space', label: 'Рвонути до зачепу', featured: true });
+  }
   if (actions?.tether && (!state?.grounded || actions?.wallClimbing) && !grabbed) {
     const tetherLabel = character === 'boxer' ? 'Зачепитись бинтом' : character === 'lera' ? 'Закинути ліску' : 'Зачепитись косою';
     items.push({ id: 'tether', key: 'ЛКМ', label: tetherLabel, featured: false });
