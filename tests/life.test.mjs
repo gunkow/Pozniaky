@@ -410,3 +410,56 @@ test('passing through pigeons scatters them and converges into a 10-second spinn
   }
 });
 
+test('a new patrol places its own flock on the escape side and lets it finish the torus before leaving', t => {
+  const scene = new THREE.Scene();
+  const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
+  world.createCollider(RAPIER.ColliderDesc.cuboid(250, .2, 250).setTranslation(0, -.2, 0));
+  const state = { position: new THREE.Vector3(0, 1.05, 12), scale: 1 };
+  const city = {
+    spawn: state.position.clone(),
+    roads: [{ width: 7, points: [[-200, 0], [200, 0]] }],
+    paths: [{ points: [[-50, -15], [50, -15]] }],
+  };
+  const life = createLife({ scene, city, world, RAPIER });
+  t.after(() => { life.dispose(); world.free(); });
+  world.step();
+  const marker = life.places.find(p => p.label === 'Бабуся з голубами');
+  const grandma = scene.getObjectByName('Grandma with pigeons');
+  const bodies = scene.getObjectByName('Pigeon bodies');
+  const homeCount = bodies.count;
+  const patrol = { phase: 'watch', van: new THREE.Vector3(-27, 0, 12) };
+  assert.ok(homeCount > 0 && !grandma.visible && marker.point === null);
+
+  life.syncPatrol(patrol, state);
+  assert.ok(marker.point && grandma.visible);
+  const [x, z] = marker.point;
+  assert.ok(x > 0 && Math.abs(z) > 7.3, 'escape side of the player, clear of the road');
+  assert.ok(Math.hypot(x + 27, z - 12) >= 34, 'away from the van');
+  state.position.set(x, 1.05, z);
+  assert.match(life.getInteraction(state), /зерна/);
+  assert.ok(life.interact(state));
+  for (let i = 0; i < 15; i++) life.update(.1, state);
+  assert.equal(state.pigeonTorus, 1);
+  assert.equal(bodies.count, homeCount + 14);
+  const matrix = new THREE.Matrix4();
+  bodies.getMatrixAt(0, matrix);
+  assert.ok(new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(state.position) > 10, 'home flock stays home');
+  bodies.getMatrixAt(homeCount, matrix);
+  assert.ok(new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(state.position) < 3, 'patrol flock circles the player');
+
+  patrol.phase = 'off';
+  life.syncPatrol(patrol, state);
+  assert.ok(grandma.visible && marker.point);
+  for (let i = 0; i < 120; i++) life.update(.1, state);
+  life.syncPatrol(patrol, state);
+  assert.equal(state.pigeonTorus, 0);
+  assert.ok(!grandma.visible && marker.point === null);
+  assert.equal(bodies.count, homeCount);
+
+  state.position.set(100, 1.05, 12);
+  patrol.van.x = 73;
+  patrol.phase = 'watch';
+  life.syncPatrol(patrol, state);
+  assert.ok(marker.point?.[0] > 100, 'another patrol gets a flock in its own area');
+});
+

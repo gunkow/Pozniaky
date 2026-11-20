@@ -643,7 +643,9 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       drawPath(building.footprint, true); ctx.fill();
     }
     for (const place of places) {
+      if (!place.point) continue;
       const [x,z]=place.point;
+      const patrolPigeons = place.kind === 'patrol-pigeons';
       if (place.kind==='locker') {
         const r=9;
         ctx.fillStyle='#eb1f27'; ctx.strokeStyle='#ffffff'; ctx.lineWidth=2.5;
@@ -651,11 +653,16 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         ctx.moveTo(x,z-r); ctx.lineTo(x+r,z); ctx.lineTo(x,z+r); ctx.lineTo(x-r,z); ctx.closePath();
         ctx.stroke(); ctx.fill();
       } else {
-        ctx.fillStyle=place.kind==='pigeons' ? '#b77b35' : place.kind==='deer' ? '#a96b3d' : place.kind==='tram' ? '#2b9876' : '#715d88';
+        ctx.fillStyle=patrolPigeons ? '#824e72' : place.kind==='pigeons' ? '#b77b35' : place.kind==='deer' ? '#a96b3d' : place.kind==='tram' ? '#2b9876' : '#715d88';
         ctx.strokeStyle='#fff8e1'; ctx.lineWidth=3;
-        ctx.beginPath();ctx.arc(x,z,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.beginPath();ctx.arc(x,z,patrolPigeons?10:7,0,Math.PI*2);ctx.fill();ctx.stroke();
       }
-      ctx.fillStyle=night ? '#d8e6ed' : '#244353';ctx.font='bold 14px sans-serif';ctx.textAlign='left';
+      ctx.fillStyle=night ? '#d8e6ed' : '#244353';ctx.font=patrolPigeons?'bold 18px sans-serif':'bold 14px sans-serif';ctx.textAlign='left';
+      if (patrolPigeons) {
+        ctx.strokeStyle=night?'#111f2a':'#fff8e1';
+        ctx.lineWidth=4;
+        ctx.strokeText(place.label,x+12,z+5);
+      }
       ctx.fillText(place.label,x+12,z+5);
     }
     if (defense) {

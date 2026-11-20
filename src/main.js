@@ -204,6 +204,7 @@ function physicsStep(dt) {
   if (!patrol.step(dt, player, defense.daytime)) player.update(dt);
   player.state.patrolPhase = patrol.state.phase;
   world.step(); city?.destructibles?.step?.(dt); player.afterStep(dt); life.afterStep(dt,player);
+  life.syncPatrol(patrol.state, player.state);
   const patrolHits = patrol.checkVehicleImpacts?.(life.vehicleSweeps?.());
   if (patrolHits?.length) life.applyVehicleImpacts?.(patrolHits);
 }

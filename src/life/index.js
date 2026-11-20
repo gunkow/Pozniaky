@@ -24,6 +24,7 @@ const EDGE_REBALANCE_RADIUS = 175;
 const MIN_PLAYER_DIST = 28;
 const MIN_PED_GAP = 14;
 const EMPTY_SECTOR_GAP = 55;
+const FLOCK_SIZE = 14;
 
 export function createLife({scene, city, world, RAPIER, input = null, onMessage = () => {}}) {
   const physics=!!(world&&RAPIER);
@@ -120,27 +121,38 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
     for(const r of [...closePool,...widePool]) addInitialPedestrian(r, 10);
     for(const r of walking) addInitialPedestrian(r, 0);
   }
-  // Flock and feeder use a clear patch near a real pedestrian route, including space for the birds.
+  const offRoad=(p)=>(city.roads||[]).every(road=>road.points.every((a,i)=>
+    i===0 || segmentDistance(p,road.points[i-1],a)>(road.width||7)/2+3.8));
+  // Leave room for the whole flock beside the path.
   let feeder=null;
   for(const route of walking) {
     for(const t of [.5,.25,.75]) for(const side of [-1,1]) {
       const p=sampleSegment(route.a,route.b,t,side*2.8);
-      if(p && groundClear(p,localObstacles,4.3) && (city.roads||[]).every(road=>road.points.every((a,i)=>i===0 || segmentDistance(p,road.points[i-1],a)>(road.width||7)/2+3.8))) {feeder=p; break;}
+      if(p && groundClear(p,localObstacles,4.3) && offRoad(p)) {feeder=p; break;}
     }
     if(feeder) break;
   }
-  const birds=[];
-  if(feeder) for(let i=0;i<14;i++) {
-    const angle=i*2.399, radius=.8+Math.sqrt(i)*.7;
-    const x=feeder[0]+Math.cos(angle)*radius,z=feeder[1]+Math.sin(angle)*radius;
-    if(groundClear([x,z],localObstacles,.4)) birds.push({x,z,phase:random()*6.28,angle:random()*6.28, flight:0});
+  function flockBirds([cx,cz]) {
+    return Array.from({length:FLOCK_SIZE},(_,i)=>{
+      const angle=i*2.399, radius=.8+Math.sqrt(i)*.7;
+      return {x:cx+Math.cos(angle)*radius,z:cz+Math.sin(angle)*radius,phase:random()*6.28,angle:random()*6.28,flight:0};
+    });
   }
+  const homeFlock={point:feeder,birds:feeder?flockBirds(feeder):[],grain:0};
+  const patrolFlock={point:null,birds:[],grain:0};
+  const flocks=[homeFlock,patrolFlock];
+  const patrolPlace={kind:'patrol-pigeons',label:'Бабуся з голубами',point:null};
   const people=createPeople({group,pedestrians,obstacles,waterAreas:city.waterAreas||[],splashes:city.splashes||null,world,RAPIER});
   const parkedCars=createParkedCars({group,scene,city,world,RAPIER,input,onMessage});
   const drivers=createDrivers({scene,obstacles,waterAreas:city.waterAreas||[],splashes:city.splashes||null,world,RAPIER});
   const deer=createDeer({group,city,world,RAPIER,onMessage});
-  const grainMesh=batch(sphere,mat('#d5b96f'),birds.length*2,'Scattered grain');
-  const birdBody=batch(sphere,grey,birds.length,'Pigeon bodies'), birdHead=batch(sphere,grey,birds.length,'Pigeon heads'), birdWings=batch(sphere,wing,birds.length*2,'Pigeon wings'), birdTail=batch(cone,wing,birds.length,'Pigeon tails'), birdBeak=batch(cone,dark,birds.length,'Pigeon beaks');
+  const birdCapacity=homeFlock.birds.length+FLOCK_SIZE;
+  const grainMesh=batch(sphere,mat('#d5b96f'),birdCapacity*2,'Scattered grain');
+  const birdBody=batch(sphere,grey,birdCapacity,'Pigeon bodies'), birdHead=batch(sphere,grey,birdCapacity,'Pigeon heads'), birdWings=batch(sphere,wing,birdCapacity*2,'Pigeon wings'), birdTail=batch(cone,wing,birdCapacity,'Pigeon tails'), birdBeak=batch(cone,dark,birdCapacity,'Pigeon beaks');
+  function setBirdCount(count) {
+    birdBody.count=birdHead.count=birdBeak.count=birdTail.count=count;
+    birdWings.count=grainMesh.count=count*2;
+  }
   const parcelLockers=city.parcelLockers||[];
   const cellGlowMat=new THREE.MeshStandardMaterial({color:'#ffae24',emissive:'#ff7b00',emissiveIntensity:0.95,roughness:0.35});
   materials.push(cellGlowMat);
@@ -214,7 +226,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   }
   const TORUS_SCATTER=0.75, TORUS_CONVERGE=0.55, TORUS_HOLD=10.0, TORUS_RETURN=1.1;
   const TORUS_TOTAL=TORUS_SCATTER+TORUS_CONVERGE+TORUS_HOLD+TORUS_RETURN;
-  let torusElapsed=0, torusSpin=0, torusCooldown=0;
+  let torusElapsed=0, torusCooldown=0, torusFlock=null;
   const upAxis=new THREE.Vector3(0,1,0);
   const cars=[];
   for(const route of roadRoutes) {
@@ -288,25 +300,93 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
     put(signalRed,i,lx,2.77,lz,.14,.14,.09,angle); put(signalGreen,i,lx,2.34,lz,.14,.14,.09,angle);
   });
   [signalPosts,signalHousings,signalRed,signalGreen].forEach(finish);
-  const feederGroup=new THREE.Group(); feederGroup.name='Pigeon feeder'; group.add(feederGroup);
   function part(parent,geo,material,pos,scale,rot=0) { const m=new THREE.Mesh(geo,material); m.position.set(...pos);m.scale.set(...scale);m.rotation.y=rot; m.castShadow=true;parent.add(m);return m; }
-  let feedingArm=null;
-  if(feeder) {
-    feederGroup.position.set(feeder[0],0,feeder[1]);
-    part(feederGroup,limb,clothing[1],[0,1.17,0],[.31,.7,.2]); part(feederGroup,sphere,skin,[0,1.66,0],[.16,.2,.15]);
-    part(feederGroup,sphere,white,[0,1.81,-.04],[.17,.09,.15]);
+  function buildFeeder(flock, roadside=false) {
+    const feederGroup=new THREE.Group();
+    feederGroup.name=roadside?'Grandma with pigeons':'Pigeon feeder';
+    group.add(feederGroup);
+    flock.group=feederGroup;
+    const shirt=clothing[roadside?4:1];
+    part(feederGroup,limb,shirt,[0,1.17,0],[.31,.7,.2]); part(feederGroup,sphere,skin,[0,1.66,0],[.16,.2,.15]);
+    if(roadside) {
+      part(feederGroup,sphere,clothing[1],[0,1.69,-.07],[.174,.218,.155]);
+      part(feederGroup,sphere,clothing[1],[0,1.52,.12],[.085,.069,.068]);
+      part(feederGroup,limb,shirt,[0,.62,0],[.31,.63,.24]);
+    } else part(feederGroup,sphere,white,[0,1.81,-.04],[.17,.09,.15]);
     for(const s of [-1,1]) {
       part(feederGroup,limb,dark,[s*.12,.46,0],[.1,.82,.1]);
       part(feederGroup,sphere,dark,[s*.12,.07,.055],[.1,.07,.16]);
       part(feederGroup,sphere,dark,[s*.055,1.68,.14],[.018,.022,.014]);
     }
-    const bagArm=part(feederGroup,limb,clothing[1],[-.29,1.14,.02],[.075,.5,.075]); bagArm.rotation.z=-.16;
+    const bagArm=part(feederGroup,limb,shirt,[-.29,1.14,.02],[.075,.5,.075]); bagArm.rotation.z=-.16;
     part(feederGroup,sphere,skin,[-.33,.87,.04],[.065,.075,.065]);
     part(feederGroup,box,white,[-.36,.68,.08],[.26,.32,.14]);
     part(feederGroup,box,dark,[-.36,.86,.08],[.14,.035,.04]);
-    feedingArm=new THREE.Group(); feedingArm.position.set(.25,1.42,.02); feederGroup.add(feedingArm);
-    const sleeve=part(feedingArm,limb,clothing[1],[.08,-.2,.12],[.075,.46,.075]); sleeve.rotation.set(-.5,0,.35);
+    const feedingArm=new THREE.Group(); feedingArm.position.set(.25,1.42,.02); feederGroup.add(feedingArm);
+    flock.arm=feedingArm;
+    const sleeve=part(feedingArm,limb,shirt,[.08,-.2,.12],[.075,.46,.075]); sleeve.rotation.set(-.5,0,.35);
     part(feedingArm,sphere,skin,[.16,-.39,.23],[.075,.07,.08]);
+  }
+  if(feeder) {
+    buildFeeder(homeFlock);
+    homeFlock.group.position.set(feeder[0],0,feeder[1]);
+  }
+  buildFeeder(patrolFlock,true);
+  patrolFlock.group.visible=false;
+  const flockSpace=physics?new RAPIER.Cylinder(.9,4.3):null;
+  const flockApproach=physics?new RAPIER.Ball(.45):null;
+  const fixedOnly=physics?RAPIER.QueryFilterFlags.ONLY_FIXED|RAPIER.QueryFilterFlags.EXCLUDE_SENSORS:0;
+  const flockCenter=new THREE.Vector3(), flockDirection=new THREE.Vector3(), upright=new THREE.Quaternion();
+  let patrolSite=null;
+
+  function findPatrolFlock(van,player) {
+    const away=Math.atan2(player.z-van.z,player.x-van.x);
+    const first=Math.floor(Math.random()*16), jitter=Math.random();
+    let fallback=null, bestGap=12;
+    for(const radius of [14,19,24,29,34]) for(let i=0;i<16;i++) {
+      const angle=away+(((i+first)%16+jitter)/16-.5)*Math.PI;
+      const x=player.x+Math.cos(angle)*radius, z=player.z+Math.sin(angle)*radius;
+      const distance=Math.hypot(x-van.x,z-van.z);
+      const homeGap=feeder?Math.hypot(x-feeder[0],z-feeder[1]):Infinity;
+      if(distance<34 || distance>72 || homeGap<=bestGap) continue;
+      const point=[x,z];
+      if(!groundClear(point,obstacles,4.3) || !offRoad(point)) continue;
+      // shortcut: check a straight escape path. Try walking detours if dense blocks need more coverage.
+      if(physics && (world.intersectionWithShape(flockCenter.set(x,1,z),upright,flockSpace,fixedOnly) ||
+        world.castShape(flockCenter, upright, flockDirection.set(player.x-x,0,player.z-z),flockApproach,0,1,true,fixedOnly))) continue;
+      if(city.waterAreas?.length) {
+        const [dry]=safeSegments([player.x,player.z],point,0,city.waterAreas,.5);
+        if(!dry || Math.hypot(dry[1][0]-dry[0][0],dry[1][1]-dry[0][1])<radius-.01) continue;
+      }
+      if(homeGap>=20) return point;
+      bestGap=homeGap; fallback=point;
+    }
+    return fallback;
+  }
+
+  function setPatrolFlock(point,player) {
+    patrolFlock.point=patrolPlace.point=point;
+    patrolFlock.birds=point?flockBirds(point):[];
+    patrolFlock.grain=0;
+    patrolFlock.group.visible=!!point;
+    if(point) {
+      const [x,z]=point, yaw=Math.atan2(x-player.x,z-player.z);
+      patrolFlock.group.position.set(x+Math.sin(yaw)*1.8,0,z+Math.cos(yaw)*1.8);
+      patrolFlock.group.rotation.y=yaw+Math.PI;
+    } else setBirdCount(homeFlock.birds.length);
+  }
+
+  function syncPatrol(patrol, state) {
+    if(patrol.phase==='off') {
+      patrolSite=null;
+      if(patrolFlock.point && torusFlock!==patrolFlock) setPatrolFlock(null);
+      return;
+    }
+    const {x,z}=patrol.van, player=state.position;
+    if(torusFlock===patrolFlock || (patrolSite?.x===x && patrolSite.z===z &&
+      (patrolFlock.point || Math.hypot(player.x-patrolSite.playerX,player.z-patrolSite.playerZ)<12))) return;
+    patrolSite={x,z,playerX:player.x,playerZ:player.z};
+    setPatrolFlock(findPatrolFlock(patrol.van,player),player);
   }
   let balcony=null, benchCollider=null;
   const h12=(city.buildings||[]).find(b=>b.id==='way/336648844' && b.footprint?.length>16);
@@ -413,7 +493,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   }
 
   const lines=['Ой, а я думала, то знову пакет полетів!', 'Ви там обережно, білизна ще мокра!', 'Таксі дорожчає, а люди знаходять вихід.', 'Передавайте голубам: борг за насіння записаний!'];
-  let cooldown=0,lastClose=false,grain=0,time=0,physicsTime=0;
+  let cooldown=0,lastClose=false,time=0,physicsTime=0;
   let combinedSweeps=[];
 
   function stepTraffic(dt, state, syncPhysics, clockTime) {
@@ -564,7 +644,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   }
 
   function update(dt,state,elapsed) {
-    dt=Math.max(0,Math.min(Number.isFinite(dt)?dt:0,.1)); time=Number.isFinite(elapsed)?elapsed:time+dt; cooldown=Math.max(0,cooldown-dt); grain=Math.max(0,grain-dt);
+    dt=Math.max(0,Math.min(Number.isFinite(dt)?dt:0,.1)); time=Number.isFinite(elapsed)?elapsed:time+dt; cooldown=Math.max(0,cooldown-dt);
     physicsTime=time;
     const player=state?.position;
     if(grandma && player) {
@@ -574,7 +654,6 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
       lastClose=close; grandma.rotation.z=(close?(balcony.inPorch?.06:.12):.02)*Math.sin(time*(close?4:1.5));
       wavingArm.rotation.z=close?.45*Math.sin(time*5):-.35;
     }
-    if(feedingArm) feedingArm.rotation.x=grain>0?-.45+.35*Math.sin(time*5):.12*Math.sin(time*1.5);
     streamPedestrians(dt,state);
     people.update(dt,state);
     parkedCars.update(dt,state,time);
@@ -600,80 +679,87 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
     finish(lockerCellMesh);
     finish(lockerBeamMesh);
     torusCooldown=Math.max(0,torusCooldown-dt);
-    if(feeder && birds.length && player && torusElapsed<=0 && torusCooldown<=0) {
-      const flockDist=Math.hypot(player.x-feeder[0],player.z-feeder[1]);
-      if(flockDist<3.4 && player.y>=0 && player.y<=4.2) {
-        torusElapsed=0.001;
-        torusSpin=0;
-      }
+    if(player && player.y>=0 && player.y<=4.2 && !torusFlock && torusCooldown<=0) {
+      torusFlock=flocks.find(({point})=>point && Math.hypot(player.x-point[0],player.z-point[1])<3.4) || null;
+      if(torusFlock) torusElapsed=0.001;
     }
     if(torusElapsed>0) {
       torusElapsed+=dt;
-      torusSpin+=dt;
       if(torusElapsed>=TORUS_TOTAL) {
         torusElapsed=0;
+        torusFlock=null;
         torusCooldown=1.5;
       }
     }
     const inTorusHold=torusElapsed>TORUS_SCATTER+TORUS_CONVERGE && torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE+TORUS_HOLD;
     if(state) state.pigeonTorus=inTorusHold?1:0;
-    birds.forEach((b,i)=>{
-      let x,y,z,angle,flying;
-      if(torusElapsed>0) {
-        b.flight=0;
-        flying=true;
-        const radial=Math.atan2(b.z-feeder[1],b.x-feeder[0]);
-        const scT=Math.min(1,torusElapsed/TORUS_SCATTER);
-        const easeSc=1-(1-scT)*(1-scT);
-        const sx=b.x+Math.cos(radial)*(4.4*easeSc);
-        const sz=b.z+Math.sin(radial)*(4.4*easeSc);
-        const sy=0.24+2.35*easeSc+Math.sin(b.phase+time*8)*0.14;
-        const pScale=state?.scale||1;
-        const cx=player?player.x:feeder[0], cy=(player?player.y:1.05)+0.95*pScale, cz=player?player.z:feeder[1];
-        const majorR=1.65*pScale, minorR=0.30*pScale;
-        const theta=(i/birds.length)*Math.PI*2+torusSpin*3.6;
-        const phi=(i*3/birds.length)*Math.PI*2+torusSpin*8.2;
-        const ringR=majorR+minorR*Math.cos(phi);
-        const tx=cx+Math.cos(theta)*ringR, tz=cz+Math.sin(theta)*ringR, ty=cy+minorR*Math.sin(phi);
-        const tAngle=Math.atan2(-Math.sin(theta),Math.cos(theta));
-        if(torusElapsed<=TORUS_SCATTER) {
-          x=sx; y=sy; z=sz; angle=radial;
-        } else if(torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE) {
-          const u=(torusElapsed-TORUS_SCATTER)/TORUS_CONVERGE;
-          const k=u*u*(3-2*u);
-          x=sx+(tx-sx)*k; y=sy+(ty-sy)*k; z=sz+(tz-sz)*k;
-          angle=radial+Math.atan2(Math.sin(tAngle-radial),Math.cos(tAngle-radial))*k;
-        } else if(torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE+TORUS_HOLD) {
-          x=tx; y=ty; z=tz; angle=tAngle;
-        } else {
-          const u=Math.min(1,(torusElapsed-TORUS_SCATTER-TORUS_CONVERGE-TORUS_HOLD)/TORUS_RETURN);
-          const k=u*u*(3-2*u);
-          x=tx+(b.x-tx)*k; y=ty+(0.24-ty)*k; z=tz+(b.z-tz)*k;
-          angle=Math.atan2(b.x-tx,b.z-tz);
-        }
-      } else {
-        const distance=player?Math.hypot(player.x-b.x,player.z-b.z,player.y-1.05):999;
-        let scared=distance<(honking?11:driving?7:5);
-        if(!scared && activeSweeps.length) {
-          for(const sw of activeSweeps) {
-            if(Math.hypot(sw.pos.x-b.x,sw.pos.z-b.z)<7) {scared=true; break;}
+    let birdCount=0;
+    for(const flock of flocks) {
+      if(!flock.point) continue;
+      const {birds,arm}=flock, [fx,fz]=flock.point;
+      flock.grain=Math.max(0,flock.grain-dt);
+      arm.rotation.x=flock.grain>0?-.45+.35*Math.sin(time*5):.12*Math.sin(time*1.5);
+      birds.forEach((b,i)=>{
+        let x,y,z,angle,flying;
+        if(torusFlock===flock) {
+          b.flight=0;
+          flying=true;
+          const radial=Math.atan2(b.z-fz,b.x-fx);
+          const scT=Math.min(1,torusElapsed/TORUS_SCATTER);
+          const easeSc=1-(1-scT)*(1-scT);
+          const sx=b.x+Math.cos(radial)*(4.4*easeSc);
+          const sz=b.z+Math.sin(radial)*(4.4*easeSc);
+          const sy=0.24+2.35*easeSc+Math.sin(b.phase+time*8)*0.14;
+          const pScale=state?.scale||1;
+          const cx=player?player.x:fx, cy=(player?player.y:1.05)+0.95*pScale, cz=player?player.z:fz;
+          const majorR=1.65*pScale, minorR=0.30*pScale;
+          const theta=(i/birds.length)*Math.PI*2+(torusElapsed-.001)*3.6;
+          const phi=(i*3/birds.length)*Math.PI*2+(torusElapsed-.001)*8.2;
+          const ringR=majorR+minorR*Math.cos(phi);
+          const tx=cx+Math.cos(theta)*ringR, tz=cz+Math.sin(theta)*ringR, ty=cy+minorR*Math.sin(phi);
+          const tAngle=Math.atan2(-Math.sin(theta),Math.cos(theta));
+          if(torusElapsed<=TORUS_SCATTER) {
+            x=sx; y=sy; z=sz; angle=radial;
+          } else if(torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE) {
+            const u=(torusElapsed-TORUS_SCATTER)/TORUS_CONVERGE;
+            const k=u*u*(3-2*u);
+            x=sx+(tx-sx)*k; y=sy+(ty-sy)*k; z=sz+(tz-sz)*k;
+            angle=radial+Math.atan2(Math.sin(tAngle-radial),Math.cos(tAngle-radial))*k;
+          } else if(torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE+TORUS_HOLD) {
+            x=tx; y=ty; z=tz; angle=tAngle;
+          } else {
+            const u=Math.min(1,(torusElapsed-TORUS_SCATTER-TORUS_CONVERGE-TORUS_HOLD)/TORUS_RETURN);
+            const k=u*u*(3-2*u);
+            x=tx+(b.x-tx)*k; y=ty+(0.24-ty)*k; z=tz+(b.z-tz)*k;
+            angle=Math.atan2(b.x-tx,b.z-tz);
           }
+        } else {
+          const distance=player?Math.hypot(player.x-b.x,player.z-b.z,player.y-1.05):999;
+          let scared=distance<(honking?11:driving?7:5);
+          if(!scared && activeSweeps.length) {
+            for(const sw of activeSweeps) {
+              if(Math.hypot(sw.pos.x-b.x,sw.pos.z-b.z)<7) {scared=true; break;}
+            }
+          }
+          if(scared && b.flight<=0) b.flight=4+i*.09;
+          b.flight=Math.max(0,b.flight-dt); flying=b.flight>0;
+          const lift=flying?Math.min(1,(4.5-b.flight)*2,b.flight*1.5):0;
+          const radial=Math.atan2(b.z-fz,b.x-fx), scatter=lift*Math.max(0,3.8-Math.hypot(b.x-fx,b.z-fz));
+          x=b.x+Math.cos(radial)*scatter+Math.cos(b.angle)*Math.sin(time*.7+b.phase)*.12;
+          z=b.z+Math.sin(radial)*scatter+Math.sin(b.angle)*Math.sin(time*.7+b.phase)*.12;
+          y=.24+lift*2.2;
+          angle=flying?radial:b.angle+Math.sin(time*.7+b.phase)*.25;
         }
-        if(scared && b.flight<=0) b.flight=4+i*.09;
-        b.flight=Math.max(0,b.flight-dt); flying=b.flight>0;
-        const lift=flying?Math.min(1,(4.5-b.flight)*2,b.flight*1.5):0;
-        const radial=Math.atan2(b.z-feeder[1],b.x-feeder[0]), scatter=lift*Math.max(0,3.8-Math.hypot(b.x-feeder[0],b.z-feeder[1]));
-        x=b.x+Math.cos(radial)*scatter+Math.cos(b.angle)*Math.sin(time*.7+b.phase)*.12;
-        z=b.z+Math.sin(radial)*scatter+Math.sin(b.angle)*Math.sin(time*.7+b.phase)*.12;
-        y=.24+lift*2.2;
-        angle=flying?radial:b.angle+Math.sin(time*.7+b.phase)*.25;
-      }
-      for(let j=0;j<2;j++) put(grainMesh,i*2+j,b.x+j*.11,.06,b.z-j*.1,grain>0?.035:0,grain>0?.02:0,grain>0?.035:0);
-      const peck=!flying && Math.sin(time*3+b.phase)>0, sn=Math.sin(angle),cs=Math.cos(angle);
-      put(birdBody,i,x,y,z,.14,.13,.25,angle);put(birdHead,i,x+sn*.18,y+(peck?-.03:.13),z+cs*.18,.095,.095,.095,angle);put(birdBeak,i,x+sn*.27,y+(peck?-.05:.12),z+cs*.27,.035,.11,.035,angle,Math.PI/2);
-      put(birdTail,i,x-sn*.22,y-.015,z-cs*.22,.13,.24,.09,angle,-Math.PI/2);
-      for(let side=0;side<2;side++) {const sign=side?1:-1, flap=flying?Math.sin(time*15+b.phase)*.85:1.25, reach=flying?.27:.1, offset=.1+Math.cos(flap)*reach;put(birdWings,i*2+side,x+cs*sign*offset,y+Math.sin(flap)*reach,z-sn*sign*offset,flying?.3:.12,.035,.17,angle,0,sign*flap);}
-    });
+        const j=birdCount+i, grain=flock.grain>0;
+        for(let seed=0;seed<2;seed++) put(grainMesh,j*2+seed,b.x+seed*.11,.06,b.z-seed*.1,grain?.035:0,grain?.02:0,grain?.035:0);
+        const peck=!flying && Math.sin(time*3+b.phase)>0, sn=Math.sin(angle),cs=Math.cos(angle);
+        put(birdBody,j,x,y,z,.14,.13,.25,angle);put(birdHead,j,x+sn*.18,y+(peck?-.03:.13),z+cs*.18,.095,.095,.095,angle);put(birdBeak,j,x+sn*.27,y+(peck?-.05:.12),z+cs*.27,.035,.11,.035,angle,Math.PI/2);
+        put(birdTail,j,x-sn*.22,y-.015,z-cs*.22,.13,.24,.09,angle,-Math.PI/2);
+        for(let side=0;side<2;side++) {const sign=side?1:-1, flap=flying?Math.sin(time*15+b.phase)*.85:1.25, reach=flying?.27:.1, offset=.1+Math.cos(flap)*reach;put(birdWings,j*2+side,x+cs*sign*offset,y+Math.sin(flap)*reach,z-sn*sign*offset,flying?.3:.12,.035,.17,angle,0,sign*flap);}
+      });
+      birdCount+=birds.length;
+    }
+    setBirdCount(birdCount);
     [birdBody,birdHead,birdBeak,birdTail,birdWings,grainMesh].forEach(finish);
     const greenAxis=Math.floor(time/7)%2;
     signals.forEach((signal,i)=>{
@@ -751,6 +837,10 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
     return best;
   }
 
+  function nearbyFlock(p) {
+    return p && flocks.find(({point})=>point && Math.hypot(p.x-point[0],p.y-1.05,p.z-point[1])<3);
+  }
+
   function getInteraction(state) {
     if(state?.milking) return '';
     const carHint=parkedCars.getInteraction(state);
@@ -761,8 +851,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
     }
     const deerHint=deer.getInteraction(state);
     if(deerHint) return deerHint;
-    const p=state?.position;
-    return feeder && p && Math.hypot(p.x-feeder[0],p.y-1.05,p.z-feeder[1])<3 ? 'E — насипати зерна голубам' : '';
+    return nearbyFlock(state?.position) ? 'E — насипати зерна голубам' : '';
   }
 
   function interact(state) {
@@ -811,9 +900,9 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
       }
     }
     if(deer.interact(state)) return true;
-    const p=state?.position;
-    if(!(feeder && p && Math.hypot(p.x-feeder[0],p.y-1.05,p.z-feeder[1])<3)) return false;
-    grain=8; for(const b of birds) b.flight=0; onMessage('Голуби передають подяку. І просять добавки.');
+    const flock=nearbyFlock(state?.position);
+    if(!flock) return false;
+    flock.grain=8; for(const b of flock.birds) b.flight=0; onMessage('Голуби передають подяку. І просять добавки.');
     return true;
   }
 
@@ -927,10 +1016,14 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
 
   let playerHitCooldown=0, playerProxyShape=null, playerProxyScale=1, cachedSweepShape=null, cachedSweepDims='';
   const upQuatId=new THREE.Quaternion();
-  function resetPlayer() { playerHitCooldown=0; torusElapsed=0; torusCooldown=0; parkedCars.resetPlayer(); people.resetPlayer(); deer.resetPlayer(); }
+  function resetPlayer() {
+    playerHitCooldown=0; torusElapsed=0; torusCooldown=0; torusFlock=null;
+    patrolSite=null; setPatrolFlock(null);
+    parkedCars.resetPlayer(); people.resetPlayer(); deer.resetPlayer();
+  }
   function metrics() {
     const torusPhase=torusElapsed<=0?'idle':torusElapsed<=TORUS_SCATTER?'scatter':torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE?'converge':torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE+TORUS_HOLD?'torus':'return';
-    return {pedestrians:pedestrians.length,pigeons:birds.length,pigeonTorus:torusPhase==='torus',pigeonTorusPhase:torusPhase,lockers:parcelLockers.length,cars:cars.filter(c=>c.active).length,feeder:!!feeder,grandma:!!grandma,grain:grain>0,...deer.metrics(),...people.metrics(),...parkedCars.metrics(),...drivers.metrics()};
+    return {pedestrians:pedestrians.length,pigeons:homeFlock.birds.length+patrolFlock.birds.length,pigeonTorus:torusPhase==='torus',pigeonTorusPhase:torusPhase,lockers:parcelLockers.length,cars:cars.filter(c=>c.active).length,feeder:!!feeder,grandma:!!grandma,grain:flocks.some(flock=>flock.grain>0),...deer.metrics(),...people.metrics(),...parkedCars.metrics(),...drivers.metrics()};
   }
   function dispose() {if(benchCollider && world){world.removeCollider(benchCollider,true);benchCollider=null;}if(physics) for(const car of cars) removeTrafficBody(car);deer.dispose();drivers.dispose();parkedCars.dispose();group.removeFromParent();people.dispose();group.children.forEach(o=>{if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());lockerSignTex?.dispose();}
   update(0,{position:new THREE.Vector3(1e6,1e6,1e6)},0);
@@ -939,8 +1032,9 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   if(balcony) places.push({kind:'grandma',label:'Бабуся',point:balcony.mid});
   if(deer.place) places.push(deer.place);
   for(const lk of parcelLockers) places.push({kind:'locker',label:'Поштомат №12',point:[lk.x,lk.z]});
+  places.push(patrolPlace);
   return {
-    update,interact,getInteraction,metrics,dispose,places,beforeStep,afterStep,resetPlayer,
+    update,interact,getInteraction,metrics,dispose,places,beforeStep,afterStep,resetPlayer,syncPatrol,
     vehicleSweeps:()=>combinedSweeps,applyVehicleImpacts:parkedCars.applyImpacts,
     people:people.snapshot,parkedCars:parkedCars.snapshot,
     trafficCars:()=>cars.filter(c=>c.active).map(c=>({id:c.id,position:[c.x,0.63,c.z],yaw:c.angle,speed:c.lastSpeed,driver:c.driver})),
