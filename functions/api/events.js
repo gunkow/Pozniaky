@@ -10,6 +10,15 @@ const eventFields = {
   drone_destroyed: { source: value => ['gun', 'missile', 'fishing', 'giant', 'tram-whip', 'tram-chain'].includes(value) },
 };
 
+function deviceType(headers) {
+  const agent = headers.get('User-Agent') ?? '';
+  if (/iPad|Tablet|PlayBook/i.test(agent)) return 'tablet';
+  if (headers.get('Sec-CH-UA-Mobile') === '?1' || /Mobile|iPhone|iPod/i.test(agent)) return 'mobile';
+  if (/Android/i.test(agent)) return 'tablet';
+  if (/Windows NT|Macintosh|X11|Linux|CrOS/i.test(agent)) return 'desktop';
+  return 'unknown';
+}
+
 async function readEvent(request) {
   const reader = request.body?.getReader();
   if (!reader) return null;
@@ -43,9 +52,15 @@ export async function onRequest({ request, env }) {
     return new Response(null, { status: 400 });
   }
 
+  const isStart = name === 'game_started';
+  const country = isStart ? request.cf?.country : null;
   await env.POZ_DB.prepare(
-    'INSERT INTO events (session_id, name, character, active_seconds, wave, entry, source, shot_down) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    `INSERT INTO events (session_id, name, character, active_seconds, wave, entry, source, shot_down,
+      country, device_type, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(sessionId, name, event.character ?? null, event.active_seconds ?? null, event.wave ?? null,
-    event.entry ?? null, event.source ?? null, event.shot_down ?? null).run();
+    event.entry ?? null, event.source ?? null, event.shot_down ?? null,
+    country && country !== 'XX' && /^[A-Z]{2}$/.test(country) ? country : null,
+    isStart ? deviceType(request.headers) : null,
+    isStart ? request.headers.get('CF-Connecting-IP') : null).run();
   return new Response(null, { status: 204 });
 }
