@@ -1,8 +1,7 @@
-const CONSENT_KEY = 'poz-d1-consent';
 const REPORT_INTERVAL = 30_000;
 
-export function createAnalytics(available, isPlaying) {
-  let enabled = false, reportedStart = false, sessionId;
+export function createAnalytics(enabled, isPlaying) {
+  let reportedStart = false, sessionId;
   let startedAt = null, timer;
 
   function send(name, parameters) {
@@ -21,7 +20,7 @@ export function createAnalytics(available, isPlaying) {
   }
 
   function reportTime() {
-    if (startedAt === null || !enabled) return;
+    if (startedAt === null) return;
     const now = performance.now();
     const activeSeconds = Math.round(now - startedAt) / 1000;
     startedAt = now;
@@ -35,7 +34,8 @@ export function createAnalytics(available, isPlaying) {
   }
 
   function syncClock() {
-    if (!enabled || !isPlaying() || document.hidden) {
+    if (!enabled) return;
+    if (!isPlaying() || document.hidden) {
       stopClock();
     } else if (startedAt === null) {
       startedAt = performance.now();
@@ -43,26 +43,13 @@ export function createAnalytics(available, isPlaying) {
     }
   }
 
-  function setEnabled(allowed) {
-    if (!available || enabled === allowed) return;
-    enabled = allowed;
-    try { localStorage.setItem(CONSENT_KEY, allowed ? 'yes' : 'no'); } catch { /* Storage can be blocked. */ }
-    syncClock();
-  }
-
-  if (available) {
-    let priorConsent;
-    try { priorConsent = localStorage.getItem(CONSENT_KEY); } catch { /* Storage can be blocked. */ }
-    if (priorConsent === 'yes') setEnabled(true);
+  if (enabled) {
     document.addEventListener('visibilitychange', syncClock);
     window.addEventListener('pagehide', stopClock);
     window.addEventListener('pageshow', syncClock);
   }
 
   return {
-    available,
-    get enabled() { return enabled; },
-    setEnabled,
     syncClock,
     start(character) {
       syncClock();

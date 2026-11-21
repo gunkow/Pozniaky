@@ -124,7 +124,6 @@ const input = createInput(canvas, pause);
 const hud = createHUD(host, {
   onStart: start, onReset: reset, onQuality: setQuality, onVolume: sound.volume,
   onCharacter: setCharacter,
-  analyticsConsent: analytics.available ? { enabled: analytics.enabled, update: analytics.setEnabled } : undefined,
 });
 hud.paused(true, false);
 

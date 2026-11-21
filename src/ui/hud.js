@@ -240,7 +240,7 @@ export function crosshairHint(state, defense = null, character = state?.characte
   return null;
 }
 
-export function createHUD(host, { onStart, onReset, onQuality, onVolume, onCharacter, analyticsConsent }) {
+export function createHUD(host, { onStart, onReset, onQuality, onVolume, onCharacter }) {
   host.innerHTML = `
     <div class="loading" role="status"><span class="loading-braid">∿</span><strong>Позняки прокидаються</strong><span id="loading-text">Збираємо район…</span><div class="loading-track"><i id="loading-progress"></i></div></div>
     <div class="defense-signal" id="defense-signal" aria-hidden="true"></div>
@@ -394,7 +394,6 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       <details class="settings"><summary>Налаштування</summary>
         <label>Деталізація <select id="quality"><option value="high">Висока</option><option value="medium">Збалансована</option><option value="low">Легка</option></select></label>
         <label>Звук <input id="volume" type="range" min="0" max="1" step="0.05" value="0.45" aria-label="Гучність" /></label>
-        ${analyticsConsent ? `<label>Ділитися часом гри й ігровими подіями <input id="analytics-consent" type="checkbox"${analyticsConsent.enabled ? ' checked' : ''}></label>` : ''}
         <button class="reset" id="reset">Повернутися на старт</button>
       </details>
     </section>
@@ -440,7 +439,6 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     <div class="fatal" id="fatal" hidden role="alert"></div>`;
   const $ = (id) => host.querySelector(`#${id}`);
   $('start').addEventListener('click', onStart);
-  $('analytics-consent')?.addEventListener('change', event => analyticsConsent.update(event.target.checked));
   $('reset').addEventListener('click', onReset);
   $('quality').addEventListener('change', (event) => onQuality(event.target.value));
   $('volume').addEventListener('input', (event) => onVolume(Number(event.target.value)));

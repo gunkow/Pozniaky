@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAnalytics } from '../src/analytics.js';
 
-test('analytics requires consent and reports only visible, unpaused play time', (t) => {
-  const storage = new Map();
+test('production analytics starts automatically and reports only visible, unpaused play time', (t) => {
   const requests = [];
-  globalThis.localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
   globalThis.window = new EventTarget();
   globalThis.document = Object.assign(new EventTarget(), { hidden: false });
   let now = 0, playing = false, tick;
@@ -22,16 +20,18 @@ test('analytics requires consent and reports only visible, unpaused play time', 
   });
 
   const analytics = createAnalytics(true, () => playing);
-  playing = true;
-  analytics.start('lera');
+  analytics.syncClock();
   analytics.track('night_completed', { wave: 1, shot_down: 7 });
   assert.equal(requests.length, 0);
   assert.equal(tick, undefined);
 
-  playing = false;
-  analytics.setEnabled(true);
-  assert.equal(requests.length, 0);
+  const developmentAnalytics = createAnalytics(false, () => playing);
   playing = true;
+  developmentAnalytics.start('lera');
+  developmentAnalytics.track('night_started', { wave: 1 });
+  assert.equal(requests.length, 0);
+  assert.equal(tick, undefined);
+
   analytics.start('lera');
   now = 30_000;
   tick();
@@ -53,11 +53,12 @@ test('analytics requires consent and reports only visible, unpaused play time', 
   analytics.start('lera');
   now = 126_000;
   window.dispatchEvent(new Event('pagehide'));
-  assert.equal(tick, undefined);
-  window.dispatchEvent(new Event('pageshow'));
-  analytics.setEnabled(false);
   analytics.track('day_started', { wave: 1 });
   assert.equal(tick, undefined);
+  window.dispatchEvent(new Event('pageshow'));
+  assert.equal(typeof tick, 'function');
+  playing = false;
+  analytics.syncClock();
 
   const sessionId = requests[0].event.session_id;
   assert.match(sessionId, /^[0-9a-f-]{36}$/);
@@ -77,5 +78,4 @@ test('analytics requires consent and reports only visible, unpaused play time', 
     ['play_time', { active_seconds: 4 }],
     ['play_time', { active_seconds: 2 }],
   ]);
-  assert.equal(createAnalytics(true, () => false).enabled, false);
 });
