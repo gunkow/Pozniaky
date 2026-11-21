@@ -1053,10 +1053,9 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     signal(type, payload = {}, camera = null) {
       if (type === 'megaShahed') {
         megaAlertUntil = performance.now() + 6500;
-        const { count = 1, escorts = 0, formation } = payload;
+        const { count = 1, escorts = 0 } = payload;
         const raid = count === 1 ? 'ЧЕРВОНИЙ МЕГАШАХЕД' : `МЕГАШАХЕДИ ×${count}`;
-        const pattern = formation ? ` · ${formation.toLocaleUpperCase('uk')}` : '';
-        $('mega-alert').textContent = `УВАГА · ${raid}${pattern}${escorts ? ` · ЕСКОРТ ×${escorts}` : ''}`;
+        $('mega-alert').textContent = `УВАГА · ${raid}${escorts ? ` · ЕСКОРТ ×${escorts}` : ''}`;
         $('mega-alert').classList.add('show');
       } else if (SPOT_CALLOUTS[type]) {
         const spec = SPOT_CALLOUTS[type];
