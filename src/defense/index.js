@@ -2548,7 +2548,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     const right = new THREE.Vector3(forward.z, 0, -forward.x);
     const origin = defenseCenter.clone().addScaledVector(forward, -266);
     const length = 244;
-    const radius = 20 + (count - 2) * 2.7;
+    const radius = (20 + (count - 2) * 2.7) / 3;
     const rear = origin.clone().addScaledVector(forward, -(count - 1) * MEGA_TRAIL_SPACING);
     const end = origin.clone().addScaledVector(forward, length);
     const from = [rear.x, rear.z], to = [end.x, end.z];
