@@ -616,7 +616,7 @@ test('the heavy Mega Shahed takes 15 seconds of electricity at full health', () 
   } finally { env.dispose(); }
 });
 
-test('each night spawns one slower red boss and the fifth Mavic drops it into a large water blast before all-clear', () => {
+test('Night 1 spawns one slower red boss and the fifth Mavic drops it into a large water blast before all-clear', () => {
   const env = setup();
   const { defense, drone, city, input, player, events } = env;
   const update = (seconds, state) => {
@@ -629,24 +629,28 @@ test('each night spawns one slower red boss and the fifth Mavic drops it into a 
     defense.triggerNight();
     update(3.6, state);
     assert.equal(defense.getState().phase, 'night');
-    function spawnBoss() {
-      const normal = defense.getState().waveTotal - 1;
+    function spawnBosses() {
+      const cfg = defense.getState().waveConfig;
+      const normal = cfg.regularCount - cfg.megaEscorts;
       for (let i = 0; i < normal; i++) defense.triggerNight();
       defense.triggerNight();
       assert.ok(!defense.drones.some(d => d.active && d.mega), 'boss waits for the other drones');
       const normalDrone = defense.drones.find(d => d.active);
       for (const d of defense.drones) d.active = d.visual.root.visible = false;
       update(1, state);
-      const boss = defense.drones.find(d => d.active && d.mega);
-      assert.equal(boss.visual.root.name, 'Червоний Мегашахед');
-      assert.equal(boss.hp, 15);
-      assert.ok(boss.speed < normalDrone.speed);
-      for (let i = 0; i < 20; i++) defense.triggerNight();
-      assert.deepEqual(defense.drones.filter(d => d.active), [boss]);
-      return boss;
+      const bosses = defense.drones.filter(d => d.active && d.mega);
+      assert.equal(bosses.length, cfg.megaCount);
+      for (const boss of bosses) {
+        assert.equal(boss.visual.root.name, 'Червоний Мегашахед');
+        assert.equal(boss.hp, cfg.megaHp);
+        assert.ok(boss.speed < normalDrone.speed);
+      }
+      return bosses;
     }
 
-    const boss = spawnBoss();
+    const [boss] = spawnBosses();
+    for (let i = 0; i < 20; i++) defense.triggerNight();
+    assert.deepEqual(defense.drones.filter(d => d.active), [boss]);
     placeWhipDrone(boss, 0, 27, 40);
     city.waterAreas.push({ points: [[-80, 8], [80, 8], [80, 90], [-80, 90]] });
     city.splashes = { emitBlast: splash => splashes.push(splash) };
@@ -676,7 +680,8 @@ test('each night spawns one slower red boss and the fifth Mavic drops it into a 
     update(.05, state);
     defense.triggerNight();
     update(3.6, state);
-    assert.equal(spawnBoss(), boss, 'the next wave reuses the boss at full health');
-    assert.deepEqual(events.filter(e => e.type === 'megaShahed').map(e => e.payload.wave), [1, 2]);
+    const bosses = spawnBosses();
+    assert.equal(bosses[0], boss, 'the next wave reuses the lead boss at full health');
+    assert.deepEqual(events.filter(e => e.type === 'megaShahed').map(e => [e.payload.wave, e.payload.count]), [[1, 1], [2, 2]]);
   } finally { env.dispose(); }
 });

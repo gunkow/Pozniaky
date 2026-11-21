@@ -9,6 +9,7 @@ import { createFollowCamera } from '../src/camera.js';
 import { inRing } from '../src/life/routes.js';
 import {
   createDefense,
+  getNightWaveConfig,
   INITIAL_MISSILES,
   selectTurretSites,
   selectDefenseTargets,
@@ -1162,4 +1163,199 @@ test('Shahed crashing into substation, comms tower, or boiler house blows it apa
   }
 });
 
+test('getNightWaveConfig scales Shahed count, speed, cadence, armor, and MegaShahed strength across nights', () => {
+  const cfgs = Array.from({ length: 12 }, (_, idx) => getNightWaveConfig(idx + 1));
 
+  assert.deepEqual(cfgs.slice(0, 5).map(c => c.waveTotal), [11, 15, 19, 23, 27]);
+  assert.deepEqual(cfgs.map(c => c.megaCount), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10]);
+
+  for (let i = 1; i < cfgs.length; i++) {
+    const prev = cfgs[i - 1];
+    const cur = cfgs[i];
+    assert.ok(cur.waveTotal >= prev.waveTotal, `night ${cur.wave} keeps or increases the previous night's Shahed count`);
+    assert.equal(cur.waveTotal, cur.regularCount + cur.megaCount);
+    assert.ok(cur.regularSpeedMin >= prev.regularSpeedMin, `night ${cur.wave} regular speed does not decrease`);
+    assert.ok(cur.diveMultiplier >= prev.diveMultiplier, `night ${cur.wave} dive speed does not decrease`);
+    assert.ok(cur.maxSimultaneous >= prev.maxSimultaneous, `night ${cur.wave} simultaneous cap does not decrease`);
+    assert.ok(cur.spawnIntervalMax <= prev.spawnIntervalMax, `night ${cur.wave} spawn interval tightens`);
+    assert.ok(cur.salvoPauseMax <= prev.salvoPauseMax, `night ${cur.wave} salvo pause tightens`);
+    assert.ok(cur.megaSpeed < cur.regularSpeedMin, `night ${cur.wave} MegaShahed stays slower than regular drones`);
+  }
+
+  assert.equal(cfgs[0].armoredEvery, 0);
+  assert.equal(cfgs[1].armoredEvery, 0);
+  assert.equal(cfgs[2].armoredEvery, 4);
+  assert.equal(cfgs[2].armoredHp, 4);
+  assert.equal(cfgs[4].armoredHp, 5);
+
+  assert.equal(cfgs[0].megaHp, 15);
+  assert.equal(cfgs[1].megaHp, 15);
+  assert.equal(cfgs[2].megaHp, 18);
+  assert.equal(cfgs[3].megaHp, 21);
+  assert.equal(cfgs[3].megaEscorts, 2);
+  assert.equal(cfgs[5].megaEscorts, 3);
+});
+
+test('consecutive nights grow the MegaShahed formation to ten alongside armored drones and escorts', async () => {
+  const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
+  const scene = new THREE.Scene();
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => data });
+  try {
+    const city = await createCity({ scene, world, RAPIER, quality: 'low' });
+    const input = { keys: new Set(), pressed: new Set(), buttons: new Set(), pointerLocked: false, yaw: 0, pitch: 0.25, zoom: 8, turretMode: false };
+    const camera = new THREE.PerspectiveCamera(61, 16 / 9, 0.12, 6000);
+    const player = createTraversal({ world, RAPIER, camera, scene, city, input });
+    const events = [];
+    const messages = [];
+    const defense = createDefense({
+      scene, city, world, RAPIER, input,
+      onEvent: (type, payload) => events.push({ type, payload }),
+      onMessage: (msg) => messages.push(msg),
+    });
+
+    let elapsed = 0;
+    const step = (seconds) => {
+      const steps = Math.max(1, Math.round(seconds * 60));
+      for (let i = 0; i < steps; i++) {
+        elapsed += 1 / 60;
+        defense.update(1 / 60, player.state, elapsed);
+      }
+    };
+    const clearSky = () => {
+      for (const d of defense.drones) {
+        d.active = false;
+        d.visual.root.visible = false;
+      }
+    };
+    const startNextNight = () => {
+      if (defense.getState().phase === 'clear') {
+        defense.triggerNight();
+        step(0.1);
+      }
+      assert.equal(defense.getState().phase, 'day');
+      defense.triggerNight();
+      step(3.8);
+      assert.equal(defense.getState().phase, 'night');
+    };
+
+    const waveTotals = [];
+    const megaHps = [];
+
+    for (let targetWave = 1; targetWave <= 11; targetWave++) {
+      startNextNight();
+      const st = defense.getState();
+      assert.equal(st.wave, targetWave);
+      assert.ok(st.waveTitle.length > 0, `Night ${targetWave} exposes Ukrainian waveTitle`);
+      assert.equal(st.nextWaveTotal, getNightWaveConfig(targetWave + 1).waveTotal);
+      waveTotals.push(st.waveTotal);
+
+      const cfg = getNightWaveConfig(targetWave);
+      const preMegaCount = cfg.regularCount - cfg.megaEscorts;
+
+      let sawArmored = false;
+      for (let i = 0; i < preMegaCount; i++) {
+        defense.triggerNight();
+        if (defense.drones.some(d => d.active && !d.mega && d.armored && d.maxHp === cfg.armoredHp)) {
+          sawArmored = true;
+        }
+        if (targetWave > 4) clearSky();
+      }
+      if (targetWave < 3) {
+        assert.equal(sawArmored, false, `Night ${targetWave} has no armored regular Shaheds yet`);
+      } else {
+        assert.equal(sawArmored, true, `Night ${targetWave} spawns armored ${cfg.armoredHp}-HP regular Shaheds`);
+      }
+
+      // On Night 3, verify a Shershen still one-shots an armored regular Shahed
+      if (targetWave === 3) {
+        const armoredDrone = defense.drones.find(d => d.active && !d.mega && d.armored);
+        assert.ok(armoredDrone, 'armored Shahed active on Night 3');
+        assert.equal(armoredDrone.maxHp, 4);
+        for (const d of defense.drones) {
+          if (d !== armoredDrone) { d.active = false; d.visual.root.visible = false; }
+        }
+        player.reset(player.state.position.clone().setY(145));
+        armoredDrone.waypointStep = 1;
+        armoredDrone.pos.copy(player.state.position).add(new THREE.Vector3(0, 22, 95));
+        armoredDrone.vel.set(-10, 0, 0);
+        input.yaw = 0;
+        input.pitch = 0.22;
+        defense.addJars(JARS_PER_MISSILE);
+        input.buttons.add(2);
+        step(0.05);
+        input.buttons.delete(2);
+        step(2.5);
+        assert.equal(armoredDrone.active, false, 'Shershen one-shots armored regular Shahed on Night 3');
+      }
+
+      // Clear remaining regular drones (without wiping an already-spawned MegaShahed) so MegaShahed enters
+      for (const d of defense.drones) {
+        if (!d.mega) {
+          d.active = false;
+          d.visual.root.visible = false;
+        }
+      }
+      step(0.1);
+      const bosses = defense.drones.filter(d => d.active && d.mega);
+      assert.equal(bosses.length, Math.min(targetWave, 10), `Night ${targetWave} spawns the formation once preceding drones clear`);
+      assert.ok(bosses.every(d => d.hp === cfg.megaHp && d.maxHp === cfg.megaHp));
+      megaHps.push(bosses[0].maxHp);
+
+      if (cfg.megaEscorts) {
+        step(cfg.megaEscorts * 0.55 + 0.3);
+        const escorts = defense.drones.filter(d => d.active && !d.mega);
+        assert.equal(escorts.length, cfg.megaEscorts);
+        const megaEvt = events.findLast(e => e.type === 'megaShahed');
+        assert.equal(megaEvt?.payload?.escorts, cfg.megaEscorts);
+      }
+
+      if (targetWave > 1) {
+        const { path } = bosses[0].formation;
+        const firstWingUp = new THREE.Vector3(0, 1, 0).applyQuaternion(bosses[0].visual.root.quaternion);
+        step(1.5);
+        const phases = bosses.map((boss, index) => {
+          const offset = boss.pos.clone().sub(path.origin);
+          assert.ok(Math.abs(offset.dot(path.forward) - (bosses[0].formation.distance - index * 4.5)) < 1e-5);
+          assert.ok(Math.abs(boss.vel.length() - cfg.megaSpeed) < 0.01);
+          return Math.atan2(offset.y, offset.dot(path.right));
+        });
+        for (let i = 1; i < phases.length; i++) {
+          assert.ok(Math.abs(Math.cos(phases[i] - phases[0]) - Math.cos(i * Math.PI * 2 / bosses.length)) < 1e-5);
+        }
+        const wingUp = new THREE.Vector3(0, 1, 0).applyQuaternion(bosses[0].visual.root.quaternion);
+        assert.ok(firstWingUp.angleTo(wingUp) > 0.35, 'the wings roll as the group progresses along the helix');
+      }
+
+      if (targetWave === 2) {
+        const { distance, path } = bosses[0].formation;
+        step((path.length - distance) / path.axisSpeed + 0.05);
+        assert.equal(bosses[0].formation, null, 'the lead boss exits the helix into its attack');
+        assert.ok(bosses[1].formation, 'the trailing boss briefly remains in the helix');
+        step(0.45);
+        assert.ok(bosses.every(d => d.active && d.waypointStep === 2 && !d.formation));
+      }
+
+      for (const d of defense.drones) {
+        if (d !== bosses.at(-1)) d.active = d.visual.root.visible = false;
+      }
+      step(0.1);
+      assert.equal(defense.getState().phase, 'night', 'all-clear waits for the last boss');
+      clearSky();
+      step(0.1);
+      assert.equal(defense.getState().phase, 'clear', `Night ${targetWave} finishes cleanly into dawn`);
+    }
+
+    assert.deepEqual(waveTotals, [11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 50]);
+    assert.deepEqual(megaHps, [15, 15, 18, 21, 24, 27, 30, 30, 30, 30, 30]);
+    assert.ok(messages.some(m => m.includes('Ніч 2') && m.includes('15')), 'Night 2 toast announces escalated wave count');
+    assert.ok(messages.some(m => m.includes('Ніч 4') && m.includes('23')), 'Night 4 toast announces escalated wave count');
+
+    defense.dispose();
+    player.dispose();
+    city.dispose();
+  } finally {
+    globalThis.fetch = oldFetch;
+    world.free();
+  }
+});

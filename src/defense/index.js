@@ -32,7 +32,9 @@ export const DRONE_LINE_REACH = 320;
 export const DRONE_MASS = 2;
 const DRONE_HP = 3;
 const MEGA_MULTIPLIER = 5;
-const MEGA_BLAST_SCALE = 3.4;
+const MEGA_BLAST_SCALE = 5.1;
+const MAX_MEGA_DRONES = 10;
+const MEGA_TRAIL_SPACING = 4.5;
 const MAVIC_DAMAGE = DRONE_HP;
 const LOG_DEER_SCALE = Math.log(1.5);
 const LINE_PULL_FORCE = 54;
@@ -49,6 +51,73 @@ const TURRET_HEIGHT = 18;
 const TRAM_WHIP_REACH = 285;
 const TRAM_WHIP_DAMAGE_PER_SECOND = DRONE_HP / 3;
 const TRAM_WHIP_RETRACT = .18;
+
+const NIGHT_WAVE_TIERS = [
+  { title: 'Перша тривога', summary: 'розвідувальний наліт' },
+  { title: 'Щільний наліт', summary: 'парні пуски й подвійна спіраль Мегашахедів' },
+  { title: 'Комбінована атака', summary: 'броньовані борти й посилені Мегашахеди' },
+  { title: 'Масований удар', summary: 'частіші парні залпи й ескорт Мегашахедів' },
+  { title: 'Шквал у небі', summary: 'висока швидкість, маневри й посилена броня' },
+  { title: 'Затяжна облога', summary: 'максимальний тиск хвиль і важкий ескорт' },
+];
+
+export function getNightWaveConfig(wave = 1) {
+  const n = Math.max(1, Math.floor(Number(wave) || 1));
+  const tier = NIGHT_WAVE_TIERS[Math.min(n - 1, NIGHT_WAVE_TIERS.length - 1)];
+  const regularCount = Math.min(40, 10 + (n - 1) * 3);
+  const megaCount = Math.min(n, MAX_MEGA_DRONES);
+  const waveTotal = regularCount + megaCount;
+  const megaEscorts = n >= 4 ? Math.min(4, Math.floor((n - 2) / 2) + 1) : 0;
+  const regularSpeedMin = +(Math.min(35.5, 24.5 + (n - 1) * 1.5)).toFixed(2);
+  const regularSpeedJitter = 4;
+  const diveMultiplier = +(Math.min(1.56, 1.28 + (n - 1) * 0.05)).toFixed(3);
+  const megaHp = DRONE_HP * MEGA_MULTIPLIER + Math.min(15, Math.max(0, n - 2) * DRONE_HP);
+  const megaSpeed = +(Math.min(24, 17 + (n - 1) * 1.2)).toFixed(2);
+  const megaScale = +(Math.min(1.28, 1 + Math.max(0, n - 2) * 0.06)).toFixed(3);
+  const armoredEvery = n < 3 ? 0 : n === 3 ? 4 : n <= 5 ? 3 : 2;
+  const armoredHp = n >= 5 ? DRONE_HP + 2 : n >= 3 ? DRONE_HP + 1 : DRONE_HP;
+  const salvoSize = Math.min(6, 3 + Math.floor(n / 2));
+  const spawnIntervalMin = +(Math.max(0.75, 2.1 - (n - 1) * 0.28)).toFixed(2);
+  const spawnIntervalMax = +(Math.max(1.35, 3.9 - (n - 1) * 0.52)).toFixed(2);
+  const salvoPauseMin = +(Math.max(2.3, 5.8 - (n - 1) * 0.72)).toFixed(2);
+  const salvoPauseMax = +(Math.max(3.6, 8.6 - (n - 1) * 1.05)).toFixed(2);
+  const maxSimultaneous = Math.min(10, 3 + n);
+  const pairEvery = n < 2 ? 0 : n === 2 ? 5 : n === 3 ? 4 : n <= 5 ? 3 : 2;
+  const weaveAmp = n < 2 ? 0 : +(Math.min(0.48, 0.12 + (n - 2) * 0.09)).toFixed(3);
+  const weaveFreq = +(1.35 + Math.min(1.1, (n - 1) * 0.16)).toFixed(2);
+  const turretEvery = n >= 3 ? 3 : 4;
+  const mannedPressureStart = n >= 3 ? 2 : n === 2 ? 3 : 4;
+  const firstSpawnDelay = +(Math.max(0.6, 1.0 - (n - 1) * 0.08)).toFixed(2);
+  return {
+    wave: n,
+    title: tier.title,
+    summary: tier.summary,
+    regularCount,
+    waveTotal,
+    megaCount,
+    megaEscorts,
+    regularSpeedMin,
+    regularSpeedJitter,
+    diveMultiplier,
+    megaHp,
+    megaSpeed,
+    megaScale,
+    armoredEvery,
+    armoredHp,
+    salvoSize,
+    spawnIntervalMin,
+    spawnIntervalMax,
+    salvoPauseMin,
+    salvoPauseMax,
+    maxSimultaneous,
+    pairEvery,
+    weaveAmp,
+    weaveFreq,
+    turretEvery,
+    mannedPressureStart,
+    firstSpawnDelay,
+  };
+}
 
 export function computePlayerMass(scale = 1) {
   return Math.pow(2, Math.log(Math.max(0.05, scale)) / LOG_DEER_SCALE);
@@ -1346,9 +1415,9 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   group.add(flashLight);
 
   // Shahed drone pool
-  const MAX_DRONES = 16;
-  const drones = Array.from({ length: MAX_DRONES + 1 }, (_, index) => {
-    const mega = index === MAX_DRONES;
+  const MAX_DRONES = 24;
+  const drones = Array.from({ length: MAX_DRONES + MAX_MEGA_DRONES }, (_, index) => {
+    const mega = index >= MAX_DRONES;
     const visual = mega ? buildMegaShahedMesh() : buildDroneMesh(mats);
     visual.root.visible = false;
     group.add(visual.root);
@@ -1364,6 +1433,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       id: index,
       active: false,
       mega,
+      armored: false,
       mass: DRONE_MASS * (mega ? MEGA_MULTIPLIER : 1),
       hitRadius: DRONE_HIT_RADIUS * (mega ? 1.8 : 1),
       pos: new THREE.Vector3(),
@@ -1376,6 +1446,11 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       hp: maxHp,
       maxHp,
       speed: 26,
+      diveMultiplier: 1.28,
+      weaveAmp: 0,
+      weaveFreq: 1.35,
+      formation: null,
+      formationRoll: 0,
       diving: false,
       falling: false,
       tramThrown: false,
@@ -1431,6 +1506,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   let phase = 'day'; // 'day' | 'night' | 'clear'
   let phaseTimer = 0;
   let wave = 0;
+  let currentWaveCfg = getNightWaveConfig(1);
+  let lastMegaAngle = 0;
   let nightFactor = 0;
   let duskFactor = 0;
   let blackoutFactor = 0;
@@ -2433,10 +2510,12 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
   function pickDroneTarget(index) {
     const aliveTargets = targets.filter(t => !t.destroyed);
     const readyTurrets = turrets.filter(t => t.disabledTimer <= 0);
-    // Primarily attack nearby dynamic targets, occasionally pressuring turrets (including manned turret later in wave).
-    if ((index % 4 === 2 || !aliveTargets.length) && readyTurrets.length) {
+    const turretEvery = currentWaveCfg.turretEvery || 4;
+    const mannedStart = currentWaveCfg.mannedPressureStart ?? 4;
+    // Primarily attack nearby dynamic targets, pressuring turrets more aggressively on later nights.
+    if ((index % turretEvery === turretEvery - 2 || !aliveTargets.length) && readyTurrets.length) {
       const unoccupied = readyTurrets.filter(t => t !== mountedTurret);
-      const pool = (index >= 4 || !unoccupied.length) ? readyTurrets : unoccupied;
+      const pool = (index >= mannedStart || !unoccupied.length) ? readyTurrets : unoccupied;
       const t = pool[Math.floor(Math.random() * pool.length)];
       return { ref: t, kind: 'turret' };
     }
@@ -2448,12 +2527,58 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     return fallback ? { ref: fallback, kind: 'turret' } : null;
   }
 
-  function spawnDrone() {
+  function spawnRaidDrone() {
+    const { megaCount, megaEscorts, regularCount, megaSpeed } = currentWaveCfg;
+    if (waveSpawned !== regularCount - megaEscorts) return spawnDrone();
+    if (drones.some(d => d.active)) return false;
+
+    const assignments = Array.from({ length: megaCount }, (_, i) => pickDroneTarget(waveSpawned + i));
+    if (assignments.some(assignment => !assignment)) return false;
+    lastMegaAngle = (waveSpawned * 2.39996 + wave * 0.85 + Math.random() * 0.35) % (Math.PI * 2);
+    const formation = megaCount > 1 ? createMegaFormation(lastMegaAngle, megaCount, megaSpeed) : null;
+    for (let i = 0; i < megaCount; i++) {
+      spawnDrone({ assignment: assignments[i], megaIndex: i, formation });
+    }
+    onEvent('megaShahed', { wave, count: megaCount, hp: currentWaveCfg.megaHp, escorts: megaEscorts });
+    return true;
+  }
+
+  function createMegaFormation(angle, count, speed) {
+    const forward = new THREE.Vector3(-Math.cos(angle), 0, -Math.sin(angle));
+    const right = new THREE.Vector3(forward.z, 0, -forward.x);
+    const origin = defenseCenter.clone().addScaledVector(forward, -266);
+    const length = 244;
+    const radius = 20 + (count - 2) * 2.7;
+    const rear = origin.clone().addScaledVector(forward, -(count - 1) * MEGA_TRAIL_SPACING);
+    const end = origin.clone().addScaledVector(forward, length);
+    const from = [rear.x, rear.z], to = [end.x, end.z];
+    let floor = 68;
+    for (const { center, height, footprint } of tallObstacles) {
+      const extent = Math.max(...footprint.map(([x, z]) => Math.hypot(x - center.x, z - center.z)));
+      if (segmentDistance([center.x, center.z], from, to) <= radius + extent + 6) {
+        floor = Math.max(floor, height + 12);
+      }
+    }
+    origin.y = floor + radius;
+    const tangentSpeed = speed * (count >= 5 ? 0.75 : 0.67);
+    const angularSpeed = (wave % 2 === 0 ? 1 : -1) * tangentSpeed / radius;
+    const axisSpeed = Math.sqrt(speed * speed - tangentSpeed * tangentSpeed);
+    return { origin, forward, right, length, radius, angularSpeed, axisSpeed };
+  }
+
+  function sampleMegaFormation({ path, distance, phase }, out) {
+    out.copy(path.origin).addScaledVector(path.forward, distance)
+      .addScaledVector(path.right, Math.cos(phase) * path.radius);
+    out.y += Math.sin(phase) * path.radius;
+    return out;
+  }
+
+  function spawnDrone({ angleOffset = 0, megaIndex = null, formation = null, assignment = pickDroneTarget(waveSpawned) } = {}) {
     if (waveSpawned >= waveTotal) return false;
-    const mega = waveSpawned === waveTotal - 1;
-    if (mega && drones.some(d => d.active)) return false;
+    const mega = megaIndex !== null;
+    const escortStart = waveTotal - currentWaveCfg.megaEscorts;
+    const isEscort = waveSpawned >= escortStart;
     const drone = drones.find(d => d.mega === mega && !d.active);
-    const assignment = pickDroneTarget(waveSpawned);
     if (!drone || !assignment) return false;
     const goal = assignment.kind === 'turret' ? assignment.ref.pivot : assignment.ref.position;
 
@@ -2466,9 +2591,19 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       return y;
     };
 
-    // Approach from varied 360-degree directions, then sweep close around the defense perimeter
-    const angle = (waveSpawned * 2.39996 + wave * 0.85 + Math.random() * 0.35) % (Math.PI * 2);
-    const spawnDist = 210 + Math.random() * 65;
+    // Approach from varied 360-degree directions (or flank the MegaShahed when escorting), then sweep close around perimeter
+    let angle;
+    if (mega) {
+      angle = lastMegaAngle;
+    } else if (isEscort) {
+      const escortIdx = waveSpawned - escortStart;
+      const flankSide = escortIdx % 2 === 0 ? 1 : -1;
+      const flankRing = Math.floor(escortIdx / 2) + 1;
+      angle = (lastMegaAngle + flankSide * (0.36 * flankRing) + (Math.random() - 0.5) * 0.14 + Math.PI * 2) % (Math.PI * 2);
+    } else {
+      angle = (waveSpawned * 2.39996 + wave * 0.85 + angleOffset + Math.random() * 0.35 + Math.PI * 2) % (Math.PI * 2);
+    }
+    const spawnDist = (isEscort ? 195 : 210) + Math.random() * 65;
     const spawnX = defenseCenter.x + Math.cos(angle) * spawnDist;
     const spawnZ = defenseCenter.z + Math.sin(angle) * spawnDist;
     const startAlt = clearBuildingAlt(spawnX, spawnZ, Math.max(goal.y + 34, 64 + Math.random() * 26));
@@ -2495,11 +2630,31 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       wp2Z,
     );
 
+    const regularNumber = waveSpawned + 1 - (isEscort ? currentWaveCfg.megaCount : 0);
+    const armored = !mega && currentWaveCfg.armoredEvery > 0 && regularNumber % currentWaveCfg.armoredEvery === 0;
+    drone.armored = armored;
+    drone.maxHp = mega ? currentWaveCfg.megaHp : armored ? currentWaveCfg.armoredHp : DRONE_HP;
+    drone.hp = drone.maxHp;
+    drone.speed = mega
+      ? currentWaveCfg.megaSpeed
+      : currentWaveCfg.regularSpeedMin + Math.random() * currentWaveCfg.regularSpeedJitter + (isEscort ? 1.5 : 0);
+    drone.diveMultiplier = currentWaveCfg.diveMultiplier;
+    drone.weaveAmp = mega ? currentWaveCfg.weaveAmp * 0.45 : currentWaveCfg.weaveAmp;
+    drone.weaveFreq = currentWaveCfg.weaveFreq;
+    drone.formation = formation ? {
+      path: formation,
+      distance: -megaIndex * MEGA_TRAIL_SPACING,
+      phase: Math.PI / 6 + megaIndex * Math.PI * 2 / currentWaveCfg.megaCount,
+    } : null;
+    drone.formationRoll = 0;
+    drone.visual.root.scale.setScalar(mega ? currentWaveCfg.megaScale : armored ? 1.14 : 1);
+    if (!mega && drone.visual.strobeMat) {
+      drone.visual.strobeMat.color.set(armored ? '#ffaa24' : '#ff4234');
+    }
+
     drone.waypointStep = 0;
     drone.targetRef = assignment.ref;
     drone.targetKind = assignment.kind;
-    drone.hp = drone.maxHp;
-    drone.speed = mega ? 17 : 24 + Math.min(5, wave * 1.1) + Math.random() * 4;
     drone.diving = false;
     drone.falling = false;
     drone.tramThrown = false;
@@ -2513,11 +2668,17 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     drone.fishingCreditTimer = 0;
     drone.active = true;
     drone.visual.root.visible = true;
+    if (drone.formation) {
+      const flight = drone.formation;
+      sampleMegaFormation(flight, drone.pos);
+      drone.vel.copy(formation.forward).multiplyScalar(formation.axisSpeed)
+        .addScaledVector(formation.right, -Math.sin(flight.phase) * formation.radius * formation.angularSpeed);
+      drone.vel.y = Math.cos(flight.phase) * formation.radius * formation.angularSpeed;
+    } else {
+      drone.vel.subVectors(drone.waypoint, drone.pos).setLength(drone.speed);
+    }
     drone.visual.root.position.copy(drone.pos);
-    tmpDir.subVectors(drone.waypoint, drone.pos).normalize();
-    drone.vel.copy(tmpDir).multiplyScalar(drone.speed);
     waveSpawned++;
-    if (mega) onEvent('megaShahed', { wave });
     return true;
   }
 
@@ -2569,18 +2730,30 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     }
   }
 
-  function startNightWave() {
+  function startNightWave({ silent = false } = {}) {
     phase = 'night';
     phaseTimer = 0;
     wave++;
-    waveTotal = 9 + Math.min(6, wave * 2);
+    currentWaveCfg = getNightWaveConfig(wave);
+    waveTotal = currentWaveCfg.waveTotal;
     totalWaveDrones += waveTotal;
     waveSpawned = 0;
     waveShotDown = 0;
-    spawnTimer = 1.0;
+    spawnTimer = currentWaveCfg.firstSpawnDelay;
     hideJars();
-    onEvent('siren', { wave });
-    onMessage(`Повітряна тривога! Хвиля ${wave} — сідай на турель (E) або пускай «Шершні» з руки (ПКМ)!`);
+    onEvent('siren', {
+      wave,
+      waveTotal,
+      title: currentWaveCfg.title,
+      summary: currentWaveCfg.summary,
+    });
+    if (!silent) {
+      if (wave === 1) {
+        onMessage(`Повітряна тривога! Ніч 1 · ${currentWaveCfg.title} — сідай на турель (E) або пускай «Шершні» з руки (ПКМ)!`);
+      } else {
+        onMessage(`Повітряна тривога! Ніч ${wave} · ${currentWaveCfg.title} — ${waveTotal} «Шахедів» (${currentWaveCfg.summary})!`, 5.5);
+      }
+    }
   }
 
   function finishNightWave() {
@@ -2588,8 +2761,19 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     phaseTimer = 0;
     wavesCleared++;
     const intact = targets.filter(t => !t.destroyed).length;
-    onEvent('allClear', { wave, shotDown: waveShotDown, total: waveTotal, intact, totalTargets: targets.length });
-    onMessage(`Відбій тривоги! Збито ${waveShotDown} із ${waveTotal} «Шахедів». Об’єктів цілих: ${intact}/${targets.length}.`);
+    const nextCfg = getNightWaveConfig(wave + 1);
+    onEvent('allClear', {
+      wave,
+      shotDown: waveShotDown,
+      total: waveTotal,
+      intact,
+      totalTargets: targets.length,
+      nextWaveTotal: nextCfg.waveTotal,
+    });
+    onMessage(
+      `Відбій тривоги! Ніч ${wave} пройдено (${waveShotDown}/${waveTotal} «Шахедів», цілих ${intact}/${targets.length}). Далі: Ніч ${wave + 1} · ${nextCfg.title} (${nextCfg.waveTotal} бортів)!`,
+      5.5,
+    );
   }
 
   function damageDrone(drone, playerState, amount, source) {
@@ -3010,7 +3194,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     } else if (phase === 'clear') {
       phaseTimer = CLEAR_DURATION;
     } else if (phase === 'night') {
-      spawnDrone();
+      spawnRaidDrone();
     }
   }
 
@@ -3050,9 +3234,31 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       nightFactor = Math.min(1, nightFactor + dt * 0.9);
       duskFactor = Math.max(0, duskFactor - dt * 0.45);
       spawnTimer -= dt;
-      if ((spawnTimer <= 0 || waveSpawned === waveTotal - 1) && spawnDrone()) {
-        const burstNext = waveSpawned % 3 === 0 ? (6.0 + Math.random() * 3.5) : (2.0 + Math.random() * 2.2);
-        spawnTimer = burstNext;
+      const megaStart = currentWaveCfg.regularCount - currentWaveCfg.megaEscorts;
+      let activeRegular = 0;
+      for (const d of drones) if (d.active && !d.mega) activeRegular++;
+      if (waveSpawned === megaStart) {
+        if (spawnRaidDrone()) {
+          spawnTimer = currentWaveCfg.megaEscorts > 0 ? 0.55 : 1.0;
+        }
+      } else if (waveSpawned > megaStart) {
+        if (spawnTimer <= 0 && spawnDrone()) {
+          spawnTimer = 0.55;
+        }
+      } else if (spawnTimer <= 0 && activeRegular < currentWaveCfg.maxSimultaneous && spawnDrone()) {
+        activeRegular++;
+        if (
+          currentWaveCfg.pairEvery > 0
+          && waveSpawned < megaStart
+          && waveSpawned % currentWaveCfg.pairEvery === 0
+          && activeRegular < currentWaveCfg.maxSimultaneous
+        ) {
+          spawnDrone({ angleOffset: Math.PI + (Math.random() - 0.5) * 0.55 });
+        }
+        const inPause = waveSpawned % currentWaveCfg.salvoSize === 0;
+        const minWait = inPause ? currentWaveCfg.salvoPauseMin : currentWaveCfg.spawnIntervalMin;
+        const maxWait = inPause ? currentWaveCfg.salvoPauseMax : currentWaveCfg.spawnIntervalMax;
+        spawnTimer = minWait + Math.random() * Math.max(0, maxWait - minWait);
       }
       if (waveSpawned >= waveTotal && !drones.some(d => d.active)) finishNightWave();
     } else if (phase === 'clear') {
@@ -3308,6 +3514,13 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     nearestDroneDiving = false;
     for (const d of drones) {
       if (!d.active) continue;
+      const line = d === lineDrone ? lineOwner?.droneLine : null;
+      const hooked = line?.phase === 'tow' || line?.phase === 'reel';
+      const caughtByWhip = d === tramWhip?.target && !tramWhip.released;
+      if (d.formation && (hooked || caughtByWhip || d.falling || d.inertiaTimer > 0)) {
+        d.formation = null;
+        d.waypointStep = 2;
+      }
       if (d.targetKind === 'target' && d.targetRef?.destroyed && d.waypointStep < 2) {
         const preGoalDist = d.pos.distanceTo(d.targetRef.position);
         if (preGoalDist > 55) {
@@ -3325,26 +3538,34 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         : playerPos.clone();
       const distToGoal = d.pos.distanceTo(goal);
 
-      if (d.waypointStep === 0 && d.pos.distanceTo(d.waypoint) < 28) {
+      if (!d.formation && d.waypointStep === 0 && d.pos.distanceTo(d.waypoint) < 28) {
         d.waypointStep = 1;
       } else if (d.waypointStep === 1 && (d.pos.distanceTo(d.waypoint2) < 28 || distToGoal < 85)) {
         d.waypointStep = 2;
       }
 
       const steerTarget = d.waypointStep === 0 ? d.waypoint : d.waypointStep === 1 ? d.waypoint2 : goal;
-      d.diving = !d.falling && d.waypointStep >= 2 && distToGoal < 115;
-      const desiredSpeed = d.diving ? d.speed * 1.28 : d.speed;
+      d.diving = !d.formation && !d.falling && d.waypointStep >= 2 && distToGoal < 115;
+      const desiredSpeed = d.diving ? d.speed * (d.diveMultiplier || 1.28) : d.speed;
 
       tmpDir.subVectors(steerTarget, d.pos);
       const len = tmpDir.length();
       if (len > 0.001) tmpDir.multiplyScalar(1 / len);
 
-      const line = d === lineDrone ? lineOwner?.droneLine : null;
-      const hooked = line?.phase === 'tow' || line?.phase === 'reel';
-      const caughtByWhip = d === tramWhip?.target && !tramWhip.released;
+      // Subtle lateral evasive weaving on later nights during cruise approach (never during final dive or hooked/whip states)
+      if (!d.formation && !caughtByWhip && !hooked && !d.falling && !d.diving && (d.inertiaTimer || 0) <= 0 && d.weaveAmp > 0) {
+        const dirX = tmpDir.x, dirZ = tmpDir.z;
+        const hLen = Math.hypot(dirX, dirZ);
+        if (hLen > 0.05) {
+          const weave = Math.sin(elapsed * (d.weaveFreq || 1.35) + d.phase) * d.weaveAmp;
+          tmpDir.x += (-dirZ / hLen) * weave;
+          tmpDir.z += (dirX / hLen) * weave;
+          tmpDir.normalize();
+        }
+      }
 
       // Keep clear of tall building roofs during normal undisturbed autopilot flight
-      if (!caughtByWhip && !hooked && !d.falling && (d.inertiaTimer || 0) <= 0 && (!d.diving || distToGoal > 26)) {
+      if (!d.formation && !caughtByWhip && !hooked && !d.falling && (d.inertiaTimer || 0) <= 0 && (!d.diving || distToGoal > 26)) {
         for (const b of tallObstacles) {
           if (Math.abs(b.center.x - d.pos.x) > 85 || Math.abs(b.center.z - d.pos.z) > 85) continue;
           if (d.pos.y < b.height + 10 && (
@@ -3433,6 +3654,18 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
           d.instability = 0;
           d.inertiaMax = 0;
         }
+      } else if (d.formation) {
+        const flight = d.formation;
+        flight.distance += flight.path.axisSpeed * dt;
+        flight.phase += flight.path.angularSpeed * dt;
+        if (dt > 0) d.vel.subVectors(sampleMegaFormation(flight, tmpA), d.pos).divideScalar(dt);
+        // Bank outward around the common axis while the nose follows the path tangent.
+        const roll = flight.phase - Math.PI / 2;
+        d.formationRoll = Math.atan2(Math.sin(roll), Math.cos(roll));
+        if (flight.distance >= flight.path.length) {
+          d.waypointStep = 2;
+          d.formation = null;
+        }
       } else {
         if (d.fishingCreditTimer > 0) d.fishingCreditTimer = Math.max(0, d.fishingCreditTimer - dt);
         d.vel.lerp(desiredVel, 1 - Math.exp(-dt * (d.diving ? 4.2 : 2.8)));
@@ -3455,6 +3688,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         const rollAmp = Math.min(1.4, (0.45 + 0.65 * (d.instability || 0)) * inertiaFrac);
         d.visual.root.rotateZ(Math.sin(d.wobblePhase || elapsed * 8) * rollAmp);
       }
+      if (!d.formation) d.formationRoll *= Math.exp(-dt * 3.5);
+      if (d.vel.lengthSq() > 0.1 && Math.abs(d.formationRoll) > 0.001) d.visual.root.rotateZ(d.formationRoll);
       d.visual.prop.rotation.z += dt * (caughtByWhip ? 4 : d.falling ? 9 : d.diving ? 58 : 42) * (d.mega ? .62 : 1);
       const strobeFreq = d.diving ? 14 : 8;
       d.visual.strobe.visible = caughtByWhip || Math.sin(elapsed * strobeFreq + d.phase) > 0.15;
@@ -3816,7 +4051,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       if (hitDrone) {
         m.active = false;
         m.visual.root.visible = false;
-        damageDrone(hitDrone, playerState, MAVIC_DAMAGE, 'missile');
+        const missileDamage = hitDrone.mega ? MAVIC_DAMAGE : Math.max(MAVIC_DAMAGE, hitDrone.maxHp);
+        damageDrone(hitDrone, playerState, missileDamage, 'missile');
         if (hitDrone.active) spawnExplosion(m.pos, .85, 'impact');
         continue;
       }
@@ -4099,6 +4335,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       }
     }
     const whipTarget = tramWhip && !tramWhip.released && !tramWhip.target.falling ? tramWhip.target : null;
+    const nextCfg = getNightWaveConfig(wave + 1);
     return {
       tramWhip: {
         remaining: whipTarget?.active ? whipTarget.hp / TRAM_WHIP_DAMAGE_PER_SECOND : 0,
@@ -4115,6 +4352,12 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       deployed,
       dusk: deployed && phase === 'day',
       wave,
+      waveTitle: wave > 0 ? currentWaveCfg.title : '',
+      waveSummary: wave > 0 ? currentWaveCfg.summary : '',
+      nextWave: nextCfg.wave,
+      nextWaveTotal: nextCfg.waveTotal,
+      nextWaveTitle: nextCfg.title,
+      waveConfig: wave > 0 ? { ...currentWaveCfg } : null,
       nightFactor,
       duskFactor,
       blackoutFactor,
@@ -4193,6 +4436,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         z: d.pos.z,
         heading: Math.atan2(d.vel.x, d.vel.z),
         mega: d.mega,
+        armored: d.armored,
         diving: d.diving,
         falling: d.falling,
         hp: d.hp,

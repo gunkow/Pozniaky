@@ -342,7 +342,6 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     <div id="turret-pips" class="turret-pips" aria-hidden="true"></div>
     <div id="drone-pips" class="drone-pips" aria-hidden="true"></div>
     <div id="drone-arrows" class="drone-arrows" aria-hidden="true"></div>
-    <div id="mega-marker" class="mega-marker" hidden aria-hidden="true"><i></i><b></b><span class="drone-health"></span></div>
     <div id="mega-alert" class="mega-alert" role="alert"></div>
     <div id="turret-marker" class="turret-marker" hidden aria-hidden="true"><i></i><b id="turret-range"></b></div>
     <div id="lead-marker" class="lead-marker" hidden aria-hidden="true"><i></i></div>
@@ -426,7 +425,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
             <dt>Ріст і озеро</dt>
             <dd>Молоко оленя біля Жандарки додає <b>50% зросту</b>. Більшим героєм легше тягнути дрони, а після <b>двох надоїв</b> можна валити дерева на бігу. Лови рибу на ЛКМ біля води. Улов ділить зріст на <b>1,5</b>. Малого героя ТЦК не може схопити.</dd>
             <dt>Мегашахед</dt>
-            <dd>З’являється у фіналі хвилі. Він у <b>5 разів міцніший</b> за звичайний «Шахед».</dd>
+            <dd>У фіналі першої ночі прилітає один Мегашахед. Далі в спіраль стає ще по одному за ніч, максимум <b>10</b>.</dd>
             <dt>Трамвай-Змій</dt>
             <dd>Вночі електрохлист автоматично б’є по цілях поблизу.</dd>
             <dt>Бус ТЦК</dt>
@@ -890,26 +889,33 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     for (let i = turretPipIdx; i < turretPipPool.length; i++) turretPipPool[i].hidden = true;
 
     const whipLock = state.tram ? defense?.tramWhip?.target : null;
-    const mega = defense?.drones?.find(drone => drone.mega);
-    const megaPoint = mega && camera ? _ndc.set(mega.x, mega.y, mega.z).project(camera) : null;
-    const megaMarker = $('mega-marker');
-    megaMarker.hidden = !(megaPoint && megaPoint.z > -1 && megaPoint.z < 1
-      && Math.abs(megaPoint.x) <= .88 && Math.abs(megaPoint.y) <= .86);
-    if (!megaMarker.hidden) {
-      megaMarker.style.left = `${(1 + megaPoint.x) * 50}%`;
-      megaMarker.style.top = `${(1 - megaPoint.y) * 50}%`;
-      megaMarker.querySelector('b').textContent = mega.falling ? 'МЕГАШАХЕД · ПАДАЄ' : 'МЕГАШАХЕД';
-      megaMarker.classList.toggle('is-falling', mega.falling);
-      megaMarker.classList.toggle('is-electrified', whipLock?.id === mega.id);
-      megaMarker.style.setProperty('--drone-health', mega.hp / mega.maxHp);
-    }
-
     let diamondCount = 0;
     visibleDronePips.clear();
     if (defense?.phase === 'night' && camera) {
       for (const d of defense.drones || []) {
-        if (d.mega) continue;
         const electrified = whipLock?.id === d.id;
+        if (d.mega) {
+          const point = _ndc.set(d.x, d.y, d.z).project(camera);
+          if (point.z <= -1 || point.z >= 1 || Math.abs(point.x) > .88 || Math.abs(point.y) > .86) continue;
+          let el = dronePips.get(d.id);
+          if (!el) {
+            el = document.createElement('span');
+            el.className = 'mega-marker';
+            el.innerHTML = '<i></i><b></b><span class="drone-health"></span>';
+            $('drone-pips').appendChild(el);
+            dronePips.set(d.id, el);
+          }
+          const group = defense.wave > 1;
+          visibleDronePips.add(d.id);
+          el.classList.toggle('is-group', group);
+          el.classList.toggle('is-falling', d.falling);
+          el.classList.toggle('is-electrified', electrified);
+          el.querySelector('b').textContent = d.falling ? 'ПАДАЄ' : group ? 'МЕГА' : 'МЕГАШАХЕД';
+          el.style.left = `${(1 + point.x) * 50}%`;
+          el.style.top = `${(1 - point.y) * 50}%`;
+          el.style.setProperty('--drone-health', d.hp / d.maxHp);
+          continue;
+        }
         const showHealth = electrified || d.hp < d.maxHp || !!defense.mounted;
         const dist = Math.hypot(d.x - state.position.x, (d.y || 0) - state.position.y, d.z - state.position.z);
         const near = dist >= 12 && dist <= 320;
@@ -1047,7 +1053,9 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     signal(type, payload = {}, camera = null) {
       if (type === 'megaShahed') {
         megaAlertUntil = performance.now() + 6500;
-        $('mega-alert').textContent = 'УВАГА · ЧЕРВОНИЙ МЕГАШАХЕД';
+        const { count = 1, escorts = 0 } = payload;
+        const raid = count === 1 ? 'ЧЕРВОНИЙ МЕГАШАХЕД' : `МЕГАШАХЕДИ ×${count} · СПІРАЛЬ`;
+        $('mega-alert').textContent = `УВАГА · ${raid}${escorts ? ` · ЕСКОРТ ×${escorts}` : ''}`;
         $('mega-alert').classList.add('show');
       } else if (SPOT_CALLOUTS[type]) {
         const spec = SPOT_CALLOUTS[type];
@@ -1158,15 +1166,23 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         if (defense.phase === 'day') {
           const secs = Math.ceil(defense.dayRemaining || 0);
           const m = Math.floor(secs / 60), s = String(secs % 60).padStart(2, '0');
+          const nextWave = defense.nextWave || (defense.wave || 0) + 1;
+          const nextPreview = defense.nextWaveTotal
+            ? `Ніч ${nextWave} (${defense.nextWaveTotal} шахедів)`
+            : `Ніч ${nextWave}`;
           $('air-phase').textContent = defense.dusk ? 'Сутінки' : 'Спокійно';
           $('air-detail').innerHTML = defense.dusk
-            ? `Турелі на дахах · Ніч за ${m}:${s}`
-            : `Ніч за ${m}:${s} · <kbd>N</kbd>`;
+            ? `Турелі на дахах · ${nextPreview} за ${m}:${s}`
+            : defense.wave > 0
+              ? `${nextPreview} за ${m}:${s} · <kbd>N</kbd>`
+              : `Ніч за ${m}:${s} · <kbd>N</kbd>`;
         } else if (defense.phase === 'night') {
-          $('air-phase').textContent = `ТРИВОГА · Хвиля ${defense.wave}`;
+          $('air-phase').textContent = defense.waveTitle
+            ? `ТРИВОГА · Ніч ${defense.wave} · ${defense.waveTitle}`
+            : `ТРИВОГА · Хвиля ${defense.wave}`;
           $('air-detail').textContent = `Шахедів: ${defense.dronesRemaining} · Збито: ${defense.waveShotDown}/${defense.waveTotal}`;
         } else {
-          $('air-phase').textContent = 'Відбій · Світанок';
+          $('air-phase').textContent = `Відбій · Ніч ${defense.wave}`;
           $('air-detail').textContent = `Збито ${defense.waveShotDown}/${defense.waveTotal} · Цілих ${defense.intactTargets}/${defense.totalTargets}`;
         }
         const targetsEl = $('air-targets');
