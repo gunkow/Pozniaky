@@ -269,7 +269,7 @@ function render(now) {
   if (!paused) {
     const free = patrol.state.phase !== 'drag';
     if (free && input.pressed.has('KeyR')) reset();
-    if (free && input.pressed.has('KeyN')) defense.triggerNight();
+    if (free && input.pressed.has('KeyN')) defense.triggerNight({ skipToMega: true });
     let interact = free && !player.state.patrolLegSide && input.pressed.has('KeyE');
     const result = fixedSteps(accumulator, dt, step => {
       if (interact) {

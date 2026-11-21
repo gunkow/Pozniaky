@@ -1318,19 +1318,24 @@ test('consecutive nights grow the MegaShahed formation to ten alongside armored 
 
       if (targetWave > 1) {
         const { path } = bosses[0].formation;
-        const firstWingUp = new THREE.Vector3(0, 1, 0).applyQuaternion(bosses[0].visual.root.quaternion);
+        const names = ['Подвійна спіраль', 'Трикутник', 'Ромб', 'Хвиля', 'Дві трійки',
+          'Пульсуюча спіраль', 'Подвійне колесо', 'Клин', 'Два ряди'];
+        const event = events.findLast(e => e.type === 'megaShahed');
+        assert.equal(event.payload.formation, names[Math.min(targetWave, 10) - 2]);
+        const initialPositions = bosses.map(boss => boss.pos.clone());
         step(1.5);
         const phases = bosses.map((boss, index) => {
           const offset = boss.pos.clone().sub(path.origin);
-          assert.ok(Math.abs(offset.dot(path.forward) - (bosses[0].formation.distance - index * 4.5)) < 1e-5);
-          assert.ok(Math.abs(boss.vel.length() - cfg.megaSpeed) < 0.01);
+          assert.ok(Math.abs(offset.dot(path.forward) - (bosses[0].formation.distance - path.trails[index])) < 1e-5);
+          assert.ok(Math.abs(offset.dot(path.right)) <= path.pattern.width + 1e-5);
+          assert.ok(Math.abs(offset.y) <= path.pattern.height + 1e-5);
           return Math.atan2(offset.y, offset.dot(path.right));
         });
-        for (let i = 1; i < phases.length; i++) {
-          assert.ok(Math.abs(Math.cos(phases[i] - phases[0]) - Math.cos(i * Math.PI * 2 / bosses.length)) < 1e-5);
+        assert.ok(bosses.some((boss, i) => Math.abs(boss.pos.y - initialPositions[i].y) > 0.25));
+        if (targetWave === 2) {
+          assert.ok(Math.abs(Math.cos(phases[1] - phases[0]) + 1) < 1e-5);
+          assert.ok(bosses.every(boss => Math.abs(boss.vel.length() - cfg.megaSpeed) < 0.01));
         }
-        const wingUp = new THREE.Vector3(0, 1, 0).applyQuaternion(bosses[0].visual.root.quaternion);
-        assert.ok(firstWingUp.angleTo(wingUp) > 0.35, 'the wings roll as the group progresses along the helix');
       }
 
       if (targetWave === 2) {
@@ -1356,6 +1361,16 @@ test('consecutive nights grow the MegaShahed formation to ten alongside armored 
     assert.deepEqual(megaHps, [15, 15, 18, 21, 24, 27, 30, 30, 30, 30, 30]);
     assert.ok(messages.some(m => m.includes('Ніч 2') && m.includes('15')), 'Night 2 toast announces escalated wave count');
     assert.ok(messages.some(m => m.includes('Ніч 4') && m.includes('23')), 'Night 4 toast announces escalated wave count');
+
+    startNextNight();
+    defense.triggerNight();
+    assert.ok(defense.drones.some(d => d.active && !d.mega));
+    defense.triggerNight({ skipToMega: true });
+    assert.equal(defense.drones.filter(d => d.active && d.mega).length, 10);
+    assert.equal(defense.drones.filter(d => d.active && !d.mega).length, 0);
+    const alerts = events.filter(e => e.type === 'megaShahed').length;
+    defense.triggerNight({ skipToMega: true });
+    assert.equal(events.filter(e => e.type === 'megaShahed').length, alerts);
 
     defense.dispose();
     player.dispose();

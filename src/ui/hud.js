@@ -414,7 +414,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
             <dt><kbd>ПКМ</kbd></dt><dd>Запусти «Шершень» із руки вночі або з турелі.</dd>
             <dt>За туреллю</dt><dd>ЛКМ стріляє, Shift вмикає приціл і прожектор.</dd>
             <dt>У хватці ТЦК</dt><dd>Зачепись ЛКМ за дах або виривайся на WASD + Space.</dd>
-            <dt><kbd>N</kbd> / <kbd>R</kbd> / <kbd>Esc</kbd></dt><dd>Наблизити ніч / повернутися на старт / пауза.</dd>
+            <dt><kbd>N</kbd> / <kbd>R</kbd> / <kbd>Esc</kbd></dt><dd>Наблизити ніч або одразу викликати босів під час тривоги / повернутися на старт / пауза.</dd>
           </dl>
         </div>
         <div>
@@ -425,7 +425,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
             <dt>Ріст і озеро</dt>
             <dd>Молоко оленя біля Жандарки додає <b>50% зросту</b>. Більшим героєм легше тягнути дрони, а після <b>двох надоїв</b> можна валити дерева на бігу. Лови рибу на ЛКМ біля води. Улов ділить зріст на <b>1,5</b>. Малого героя ТЦК не може схопити.</dd>
             <dt>Мегашахед</dt>
-            <dd>У фіналі першої ночі прилітає один Мегашахед. Далі в спіраль стає ще по одному за ніч, максимум <b>10</b>.</dd>
+            <dd>У фіналі першої ночі прилітає один Мегашахед. Щоночі їх на одного більше, до <b>10</b>, і змінюється стрій.</dd>
             <dt>Трамвай-Змій</dt>
             <dd>Вночі електрохлист автоматично б’є по цілях поблизу.</dd>
             <dt>Бус ТЦК</dt>
@@ -1053,9 +1053,10 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
     signal(type, payload = {}, camera = null) {
       if (type === 'megaShahed') {
         megaAlertUntil = performance.now() + 6500;
-        const { count = 1, escorts = 0 } = payload;
-        const raid = count === 1 ? 'ЧЕРВОНИЙ МЕГАШАХЕД' : `МЕГАШАХЕДИ ×${count} · СПІРАЛЬ`;
-        $('mega-alert').textContent = `УВАГА · ${raid}${escorts ? ` · ЕСКОРТ ×${escorts}` : ''}`;
+        const { count = 1, escorts = 0, formation } = payload;
+        const raid = count === 1 ? 'ЧЕРВОНИЙ МЕГАШАХЕД' : `МЕГАШАХЕДИ ×${count}`;
+        const pattern = formation ? ` · ${formation.toLocaleUpperCase('uk')}` : '';
+        $('mega-alert').textContent = `УВАГА · ${raid}${pattern}${escorts ? ` · ЕСКОРТ ×${escorts}` : ''}`;
         $('mega-alert').classList.add('show');
       } else if (SPOT_CALLOUTS[type]) {
         const spec = SPOT_CALLOUTS[type];

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { groundClear, inRing, segmentDistance } from '../life/routes.js';
+import { FIXED_STEP } from '../runtime.js';
+import { getMegaFormation } from './mega-formation.js';
 import { buildMegaShahedMesh } from './mega-shahed-model.js';
 import { createTramWhipEffect } from './tram-whip.js';
 
@@ -2539,7 +2541,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     for (let i = 0; i < megaCount; i++) {
       spawnDrone({ assignment: assignments[i], megaIndex: i, formation });
     }
-    onEvent('megaShahed', { wave, count: megaCount, hp: currentWaveCfg.megaHp, escorts: megaEscorts });
+    spawnTimer = 0.55;
+    onEvent('megaShahed', { wave, count: megaCount, hp: currentWaveCfg.megaHp, escorts: megaEscorts, formation: formation?.pattern.name });
     return true;
   }
 
@@ -2548,29 +2551,31 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     const right = new THREE.Vector3(forward.z, 0, -forward.x);
     const origin = defenseCenter.clone().addScaledVector(forward, -266);
     const length = 244;
-    const radius = (20 + (count - 2) * 2.7) / 3;
-    const rear = origin.clone().addScaledVector(forward, -(count - 1) * MEGA_TRAIL_SPACING);
+    const pattern = getMegaFormation(count);
+    const trails = Array.from({ length: count }, (_, i) => pattern.trail?.(i) ?? i * MEGA_TRAIL_SPACING);
+    const rear = origin.clone().addScaledVector(forward, -Math.max(...trails));
     const end = origin.clone().addScaledVector(forward, length);
     const from = [rear.x, rear.z], to = [end.x, end.z];
     let floor = 68;
     for (const { center, height, footprint } of tallObstacles) {
       const extent = Math.max(...footprint.map(([x, z]) => Math.hypot(x - center.x, z - center.z)));
-      if (segmentDistance([center.x, center.z], from, to) <= radius + extent + 6) {
+      if (segmentDistance([center.x, center.z], from, to) <= pattern.width + extent + 6) {
         floor = Math.max(floor, height + 12);
       }
     }
-    origin.y = floor + radius;
-    const tangentSpeed = speed * (count >= 5 ? 0.75 : 0.67);
-    const angularSpeed = (wave % 2 === 0 ? 1 : -1) * tangentSpeed / radius;
-    const axisSpeed = Math.sqrt(speed * speed - tangentSpeed * tangentSpeed);
-    return { origin, forward, right, length, radius, angularSpeed, axisSpeed };
+    origin.y = floor + pattern.height;
+    const angularSpeed = pattern.rate ?? speed * 0.67 / pattern.width;
+    const axisSpeed = speed * (count === 2 ? Math.sqrt(1 - 0.67 ** 2) : 0.84);
+    return { origin, forward, right, length, pattern, trails, angularSpeed, axisSpeed };
   }
 
-  function sampleMegaFormation({ path, distance, phase }, out) {
-    out.copy(path.origin).addScaledVector(path.forward, distance)
-      .addScaledVector(path.right, Math.cos(phase) * path.radius);
-    out.y += Math.sin(phase) * path.radius;
-    return out;
+  function sampleMegaFormation({ path, distance, phase, index }, out, ahead = 0) {
+    const roll = path.pattern.pose(out, phase + ahead * path.angularSpeed, index);
+    const { x, y } = out;
+    out.copy(path.origin).addScaledVector(path.forward, distance + ahead * path.axisSpeed)
+      .addScaledVector(path.right, x);
+    out.y += y;
+    return Math.atan2(Math.sin(roll), Math.cos(roll));
   }
 
   function spawnDrone({ angleOffset = 0, megaIndex = null, formation = null, assignment = pickDroneTarget(waveSpawned) } = {}) {
@@ -2643,8 +2648,9 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     drone.weaveFreq = currentWaveCfg.weaveFreq;
     drone.formation = formation ? {
       path: formation,
-      distance: -megaIndex * MEGA_TRAIL_SPACING,
-      phase: Math.PI / 6 + megaIndex * Math.PI * 2 / currentWaveCfg.megaCount,
+      distance: -formation.trails[megaIndex],
+      index: megaIndex,
+      phase: 0,
     } : null;
     drone.formationRoll = 0;
     drone.visual.root.scale.setScalar(mega ? currentWaveCfg.megaScale : armored ? 1.14 : 1);
@@ -2670,10 +2676,9 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     drone.visual.root.visible = true;
     if (drone.formation) {
       const flight = drone.formation;
-      sampleMegaFormation(flight, drone.pos);
-      drone.vel.copy(formation.forward).multiplyScalar(formation.axisSpeed)
-        .addScaledVector(formation.right, -Math.sin(flight.phase) * formation.radius * formation.angularSpeed);
-      drone.vel.y = Math.cos(flight.phase) * formation.radius * formation.angularSpeed;
+      drone.formationRoll = sampleMegaFormation(flight, drone.pos);
+      sampleMegaFormation(flight, tmpA, FIXED_STEP);
+      drone.vel.subVectors(tmpA, drone.pos).divideScalar(FIXED_STEP);
     } else {
       drone.vel.subVectors(drone.waypoint, drone.pos).setLength(drone.speed);
     }
@@ -3188,13 +3193,23 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
     return '';
   }
 
-  function triggerNight() {
+  function triggerNight({ skipToMega = false } = {}) {
     if (phase === 'day') {
       phaseTimer = Math.max(phaseTimer, DAY_DURATION - 3.5);
       onMessage('Сутінки згущуються над Позняками…');
     } else if (phase === 'clear') {
       phaseTimer = CLEAR_DURATION;
     } else if (phase === 'night') {
+      if (skipToMega) {
+        const megaStart = currentWaveCfg.regularCount - currentWaveCfg.megaEscorts;
+        if (waveSpawned > megaStart) return;
+        if (lineDrone && !lineDrone.mega) retractDroneLine(false);
+        if (tramWhip && !tramWhip.target.mega) clearTramWhip();
+        for (const drone of drones) {
+          if (!drone.mega) drone.active = drone.visual.root.visible = false;
+        }
+        waveSpawned = megaStart;
+      }
       spawnRaidDrone();
     }
   }
@@ -3239,9 +3254,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       let activeRegular = 0;
       for (const d of drones) if (d.active && !d.mega) activeRegular++;
       if (waveSpawned === megaStart) {
-        if (spawnRaidDrone()) {
-          spawnTimer = currentWaveCfg.megaEscorts > 0 ? 0.55 : 1.0;
-        }
+        spawnRaidDrone();
       } else if (waveSpawned > megaStart) {
         if (spawnTimer <= 0 && spawnDrone()) {
           spawnTimer = 0.55;
@@ -3660,10 +3673,8 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         const flight = d.formation;
         flight.distance += flight.path.axisSpeed * dt;
         flight.phase += flight.path.angularSpeed * dt;
-        if (dt > 0) d.vel.subVectors(sampleMegaFormation(flight, tmpA), d.pos).divideScalar(dt);
-        // Bank outward around the common axis while the nose follows the path tangent.
-        const roll = flight.phase - Math.PI / 2;
-        d.formationRoll = Math.atan2(Math.sin(roll), Math.cos(roll));
+        d.formationRoll = sampleMegaFormation(flight, tmpA);
+        if (dt > 0) d.vel.subVectors(tmpA, d.pos).divideScalar(dt);
         if (flight.distance >= flight.path.length) {
           d.waypointStep = 2;
           d.formation = null;
