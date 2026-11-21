@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { groundClear, sampleSegment, safeSegments, intersection, segmentDistance, trafficLinks, trafficPoint, advanceTraffic, trafficStep, createWalkRouteIndex } from './routes.js';
+import { groundClear, sampleSegment, safeSegments, intersection, segmentDistance, trafficLinks, trafficPoint, advanceTraffic, trafficStep, createWalkRouteIndex, createTrafficIndex } from './routes.js';
 import { createPeople, detectVehicleHit, computeVehicleLaunch } from './people.js';
 import { personAppearance } from './people-model.js';
 import {
@@ -7,6 +7,7 @@ import {
   canGiantRepelCars,
   GIANT_CAR_CONTACT_MARGIN,
   CARJACK_YANK_TIME,
+  PAINT_PALETTE,
   buildCarChassisGeometry,
   buildCarGlassGeometry,
   buildCarInteriorAndTrimGeometry,
@@ -16,7 +17,14 @@ import { CAR_STYLES } from './car-model.js';
 import { createDrivers } from './drivers.js';
 import { createDeer } from './deer.js';
 
-const TRAFFIC_COLOR_HEX = ['#cfd6da', '#b03a35', '#2c587c', '#d4be94'];
+const TRAFFIC_COLOR_HEX = PAINT_PALETTE;
+const MAX_TRAFFIC_CARS = 24;
+const CAR_SPAWN_RADIUS = 310;
+const CAR_DESPAWN_RADIUS = 365;
+const CAR_EDGE_REBALANCE_RADIUS = 285;
+const MIN_CAR_PLAYER_DIST = 82;
+const MIN_CAR_GAP = 34;
+const EMPTY_CAR_GAP = 68;
 const MAX_PEDESTRIANS = 24;
 const SPAWN_RADIUS = 200;
 const DESPAWN_RADIUS = 235;
@@ -26,7 +34,7 @@ const MIN_PED_GAP = 14;
 const EMPTY_SECTOR_GAP = 55;
 const FLOCK_SIZE = 14;
 
-export function createLife({scene, city, world, RAPIER, input = null, onMessage = () => {}}) {
+export function createLife({scene, city, world, RAPIER, input = null, onMessage = () => {}, onOpenLocker = null}) {
   const physics=!!(world&&RAPIER);
   const group=new THREE.Group(); group.name='Ambient life'; scene.add(group);
   const obstacles=[...(city.buildings||[]),...(city.waterAreas||[])];
@@ -83,8 +91,11 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   if(!walking.length && walkIndex.segmentCount>0) {
     walking=walkIndex.routesNear(spawn.x,spawn.z,1200).sort((a,b)=>a.distance-b.distance);
   }
-  const roadRoutes=routes(city.roads,'car').slice(0,180);
-  const links=trafficLinks(roadRoutes,localObstacles);
+  const trafficIndex=createTrafficIndex({roads:city.roads,obstacles});
+  const streamingTraffic=trafficIndex.segmentCount>16;
+  const roadRoutes=streamingTraffic?[]:routes(city.roads,'car').slice(0,180);
+  const links=streamingTraffic?trafficIndex.links:trafficLinks(roadRoutes,localObstacles);
+  const signalRoutes=streamingTraffic?trafficIndex.routesNear(spawn.x,spawn.z,500):roadRoutes;
   const pedestrians=[];
   const placedPoints=[];
   const usedInitialRoutes=new Set();
@@ -229,22 +240,109 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   let torusElapsed=0, torusCooldown=0, torusFlock=null;
   const upAxis=new THREE.Vector3(0,1,0);
   const cars=[];
-  for(const route of roadRoutes) {
-    if(cars.length>=14 || route.length<18 || !links.has(route)) continue;
-    const position=route.trim+(route.length-2*route.trim)*(.2+random()*.55), point=sampleSegment(route.a,route.b,route.direction>0?position/route.length:1-position/route.length);
-    if(cars.some(c=>{const p=trafficPoint(c); return Math.hypot(p[0]-point[0],p[1]-point[1])<8;})) continue;
-    const ux=(route.b[0]-route.a[0])/route.length*route.direction, uz=(route.b[1]-route.a[1])/route.length*route.direction;
-    const angle=Math.atan2(ux,uz), q=new THREE.Quaternion().setFromAxisAngle(upAxis,angle);
-    let body=null, collider=null;
-    if(physics) {
-      body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
-        .setTranslation(point[0],0.63,point[1]).setRotation({x:q.x,y:q.y,z:q.z,w:q.w}).setCcdEnabled(true));
-      collider=world.createCollider(RAPIER.ColliderDesc.cuboid(0.88,0.61,1.90).setFriction(0.55).setRestitution(0.08),body);
+  let carRelocations=0;
+  let cachedTrafficCenter=null, cachedTrafficRoutes=[];
+  let carSpawnTimer=0.4+Math.random()*0.6, carFillTimer=1.6+Math.random()*1.8;
+  function createTrafficBody(x,z,q) {
+    if(!physics) return {body:null,collider:null};
+    const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(x,0.63,z).setRotation({x:q.x,y:q.y,z:q.z,w:q.w}).setCcdEnabled(true));
+    const collider=world.createCollider(RAPIER.ColliderDesc.cuboid(0.88,0.61,1.90).setFriction(0.55).setRestitution(0.08),body);
+    return {body,collider};
+  }
+  function trafficSpeedForRoute(route, rand) {
+    const t=route?.roadType || route?.line?.type || route?.line?.highway || 'residential';
+    if(t==='trunk' || t==='primary' || t==='secondary') return 8.0+rand()*3.5;
+    if(t==='tertiary' || t.endsWith('_link')) return 6.6+rand()*2.6;
+    return 5.2+rand()*2.3;
+  }
+  function getLocalTrafficRoutes(px,pz) {
+    if(!cachedTrafficCenter || Math.hypot(px-cachedTrafficCenter[0],pz-cachedTrafficCenter[1])>22) {
+      cachedTrafficCenter=[px,pz];
+      cachedTrafficRoutes=trafficIndex.routesNear(px,pz,CAR_SPAWN_RADIUS+20)
+        .filter(r=>r.length>=2*r.trim+6 && links.has(r));
     }
-    cars.push({id:cars.length,route,position,speed:5+random()*2,style:cars.length%CAR_STYLES.length,color:cars.length%TRAFFIC_COLOR_HEX.length,
-      driver:personAppearance(random,cars.length+41),wheelSpin:0,
-      active:true,x:point[0],z:point[1],angle,preX:point[0],preZ:point[1],preAngle:angle,preQuat:q.clone(),quat:q.clone(),
-      velX:0,velZ:0,angVelY:0,lastSpeed:0,body,collider});
+    return cachedTrafficRoutes;
+  }
+  function pickTrafficRoute(routesList, px, pz, parkedSnaps, {minPlayerDist=MIN_CAR_PLAYER_DIST, preferEmpty=false, excludeCar=null}={}) {
+    if(!routesList.length) return null;
+    const sampleCount=Math.min(80,routesList.length);
+    const step=routesList.length<=sampleCount?1:Math.max(1,Math.floor(routesList.length/sampleCount));
+    const start=Math.floor(Math.random()*routesList.length);
+    const tiers=[[],[],[],[]];
+    for(let k=0;k<sampleCount;k++) {
+      const idx=(start+k*step+Math.floor(Math.random()*step))%routesList.length;
+      const r=routesList[idx];
+      if(r.length<2*r.trim+6) continue;
+      const position=r.trim+(r.length-2*r.trim)*(0.15+Math.random()*0.7);
+      const pt=sampleSegment(r.a,r.b,r.direction>0?position/r.length:1-position/r.length);
+      if(!pt) continue;
+      const playerDist=Math.hypot(pt[0]-px,pt[1]-pz);
+      if(playerDist>CAR_SPAWN_RADIUS) continue;
+      let tooCloseToParked=false;
+      for(const p of parkedSnaps) {
+        if(Math.hypot(pt[0]-p.position[0],pt[1]-p.position[2])<7) {tooCloseToParked=true; break;}
+      }
+      if(tooCloseToParked) continue;
+      let nearestCar=Infinity;
+      for(const c of cars) {
+        if(!c.active || c===excludeCar) continue;
+        const d=Math.hypot(pt[0]-c.x,pt[1]-c.z);
+        if(d<nearestCar) nearestCar=d;
+      }
+      const entry={route:r,position,pt};
+      if(playerDist>=minPlayerDist && nearestCar>=EMPTY_CAR_GAP) {
+        if(!preferEmpty || playerDist<=260) tiers[0].push(entry);
+      } else if(!preferEmpty) {
+        if(playerDist>=minPlayerDist && nearestCar>=48) tiers[1].push(entry);
+        else if(playerDist>=minPlayerDist && nearestCar>=MIN_CAR_GAP) tiers[2].push(entry);
+        else if(playerDist>=Math.min(minPlayerDist,35) && nearestCar>=22) tiers[3].push(entry);
+      }
+    }
+    for(const tier of tiers) {
+      if(tier.length) return tier[Math.floor(Math.random()*tier.length)];
+    }
+    return null;
+  }
+
+  if(streamingTraffic) {
+    const initialRoutes=getLocalTrafficRoutes(spawn.x,spawn.z);
+    const initialParked=parkedCars.snapshot().filter(p=>p.mode!=='sinking' && p.mode!=='sunken');
+    for(let i=0;i<MAX_TRAFFIC_CARS;i++) {
+      const style=i%CAR_STYLES.length;
+      const color=Math.floor(Math.random()*TRAFFIC_COLOR_HEX.length);
+      const driver=personAppearance(Math.random,i+Math.floor(Math.random()*10000));
+      const pick=pickTrafficRoute(initialRoutes,spawn.x,spawn.z,initialParked,{minPlayerDist:25,preferEmpty:false});
+      if(pick) {
+        const r=pick.route;
+        const ux=(r.b[0]-r.a[0])/r.length*r.direction, uz=(r.b[1]-r.a[1])/r.length*r.direction;
+        const angle=Math.atan2(ux,uz), q=new THREE.Quaternion().setFromAxisAngle(upAxis,angle);
+        const {body,collider}=createTrafficBody(pick.pt[0],pick.pt[1],q);
+        cars.push({id:i,route:r,position:pick.position,turn:null,speed:trafficSpeedForRoute(r,Math.random),style,color,
+          driver,wheelSpin:0,active:true,stuckTime:0,respawnAt:0,
+          x:pick.pt[0],z:pick.pt[1],angle,preX:pick.pt[0],preZ:pick.pt[1],preAngle:angle,preQuat:q.clone(),quat:q.clone(),
+          velX:0,velZ:0,angVelY:0,lastSpeed:0,pos2:[pick.pt[0],pick.pt[1]],body,collider});
+      } else {
+        const q=new THREE.Quaternion();
+        cars.push({id:i,route:initialRoutes[0]||null,position:0,turn:null,speed:6,style,color,
+          driver,wheelSpin:0,active:false,stuckTime:0,respawnAt:0,
+          x:0,z:-20,angle:0,preX:0,preZ:-20,preAngle:0,preQuat:q.clone(),quat:q.clone(),
+          velX:0,velZ:0,angVelY:0,lastSpeed:0,pos2:[0,-20],body:null,collider:null});
+      }
+    }
+  } else {
+    for(const route of roadRoutes) {
+      if(cars.length>=14 || route.length<18 || !links.has(route)) continue;
+      const position=route.trim+(route.length-2*route.trim)*(.2+random()*.55), point=sampleSegment(route.a,route.b,route.direction>0?position/route.length:1-position/route.length);
+      if(cars.some(c=>{const p=trafficPoint(c); return Math.hypot(p[0]-point[0],p[1]-point[1])<8;})) continue;
+      const ux=(route.b[0]-route.a[0])/route.length*route.direction, uz=(route.b[1]-route.a[1])/route.length*route.direction;
+      const angle=Math.atan2(ux,uz), q=new THREE.Quaternion().setFromAxisAngle(upAxis,angle);
+      const {body,collider}=createTrafficBody(point[0],point[1],q);
+      cars.push({id:cars.length,route,position,speed:5+random()*2,style:cars.length%CAR_STYLES.length,color:cars.length%TRAFFIC_COLOR_HEX.length,
+        driver:personAppearance(random,cars.length+41),wheelSpin:0,
+        active:true,stuckTime:0,respawnAt:0,x:point[0],z:point[1],angle,preX:point[0],preZ:point[1],preAngle:angle,preQuat:q.clone(),quat:q.clone(),
+        velX:0,velZ:0,angVelY:0,lastSpeed:0,pos2:[point[0],point[1]],body,collider});
+    }
   }
   const styleCounts=CAR_STYLES.map((_,i)=>cars.filter(c=>c.style===i).length);
   const carBody=trafficChassisGeo.map((g,i)=>batch(g,carPaint,styleCounts[i],'Car bodies'));
@@ -260,7 +358,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   const styleSlots=CAR_STYLES.map(()=>0);
   cars.forEach((car,i)=>{
     car.slot=styleSlots[car.style]++;
-    carBody[car.style].setColorAt(car.slot,tintTmp.set(TRAFFIC_COLOR_HEX[car.color]));
+    carBody[car.style]?.setColorAt(car.slot,tintTmp.set(TRAFFIC_COLOR_HEX[car.color]));
     carDriverTorso?.setColorAt(i,tintTmp.set(car.driver.shirt));
     carDriverHead?.setColorAt(i,tintTmp.set(car.driver.skin));
     carDriverHair?.setColorAt(i,tintTmp.set(car.driver.hairColor));
@@ -269,26 +367,37 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
       carLights?.setColorAt(i*4+2+s,tintTmp.set('#cf2922'));
     }
   });
-  [carDriverTorso,carDriverHead,carDriverHair,carLights].forEach(m=>{if(m?.instanceColor) m.instanceColor.needsUpdate=true;});
+  [...carBody,carDriverTorso,carDriverHead,carDriverHair,carLights].forEach(m=>{if(m?.instanceColor) m.instanceColor.needsUpdate=true;});
   // shortcut: lane crossings and a shared two-axis cycle approximate OSM junctions; use mapped signal phases for real traffic rules.
-  const crossings=roadRoutes.map((r,i)=>roadRoutes.flatMap((s,j)=> {
-    if(j===i || r.line===s.line) return [];
-    const t=intersection(r.a,r.b,s.a,s.b); return t===null?[]:[{at:t*r.length,axis:Math.abs(r.b[0]-r.a[0])>Math.abs(r.b[1]-r.a[1])?0:1}];
-  }));
+  for(const r of signalRoutes) r.crossings=[];
+  for(let i=0;i<signalRoutes.length;i++) {
+    const r=signalRoutes[i];
+    const rMinX=Math.min(r.a[0],r.b[0]), rMaxX=Math.max(r.a[0],r.b[0]);
+    const rMinZ=Math.min(r.a[1],r.b[1]), rMaxZ=Math.max(r.a[1],r.b[1]);
+    for(let j=0;j<signalRoutes.length;j++) {
+      if(j===i) continue;
+      const s=signalRoutes[j];
+      if(r.line===s.line) continue;
+      if(Math.max(s.a[0],s.b[0])<rMinX || Math.min(s.a[0],s.b[0])>rMaxX ||
+         Math.max(s.a[1],s.b[1])<rMinZ || Math.min(s.a[1],s.b[1])>rMaxZ) continue;
+      const t=intersection(r.a,r.b,s.a,s.b);
+      if(t!==null) r.crossings.push({at:t*r.length,axis:Math.abs(r.b[0]-r.a[0])>Math.abs(r.b[1]-r.a[1])?0:1});
+    }
+  }
   const signals=[];
-  roadRoutes.forEach((r,i)=>{
-    for(const crossing of crossings[i]) {
+  for(const r of signalRoutes) {
+    for(const crossing of r.crossings) {
       const at=r.direction>0?crossing.at:r.length-crossing.at;
       if(signals.some(s=>s.route===r && Math.abs(s.at-at)<8)) continue;
       for(const distance of [5,7,9,11]) {
         const along=at-distance;
         if(along<0) continue;
         const point=sampleSegment(r.a,r.b,r.direction>0?along/r.length:1-along/r.length,-r.direction*((r.line.width||7)/4+.8));
-        if(!groundClear(point,localObstacles,.3) || roadRoutes.some(s=>segmentDistance(point,s.line.points[s.index-1],s.line.points[s.index])<(s.line.width||7)/2+.3)) continue;
+        if(!groundClear(point,localObstacles,.3) || signalRoutes.some(s=>segmentDistance(point,s.line.points[s.index-1],s.line.points[s.index])<(s.line.width||7)/2+.3)) continue;
         signals.push({route:r,at,point,axis:crossing.axis}); break;
       }
     }
-  });
+  }
   const signalPosts=batch(box,dark,signals.length,'Traffic signal posts'), signalHousings=batch(box,dark,signals.length,'Traffic signal housings');
   const signalRed=batch(sphere,white,signals.length,'Traffic signal red'), signalGreen=batch(sphere,white,signals.length,'Traffic signal green');
   const signalColor=new THREE.Color();
@@ -496,6 +605,9 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   let cooldown=0,lastClose=false,time=0,physicsTime=0;
   let combinedSweeps=[];
 
+  let streamTime=0;
+  const otherCarsBuf=[];
+
   function stepTraffic(dt, state, syncPhysics, clockTime) {
     if(!(dt>0)) return;
     const player=state?.position;
@@ -506,20 +618,43 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
     const parkedSnaps=parkedCars.snapshot().filter(p=>p.mode!=='sinking' && p.mode!=='sunken');
     const parkedPoints=parkedSnaps.map(p=>[p.position[0],p.position[2]]);
     const greenAxis=Math.floor(clockTime/7)%2;
-    cars.forEach((car)=>{
-      if(!car.active) return;
+    const activeCars=[];
+    for(const car of cars) {
+      if(!car.active) continue;
+      car.pos2[0]=car.x; car.pos2[1]=car.z;
+      activeCars.push(car);
+    }
+    for(const car of activeCars) {
       car.preX=car.x; car.preZ=car.z; car.preAngle=car.angle; car.preQuat.copy(car.quat);
       const r=car.route, direction=r.direction, current=trafficPoint(car);
       const target=car.turn ? car.turn.points[car.turn.index+1] : sampleSegment(r.a,r.b,direction>0?1:0);
       const length=Math.hypot(target[0]-current[0],target[1]-current[1]);
-      const ux=length?(target[0]-current[0])/length:(r.b[0]-r.a[0])/r.length*direction;
-      const uz=length?(target[1]-current[1])/length:(r.b[1]-r.a[1])/r.length*direction;
-      const otherTraffic=cars.filter(other=>other!==car && other.active).map(o=>[o.x,o.z]);
+      let ux, uz;
+      if(length>1e-3) {
+        ux=(target[0]-current[0])/length;
+        uz=(target[1]-current[1])/length;
+      } else if(car.turn) {
+        const pts=car.turn.points, idx=car.turn.index;
+        const a=pts[idx], b=pts[Math.min(idx+1,pts.length-1)];
+        const d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        ux=d>1e-3?(b[0]-a[0])/d:Math.sin(car.angle);
+        uz=d>1e-3?(b[1]-a[1])/d:Math.cos(car.angle);
+      } else {
+        ux=(r.b[0]-r.a[0])/r.length*direction;
+        uz=(r.b[1]-r.a[1])/r.length*direction;
+      }
+      otherCarsBuf.length=0;
+      for(const other of activeCars) if(other!==car) otherCarsBuf.push(other.pos2);
+      for(const p of parkedPoints) otherCarsBuf.push(p);
       // Cars give way to people already crossing or about to step into their lane, and to parked/driven cars.
-      let step=trafficStep(current,[ux,uz],car.speed*dt,[...otherTraffic,...parkedPoints],peds);
-      if(!car.turn) for(const crossing of crossings[roadRoutes.indexOf(r)]) {
+      let step=trafficStep(current,[ux,uz],car.speed*dt,otherCarsBuf,peds);
+      let stoppedByLight=false;
+      if(!car.turn && r.crossings?.length) for(const crossing of r.crossings) {
         const d=(direction>0?crossing.at:r.length-crossing.at)-car.position;
-        if(d>=0 && d<6 && greenAxis!==crossing.axis) step=Math.min(step,Math.max(0,d-3));
+        if(d>=0 && d<6 && greenAxis!==crossing.axis) {
+          step=Math.min(step,Math.max(0,d-3));
+          stoppedByLight=true;
+        }
       }
       advanceTraffic(car,step,links);
       const [nx,nz]=trafficPoint(car), angle=Math.atan2(ux,uz);
@@ -528,13 +663,133 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
       const dAng=Math.atan2(Math.sin(angle-car.preAngle),Math.cos(angle-car.preAngle));
       car.angVelY=dAng/dt;
       car.lastSpeed=Math.hypot(car.velX,car.velZ);
+      if(streamingTraffic) {
+        if(car.lastSpeed<0.2 && !stoppedByLight) car.stuckTime=(car.stuckTime||0)+dt;
+        else car.stuckTime=0;
+      }
       car.x=nx; car.z=nz; car.angle=angle;
+      car.pos2[0]=nx; car.pos2[1]=nz;
       car.quat.setFromAxisAngle(upAxis,angle);
       if(syncPhysics && car.body) {
         car.body.setNextKinematicTranslation({x:nx,y:0.63,z:nz});
         car.body.setNextKinematicRotation({x:car.quat.x,y:car.quat.y,z:car.quat.z,w:car.quat.w});
       }
-    });
+    }
+  }
+
+  function activateTrafficSlot(car, pick) {
+    if(!car || !pick) return false;
+    const r=pick.route;
+    const ux=(r.b[0]-r.a[0])/r.length*r.direction, uz=(r.b[1]-r.a[1])/r.length*r.direction;
+    const angle=Math.atan2(ux,uz);
+    car.route=r;
+    car.position=pick.position;
+    car.turn=null;
+    car.speed=trafficSpeedForRoute(r,Math.random);
+    car.color=Math.floor(Math.random()*TRAFFIC_COLOR_HEX.length);
+    car.driver=personAppearance(Math.random,car.id+Math.floor(Math.random()*10000));
+    car.active=true;
+    car.stuckTime=0;
+    car.respawnAt=0;
+    car.x=pick.pt[0]; car.z=pick.pt[1]; car.angle=angle;
+    car.pos2[0]=car.x; car.pos2[1]=car.z;
+    car.quat.setFromAxisAngle(upAxis,angle);
+    car.preX=car.x; car.preZ=car.z; car.preAngle=angle; car.preQuat.copy(car.quat);
+    car.velX=0; car.velZ=0; car.angVelY=0; car.lastSpeed=0;
+    if(physics) {
+      if(car.body) {
+        car.body.setTranslation({x:car.x,y:0.63,z:car.z},true);
+        car.body.setRotation({x:car.quat.x,y:car.quat.y,z:car.quat.z,w:car.quat.w},true);
+      } else {
+        const created=createTrafficBody(car.x,car.z,car.quat);
+        car.body=created.body;
+        car.collider=created.collider;
+      }
+    }
+    const bm=carBody[car.style];
+    if(bm) {
+      bm.setColorAt(car.slot,tintTmp.set(TRAFFIC_COLOR_HEX[car.color]));
+      if(bm.instanceColor) bm.instanceColor.needsUpdate=true;
+    }
+    if(carDriverTorso) { carDriverTorso.setColorAt(car.id,tintTmp.set(car.driver.shirt)); if(carDriverTorso.instanceColor) carDriverTorso.instanceColor.needsUpdate=true; }
+    if(carDriverHead) { carDriverHead.setColorAt(car.id,tintTmp.set(car.driver.skin)); if(carDriverHead.instanceColor) carDriverHead.instanceColor.needsUpdate=true; }
+    if(carDriverHair) { carDriverHair.setColorAt(car.id,tintTmp.set(car.driver.hairColor)); if(carDriverHair.instanceColor) carDriverHair.instanceColor.needsUpdate=true; }
+    carRelocations++;
+    return true;
+  }
+
+  function streamTraffic(dt, state) {
+    if(!streamingTraffic || !(dt>0) || !cars.length || !state?.position) return;
+    const px=state.position.x, pz=state.position.z;
+    if(!Number.isFinite(px) || !Number.isFinite(pz)) return;
+    const localRoutes=getLocalTrafficRoutes(px,pz);
+    let nearCount=0;
+    const farActive=[], edgeActive=[], readyIdle=[];
+    for(const car of cars) {
+      if(!car.active) {
+        if(streamTime>=(car.respawnAt||0)) readyIdle.push({car,d:Infinity});
+        continue;
+      }
+      const d=Math.hypot(car.x-px,car.z-pz);
+      if(d<=240) nearCount++;
+      if(d>CAR_DESPAWN_RADIUS || (car.stuckTime>10 && d>75)) farActive.push({car,d});
+      else if(d>CAR_EDGE_REBALANCE_RADIUS) edgeActive.push({car,d});
+    }
+    if(!localRoutes.length) {
+      for(const {car} of farActive) {
+        car.active=false;
+        removeTrafficBody(car);
+        car.respawnAt=streamTime+2;
+      }
+      return;
+    }
+    const parkedSnaps=parkedCars.snapshot().filter(p=>p.mode!=='sinking' && p.mode!=='sunken');
+    farActive.sort((a,b)=>b.d-a.d);
+    const relocateQueue=[...farActive,...readyIdle];
+    if(relocateQueue.length) {
+      if(nearCount<10) {
+        const wave=Math.min(6,relocateQueue.length);
+        let placed=0;
+        for(let i=0;i<wave;i++) {
+          const item=relocateQueue[i];
+          const pick=pickTrafficRoute(localRoutes,px,pz,parkedSnaps,{minPlayerDist:MIN_CAR_PLAYER_DIST,preferEmpty:false,excludeCar:item.car})
+            || pickTrafficRoute(localRoutes,px,pz,parkedSnaps,{minPlayerDist:38,preferEmpty:false,excludeCar:item.car});
+          if(pick && activateTrafficSlot(item.car,pick)) {
+            placed++;
+          } else if(item.car.active) {
+            item.car.active=false;
+            removeTrafficBody(item.car);
+            item.car.respawnAt=streamTime+2;
+          }
+        }
+        carSpawnTimer=0.4+Math.random()*0.5;
+        if(placed) return;
+      }
+      carSpawnTimer-=dt;
+      if(carSpawnTimer<=0) {
+        const item=relocateQueue[0];
+        const pick=pickTrafficRoute(localRoutes,px,pz,parkedSnaps,{minPlayerDist:MIN_CAR_PLAYER_DIST,preferEmpty:false,excludeCar:item.car})
+          || (nearCount<10 ? pickTrafficRoute(localRoutes,px,pz,parkedSnaps,{minPlayerDist:45,preferEmpty:false,excludeCar:item.car}) : null);
+        if(pick) activateTrafficSlot(item.car,pick);
+        else if(item.car.active) {
+          item.car.active=false;
+          removeTrafficBody(item.car);
+          item.car.respawnAt=streamTime+3;
+        }
+        carSpawnTimer=0.45+Math.random()*0.55;
+      }
+      return;
+    }
+    if(edgeActive.length && nearCount<16) {
+      carFillTimer-=dt;
+      if(carFillTimer<=0) {
+        edgeActive.sort((a,b)=>b.d-a.d);
+        const item=edgeActive[0];
+        const pick=pickTrafficRoute(localRoutes,px,pz,parkedSnaps,{minPlayerDist:MIN_CAR_PLAYER_DIST,preferEmpty:true,excludeCar:item.car});
+        if(pick) activateTrafficSlot(item.car,pick);
+        carFillTimer=1.6+Math.random()*1.8;
+      }
+    }
   }
 
   let cachedRouteCenter=null, cachedLocalRoutes=[];
@@ -646,6 +901,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   function update(dt,state,elapsed) {
     dt=Math.max(0,Math.min(Number.isFinite(dt)?dt:0,.1)); time=Number.isFinite(elapsed)?elapsed:time+dt; cooldown=Math.max(0,cooldown-dt);
     physicsTime=time;
+    streamTime+=dt;
     const player=state?.position;
     if(grandma && player) {
       const dx=player.x-balcony.mid[0], dz=player.z-balcony.mid[1], dy=player.y-balcony.y-(balcony.inPorch?1.1:1.5);
@@ -655,6 +911,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
       wavingArm.rotation.z=close?.45*Math.sin(time*5):-.35;
     }
     streamPedestrians(dt,state);
+    streamTraffic(dt,state);
     people.update(dt,state);
     parkedCars.update(dt,state,time);
     drivers.update(time);
@@ -878,6 +1135,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
       const car=!canGiantRepelCars(state) ? nearestTrafficCar(state?.position) : null;
       if(car) {
         car.active=false;
+        car.respawnAt=streamTime+10+Math.random()*6;
         removeTrafficBody(car);
         const dx=(state?.position?.x??car.x)-car.x, dz=(state?.position?.z??car.z)-car.z;
         const localX=dx*Math.cos(car.angle)-dz*Math.sin(car.angle);
@@ -916,6 +1174,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
         const adopted=parkedCars.adoptCar({x:car.preX,z:car.preZ,yaw:car.preAngle,style:car.style,color:TRAFFIC_COLOR_HEX[car.color],speed:car.lastSpeed},null);
         if(!adopted) continue;
         car.active=false;
+        car.respawnAt=streamTime+10+Math.random()*6;
         removeTrafficBody(car);
       }
     }
@@ -938,6 +1197,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
           if(!car.active) continue;
           if(boxesOverlap2D(active.position.x,active.position.z,active.yaw,1.04,2.12,car.x,car.z,car.angle,1.02,2.04)) {
             car.active=false;
+            car.respawnAt=streamTime+10+Math.random()*6;
             removeTrafficBody(car);
             const dx=car.x-active.position.x, dz=car.z-active.position.z;
             const vx=preSpd>1?active.preVelocity.x:(activeSweep?activeSweep.vel.x:active.velocity.x);
@@ -1023,7 +1283,7 @@ export function createLife({scene, city, world, RAPIER, input = null, onMessage 
   }
   function metrics() {
     const torusPhase=torusElapsed<=0?'idle':torusElapsed<=TORUS_SCATTER?'scatter':torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE?'converge':torusElapsed<=TORUS_SCATTER+TORUS_CONVERGE+TORUS_HOLD?'torus':'return';
-    return {pedestrians:pedestrians.length,pigeons:homeFlock.birds.length+patrolFlock.birds.length,pigeonTorus:torusPhase==='torus',pigeonTorusPhase:torusPhase,lockers:parcelLockers.length,cars:cars.filter(c=>c.active).length,feeder:!!feeder,grandma:!!grandma,grain:flocks.some(flock=>flock.grain>0),...deer.metrics(),...people.metrics(),...parkedCars.metrics(),...drivers.metrics()};
+    return {pedestrians:pedestrians.length,pigeons:homeFlock.birds.length+patrolFlock.birds.length,pigeonTorus:torusPhase==='torus',pigeonTorusPhase:torusPhase,lockers:parcelLockers.length,cars:cars.filter(c=>c.active).length,carRelocations,feeder:!!feeder,grandma:!!grandma,grain:flocks.some(flock=>flock.grain>0),...deer.metrics(),...people.metrics(),...parkedCars.metrics(),...drivers.metrics()};
   }
   function dispose() {if(benchCollider && world){world.removeCollider(benchCollider,true);benchCollider=null;}if(physics) for(const car of cars) removeTrafficBody(car);deer.dispose();drivers.dispose();parkedCars.dispose();group.removeFromParent();people.dispose();group.children.forEach(o=>{if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());lockerSignTex?.dispose();}
   update(0,{position:new THREE.Vector3(1e6,1e6,1e6)},0);

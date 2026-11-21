@@ -463,3 +463,40 @@ test('a new patrol places its own flock on the escape side and lets it finish th
   assert.ok(marker.point?.[0] > 100, 'another patrol gets a flock in its own area');
 });
 
+test('random traffic streams across the whole district with moderate, spread-out density', async () => {
+  const data = JSON.parse(await readFile(new URL('../public/data/poz.json', import.meta.url)));
+  const buildings = data.buildings.map(b => {
+    const xs = b.points.map(p => p[0]), zs = b.points.map(p => p[1]);
+    return { ...b, footprint: b.points, center: new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2) };
+  });
+  const obstacles = [...buildings, ...data.water];
+  const spawn = new THREE.Vector3(-99.14, 1.05, -316.94);
+  const run = () => {
+    const scene = new THREE.Scene();
+    const life = createLife({ scene, city: { spawn, buildings, roads: data.roads, paths: data.paths, waterAreas: data.water } });
+    const out = [];
+    let t = 0;
+    for (const loc of [[-501.4, -345.0], [-394.0, 105.5], [68.4, -524.8], [600, -600]]) {
+      const p = new THREE.Vector3(loc[0], 1.05, loc[1]);
+      for (let i = 0; i < 120; i++) { t += 0.1; life.update(0.1, { position: p, mode: 'ground' }, t); }
+      const near = life.trafficCars().filter(c => Math.hypot(c.position[0] - p.x, c.position[2] - p.z) <= 330);
+      assert.ok(near.length >= 8 && near.length <= 24, `moderate traffic near [${loc}], got ${near.length}`);
+      for (const c of near) assert.ok(groundClear([c.position[0], c.position[2]], obstacles, 0.3), 'car stands clear of buildings and water');
+      let close = 0;
+      for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+        if (Math.hypot(near[i].position[0] - near[j].position[0], near[i].position[2] - near[j].position[2]) < 4) close++;
+      }
+      assert.ok(close <= 2, `cars are not stacked (${close} overlapping pairs; oncoming passes allowed)`);
+      out.push(near.map(c => [Math.round(c.position[0]), Math.round(c.position[2])]));
+    }
+    assert.ok(life.metrics().carRelocations > 0, 'cars were relocated along with the player');
+    const group = scene.getObjectByName('Ambient life');
+    const m = new THREE.Matrix4();
+    for (const mesh of group.children.filter(o => o.isInstancedMesh)) for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m); assert.ok(m.elements.every(Number.isFinite));
+    }
+    life.dispose();
+    return out;
+  };
+  assert.notDeepEqual(run(), run(), 'traffic differs between sessions');
+});

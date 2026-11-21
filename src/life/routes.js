@@ -130,7 +130,9 @@ export function advanceTraffic(car, distance, links) {
       const end=car.route.length-car.route.trim, used=Math.min(distance,Math.max(0,end-car.position));
       car.position+=used; distance-=used;
       if(car.position>=end-1e-8) {
-        const link=links.get(car.route); if(!link) break;
+        const entry=links.get(car.route); if(!entry) break;
+        const link=Array.isArray(entry)?entry[Math.floor(Math.random()*entry.length)]:entry;
+        if(!link) break;
         car.turn={...link,index:0,progress:0};
       }
     }
@@ -148,7 +150,7 @@ export function trafficStep(position, direction, wanted, cars, pedestrians) {
   return step;
 }
 
-export function createWalkRouteIndex({ roads = [], paths = [], obstacles = [], cellSize = 150 } = {}) {
+function buildObstacleGrid(obstacles = [], cellSize = 150) {
   const obstacleGrid = new Map();
   const cellKey = (gx, gz) => `${gx},${gz}`;
   const addToGrid = (grid, minX, maxX, minZ, maxZ, item) => {
@@ -171,6 +173,218 @@ export function createWalkRouteIndex({ roads = [], paths = [], obstacles = [], c
     }
     addToGrid(obstacleGrid, minX - 2, maxX + 2, minZ - 2, maxZ + 2, o);
   }
+  const queryBox = (minX, maxX, minZ, maxZ) => {
+    const x0 = Math.floor(minX / cellSize), x1 = Math.floor(maxX / cellSize);
+    const z0 = Math.floor(minZ / cellSize), z1 = Math.floor(maxZ / cellSize);
+    const set = new Set();
+    for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+      const bucket = obstacleGrid.get(cellKey(gx, gz));
+      if (bucket) for (const o of bucket) set.add(o);
+    }
+    return set.size ? [...set] : [];
+  };
+  return { obstacleGrid, cellKey, addToGrid, queryBox };
+}
+
+export function createTrafficIndex({ roads = [], obstacles = [], cellSize = 150 } = {}) {
+  const { addToGrid, cellKey, queryBox } = buildObstacleGrid(obstacles, cellSize);
+  const segmentList = [];
+  const segmentGrid = new Map();
+  const vertexSegments = new Map();
+  const vKey = (x, z) => `${Math.round(x * 2)},${Math.round(z * 2)}`;
+  const addVertexSeg = (pt, seg) => {
+    const k = vKey(pt[0], pt[1]);
+    let bucket = vertexSegments.get(k);
+    if (!bucket) vertexSegments.set(k, bucket = []);
+    bucket.push(seg);
+  };
+
+  for (const line of roads || []) {
+    const width = line.width || 7;
+    if (width < 5 || ['footway', 'path', 'pedestrian', 'steps', 'cycleway'].includes(line.type || line.highway)) continue;
+    const pts = line.points || [];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 8) continue;
+      const pad = width / 2 + 2;
+      const minX = Math.min(a[0], b[0]) - pad, maxX = Math.max(a[0], b[0]) + pad;
+      const minZ = Math.min(a[1], b[1]) - pad, maxZ = Math.max(a[1], b[1]) + pad;
+      const segIdx = segmentList.length;
+      const seg = { a, b, line, index: i, width, minX, maxX, minZ, maxZ, routes: null };
+      segmentList.push(seg);
+      addToGrid(segmentGrid, minX, maxX, minZ, maxZ, segIdx);
+      addVertexSeg(a, seg);
+      addVertexSeg(b, seg);
+    }
+  }
+
+  const seenStamp = new Int32Array(segmentList.length);
+  let stamp = 0;
+
+  function computeSegmentRoutes(seg) {
+    if (seg.routes !== null) return seg.routes;
+    const localObs = queryBox(seg.minX, seg.maxX, seg.minZ, seg.maxZ);
+    const w = seg.width;
+    const trim = w / 4;
+    const out = [];
+    for (const offset of [-w * 0.25, w * 0.25]) {
+      for (const [p, q] of safeSegments(seg.a, seg.b, offset, localObs, 1.05)) {
+        const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (length < 8) continue;
+        out.push({
+          a: p,
+          b: q,
+          length,
+          line: seg.line,
+          index: seg.index,
+          direction: offset < 0 ? 1 : -1,
+          trim,
+          width: w,
+          roadType: seg.line.type || seg.line.highway || 'residential',
+          midX: (p[0] + q[0]) / 2,
+          midZ: (p[1] + q[1]) / 2,
+          crossings: [],
+        });
+      }
+    }
+    seg.routes = out;
+    return out;
+  }
+
+  const rawLinkCache = new WeakMap();
+  const safeLinkCache = new WeakMap();
+  const routePoint = (r, dist) => sampleSegment(r.a, r.b, r.direction > 0 ? dist / r.length : 1 - dist / r.length);
+
+  function computeRawLinks(r) {
+    const cached = rawLinkCache.get(r);
+    if (cached) return cached;
+    if (r.length < 2 * r.trim + 4) {
+      rawLinkCache.set(r, []);
+      return [];
+    }
+    const endVertex = r.line.points[r.direction > 0 ? r.index : r.index - 1];
+    const end = routePoint(r, r.length - r.trim);
+    const rEnd = r.direction > 0 ? r.b : r.a;
+    const rx = (r.b[0] - r.a[0]) / r.length * r.direction;
+    const rz = (r.b[1] - r.a[1]) / r.length * r.direction;
+
+    const candidateSegs = new Set();
+    const vx = Math.round(endVertex[0] * 2), vz = Math.round(endVertex[1] * 2);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const bucket = vertexSegments.get(`${vx + dx},${vz + dz}`);
+      if (bucket) for (const seg of bucket) candidateSegs.add(seg);
+    }
+
+    const forwardChoices = [];
+    const uTurnChoices = [];
+    for (const adjSeg of candidateSegs) {
+      for (const s of computeSegmentRoutes(adjSeg)) {
+        if (s === r || s.length < 2 * s.trim + 4) continue;
+        const sameSegment = s.line === r.line && s.index === r.index;
+        if (sameSegment) {
+          if (s.direction === -r.direction) uTurnChoices.push(s);
+          continue;
+        }
+        if (s.line === r.line) {
+          if (s.index === r.index + r.direction && s.direction === r.direction) forwardChoices.push(s);
+          continue;
+        }
+        const sStartVertex = s.line.points[s.direction > 0 ? s.index - 1 : s.index];
+        if (Math.hypot(sStartVertex[0] - endVertex[0], sStartVertex[1] - endVertex[1]) > 0.8) continue;
+        const sx = (s.b[0] - s.a[0]) / s.length * s.direction;
+        const sz = (s.b[1] - s.a[1]) / s.length * s.direction;
+        if (rx * sx + rz * sz <= -0.45) continue;
+        forwardChoices.push(s);
+      }
+    }
+
+    const localObs = queryBox(endVertex[0] - 18, endVertex[0] + 18, endVertex[1] - 18, endVertex[1] + 18);
+    const validate = (choices, isUTurn) => {
+      const valid = [];
+      for (const s of choices) {
+        const start = routePoint(s, s.trim);
+        if (!isUTurn && (Math.hypot(end[0] - endVertex[0], end[1] - endVertex[1]) > r.trim * 3 + 1.5 ||
+            Math.hypot(start[0] - endVertex[0], start[1] - endVertex[1]) > s.trim * 3 + 1.5)) continue;
+        if (isUTurn && Math.abs(Math.hypot(start[0] - end[0], start[1] - end[1]) - 2 * r.trim) > 0.25) continue;
+        const sStart = s.direction > 0 ? s.a : s.b;
+        const control = [(rEnd[0] + sStart[0]) / 2, (rEnd[1] + sStart[1]) / 2];
+        const mid = [(end[0] + start[0]) / 2, (end[1] + start[1]) / 2];
+        const points = [end];
+        const count = 12;
+        for (let i = 1; i <= count; i++) {
+          const t = i / count;
+          if (isUTurn) {
+            const angle = Math.PI * t;
+            const side = [(end[0] - start[0]) / 2, (end[1] - start[1]) / 2];
+            points.push([mid[0] + side[0] * Math.cos(angle) + rx * r.trim * Math.sin(angle), mid[1] + side[1] * Math.cos(angle) + rz * r.trim * Math.sin(angle)]);
+          } else {
+            points.push([(1 - t) ** 2 * end[0] + 2 * (1 - t) * t * control[0] + t * t * start[0], (1 - t) ** 2 * end[1] + 2 * (1 - t) * t * control[1] + t * t * start[1]]);
+          }
+        }
+        const rSegA = r.line.points[r.index - 1], rSegB = r.line.points[r.index];
+        const sSegA = s.line.points[s.index - 1], sSegB = s.line.points[s.index];
+        const blocked = points.some(p => {
+          if (!groundClear(p, localObs, 1.05)) return true;
+          if (s.line === r.line) {
+            return Math.min(segmentDistance(p, rSegA, rSegB), segmentDistance(p, sSegA, sSegB)) > (r.width || 7) / 2 - 0.9;
+          }
+          return Math.min(
+            segmentDistance(p, rSegA, rSegB) / ((r.width || 7) / 2),
+            segmentDistance(p, sSegA, sSegB) / ((s.width || 7) / 2),
+          ) > 1.05;
+        });
+        if (!blocked) valid.push({ route: s, points });
+      }
+      return valid;
+    };
+
+    const fwd = validate(forwardChoices, false);
+    const res = fwd.length ? fwd : validate(uTurnChoices, true);
+    rawLinkCache.set(r, res);
+    return res;
+  }
+
+  function getLinks(r) {
+    if (safeLinkCache.has(r)) return safeLinkCache.get(r);
+    const raw = computeRawLinks(r);
+    const safe = raw.filter(link => computeRawLinks(link.route).length > 0);
+    const out = safe.length ? safe : null;
+    safeLinkCache.set(r, out);
+    return out;
+  }
+
+  const links = {
+    get: getLinks,
+    has: r => Boolean(getLinks(r)),
+  };
+
+  function routesNear(x, z, radius = 320) {
+    if (!segmentList.length) return [];
+    stamp++;
+    const x0 = Math.floor((x - radius) / cellSize), x1 = Math.floor((x + radius) / cellSize);
+    const z0 = Math.floor((z - radius) / cellSize), z1 = Math.floor((z + radius) / cellSize);
+    const results = [];
+    for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+      const bucket = segmentGrid.get(cellKey(gx, gz));
+      if (!bucket) continue;
+      for (const segIdx of bucket) {
+        if (seenStamp[segIdx] === stamp) continue;
+        seenStamp[segIdx] = stamp;
+        const seg = segmentList[segIdx];
+        if (seg.maxX < x - radius || seg.minX > x + radius || seg.maxZ < z - radius || seg.minZ > z + radius) continue;
+        for (const r of computeSegmentRoutes(seg)) {
+          if (Math.hypot(r.midX - x, r.midZ - z) <= radius) results.push(r);
+        }
+      }
+    }
+    return results;
+  }
+
+  return { routesNear, links, segmentCount: segmentList.length };
+}
+
+export function createWalkRouteIndex({ roads = [], paths = [], obstacles = [], cellSize = 150 } = {}) {
+  const { obstacleGrid, cellKey, addToGrid } = buildObstacleGrid(obstacles, cellSize);
   const segmentList = [];
   const segmentGrid = new Map();
   for (const [lines, kind] of [[paths, 'path'], [roads, 'walk']]) {
