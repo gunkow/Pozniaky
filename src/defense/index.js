@@ -2788,7 +2788,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       return;
     }
     drone.hp = 0;
-    if (drone.mega || source === 'tram-whip') {
+    if (Math.random() < 0.5) {
       if (drone === lineDrone) retractDroneLine(false);
       drone.falling = true;
       drone.finishSource = source;

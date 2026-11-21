@@ -497,6 +497,38 @@ function placeWhipDrone(drone, x, y, z, speed = 0) {
   drone.speed = speed;
 }
 
+function withRandom(value, fn) {
+  const random = Math.random;
+  Math.random = () => value;
+  try { fn(); } finally { Math.random = random; }
+}
+
+test('lethal damage either throws or immediately explodes regular and Mega Shaheds', () => {
+  for (const mega of [false, true]) {
+    for (const [random, falls] of [[0.499, true], [0.5, false]]) {
+      const env = setup();
+      try {
+        mountTramFixture(env);
+        env.drone.active = false;
+        const target = mega ? env.defense.drones.find(d => d.mega) : env.drone;
+        placeWhipDrone(target, 0, 76, 105);
+        target.hp = .01;
+        withRandom(random, () => env.step());
+        assert.equal(target.hp, 0);
+        assert.equal(target.active, falls);
+        assert.equal(target.falling, falls);
+        assert.equal(target.tramThrown, falls);
+        assert.equal(env.events.filter(e => e.type === 'droneKill').length, falls ? 0 : 1);
+        if (falls) {
+          env.step(180);
+          assert.equal(target.active, false);
+          assert.equal(env.events.filter(e => e.type === 'droneKill').length, 1);
+        }
+      } finally { env.dispose(); }
+    }
+  }
+});
+
 test('the tram automatically shocks the nearest visible target for three seconds before throwing', () => {
   const env = setup();
   const { defense, drone, events, step, scene } = env;
@@ -517,7 +549,7 @@ test('the tram automatically shocks the nearest visible target for three seconds
     assert.equal(events.filter(e => e.type === 'droneHit').length, 0, 'the arc has separate feedback');
     assert.ok(drone.vel.length() < 1);
     assert.equal(drone.falling, false);
-    step();
+    withRandom(.25, () => step());
     assert.equal(drone.tramThrown, true);
     assert.ok(drone.active && drone.vel.length() > 100 && drone.vel.y < -30);
     assert.equal(defense.getState().tramWhip.target, null);
@@ -541,12 +573,12 @@ test('a thrown Shahed can down a second regular drone on impact', () => {
   try {
     mountTramFixture(env);
     placeWhipDrone(drone, 0, 76, 105);
-    step(180);
+    withRandom(.25, () => step(180));
     assert.equal(drone.tramThrown, true);
     const second = defense.drones[1];
     const point = drone.pos.clone().addScaledVector(drone.vel, .075);
     placeWhipDrone(second, ...point.toArray());
-    step(12);
+    withRandom(.75, () => step(12));
     assert.equal(drone.active, false);
     assert.equal(second.active, false);
     assert.deepEqual(events.filter(e => e.type === 'droneKill').map(e => e.payload.source), ['tram-whip', 'tram-chain']);
@@ -610,7 +642,7 @@ test('the heavy Mega Shahed takes 15 seconds of electricity at full health', () 
     }
     step(59);
     assert.ok(mega.hp > 0 && mega.hp < .02);
-    step();
+    withRandom(.25, () => step());
     assert.equal(mega.hp, 0);
     assert.ok(mega.tramThrown && mega.vel.length() > 100);
   } finally { env.dispose(); }
@@ -661,7 +693,7 @@ test('Night 1 spawns one slower red boss and the fifth Mavic drops it into a lar
       input.buttons.add(2);
       update(.05, state);
       input.buttons.delete(2);
-      update(.95, state);
+      withRandom(.25, () => update(.95, state));
       assert.equal(boss.hp, hp);
     }
     assert.equal(defense.getState().missiles, 1, '5 interceptor drones spent on red boss');

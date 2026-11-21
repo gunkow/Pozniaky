@@ -720,6 +720,10 @@ test('every 3 downed Shaheds grant 1 Perun missile', async () => {
         if (events.filter(e => e.type === 'droneKill').length > killsBefore) break;
       }
       input.buttons.delete(0);
+      for (let i = 0; i < 240 && drone.falling && drone.active; i++) {
+        elapsed += 1 / 60;
+        defense.update(1 / 60, player.state, elapsed);
+      }
 
       const killsNow = events.filter(e => e.type === 'droneKill');
       assert.equal(killsNow.length, k + 1, `Shahed #${k + 1} shot down`);
@@ -836,10 +840,10 @@ test('Perun missile locks in wide cone, auto-acquires off-axis/behind Shaheds, s
     }
     const d1 = defense.drones[0];
     const d2 = defense.drones[1];
-    d1.active = true; d1.visual.root.visible = true; d1.waypointStep = 1; d1.hp = 3;
+    d1.active = true; d1.visual.root.visible = true; d1.falling = false; d1.waypointStep = 1; d1.hp = 3;
     d1.pos.copy(turret.pivot).add(new THREE.Vector3(90, 35, 130));
     d1.vel.set(-12, 0, -8);
-    d2.active = true; d2.visual.root.visible = true; d2.waypointStep = 1; d2.hp = 3;
+    d2.active = true; d2.visual.root.visible = true; d2.falling = false; d2.waypointStep = 1; d2.hp = 3;
     d2.pos.copy(turret.pivot).add(new THREE.Vector3(-110, 42, -90));
     d2.vel.set(14, 0, 10);
 
@@ -892,7 +896,7 @@ test('Perun missile locks in wide cone, auto-acquires off-axis/behind Shaheds, s
     assert.ok(blockingBuilding, 'found building blocking direct line of sight from turret');
     const toBldg = new THREE.Vector3(blockingBuilding.center.x - turret.pivot.x, 0, blockingBuilding.center.z - turret.pivot.z).normalize();
     const d3 = defense.drones[2];
-    d3.active = true; d3.visual.root.visible = true; d3.waypointStep = 1; d3.hp = 3;
+    d3.active = true; d3.visual.root.visible = true; d3.falling = false; d3.waypointStep = 1; d3.hp = 3;
     d3.pos.set(
       blockingBuilding.center.x + toBldg.x * 45,
       blockingBuilding.height * 0.65,
@@ -1286,7 +1290,9 @@ test('consecutive nights grow the MegaShahed formation to ten alongside armored 
         step(0.05);
         input.buttons.delete(2);
         step(2.5);
-        assert.equal(armoredDrone.active, false, 'Shershen one-shots armored regular Shahed on Night 3');
+        assert.equal(armoredDrone.hp, 0, 'Shershen depletes armored Shahed health in one hit');
+        if (armoredDrone.falling && armoredDrone.active) step(4);
+        assert.equal(armoredDrone.active, false, 'the downed armored Shahed explodes');
       }
 
       // Clear remaining regular drones (without wiping an already-spawned MegaShahed) so MegaShahed enters
