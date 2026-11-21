@@ -3166,6 +3166,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
       return true;
     }
     mountTurret(best, playerState);
+    onEvent('turretEntered', { wave });
     return true;
   }
 
@@ -3274,6 +3275,7 @@ export function createDefense({ scene, city, world, RAPIER, input, onMessage = (
         blackoutActive = false;
         blackoutFactor = 0;
         populateJars(playerPos);
+        onEvent('dayStarted', { wave });
       }
     }
 

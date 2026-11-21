@@ -19,6 +19,7 @@ npm run dev
 - [Карта коду й терміни для агентів](AGENTS.md)
 - [Задум гри](docs/SPEC.md) і [архітектура виконання](docs/ARCHITECTURE.md)
 - [Карта покриття району](docs/COVERAGE.md) і [черга покращень](docs/BACKLOG.md)
+- [Публікація гри й аналітика](docs/HOSTING.md)
 - [Журнал попередніх ітерацій](docs/PROGRESS.md) і [початкове географічне планування](docs/planning/SPEC.md)
 
 Геодані © OpenStreetMap contributors, ODbL. Атрибуції матеріалів зібрані в [джерелах](docs/SOURCES.md).

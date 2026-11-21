@@ -15,11 +15,13 @@ import { createInput } from './input.js';
 import { createFollowCamera } from './camera.js';
 import { createSound } from './audio/sound.js';
 import { fixedSteps, FIXED_STEP } from './runtime.js';
+import { createAnalytics } from './analytics.js';
 
 const canvas = document.querySelector('#game');
 const host = document.querySelector('#interface');
 const sound = createSound();
 let paused = true, hasPlayed = false, ready = false, quality = 'high';
+const analytics = createAnalytics(import.meta.env.PROD, () => !paused);
 let titleShot;
 let renderer, scene, camera, world, city, streets, hero, player, follow, life, defense, sun, hemisphere, cameraFill, sky;
 let patrol;
@@ -49,6 +51,7 @@ const reduceTitleMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function pause() {
   if (!ready || paused) return;
   paused = true; input.clear(); sound.pause();
+  analytics.syncClock();
   hud.paused(true, hasPlayed);
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -61,6 +64,7 @@ async function start() {
     return;
   }
   paused = false; hasPlayed = true; input.clear();
+  analytics.start(character);
   hud.paused(false, true);
   try { await sound.start(); } catch { hud.toast('Звук недоступний. Гра працює без нього.'); }
   if (!captured) hud.toast('Огляд — утримуй середню кнопку миші. Esc — пауза.', 6);
@@ -117,7 +121,11 @@ function setQuality(value) {
 }
 
 const input = createInput(canvas, pause);
-const hud = createHUD(host, { onStart: start, onReset: reset, onQuality: setQuality, onVolume: sound.volume, onCharacter: setCharacter });
+const hud = createHUD(host, {
+  onStart: start, onReset: reset, onQuality: setQuality, onVolume: sound.volume,
+  onCharacter: setCharacter,
+  analyticsConsent: analytics.available ? { enabled: analytics.enabled, update: analytics.setEnabled } : undefined,
+});
 hud.paused(true, false);
 
 function resize() {
@@ -410,9 +418,19 @@ async function boot() {
       scene, city, world, RAPIER, input,
       onMessage: text => hud.toast(text, 4.5),
       onEvent: (type, payload) => {
-        if (type === 'siren') sound.siren();
+        if (type === 'siren') {
+          analytics.track('night_started', { wave: payload.wave });
+          sound.siren();
+        }
+        else if (type === 'dayStarted') analytics.track('day_started', { wave: payload.wave });
+        else if (type === 'turretEntered' || type === 'conscript') {
+          analytics.track('turret_entered', { wave: payload.wave, entry: type === 'conscript' ? 'forced' : 'voluntary' });
+        }
         else if (type === 'megaShahed') { sound.megaShahed(); hud.signal('megaShahed', payload); }
-        else if (type === 'allClear') { sound.allClear(); hud.signal('allClear', payload); }
+        else if (type === 'allClear') {
+          analytics.track('night_completed', { wave: payload.wave, shot_down: payload.shotDown });
+          sound.allClear(); hud.signal('allClear', payload);
+        }
         else if (type === 'shot') sound.turretShot(payload?.heat || 0);
         else if (type === 'overheat') sound.overheat();
         else if (type === 'explosion') {
@@ -426,7 +444,10 @@ async function boot() {
         }
         else if (type === 'droneCast') sound.fishCast?.(payload?.character || character);
         else if (type === 'droneHook') sound.fishBite?.();
-        else if (type === 'droneKill') { sound.droneKilled(payload?.missileEarned); hud.signal('droneKill', payload, camera); }
+        else if (type === 'droneKill') {
+          analytics.track('drone_destroyed', { source: payload.source });
+          sound.droneKilled(payload?.missileEarned); hud.signal('droneKill', payload, camera);
+        }
         else if (type === 'targetHit') { sound.targetHitAlarm(); hud.signal('targetHit', payload); }
         else if (type === 'playerHit') { sound.playerHit(payload?.strength); hud.signal('playerHit', payload); }
         else if (type === 'jarPickup') { sound.jarPickup(payload?.completed); hud.signal('jarPickup', payload); }
