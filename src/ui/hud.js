@@ -363,6 +363,7 @@ export function createHUD(host, { input, onStart, onReset, onQuality, onVolume, 
     <div class="menu" id="menu"><section>
       <p class="chapter">Історії лівого берега</p>
       <h1>ПОЗНЯКИ<span class="title-colon">:</span> <br><span class="title-subtitle">Висока напруга</span></h1>
+      <p class="desktop-play-notice">Гру створено для комп’ютера з клавіатурою та мишею.</p>
       <p class="intro" id="intro">Каштани цвітуть. Район живе.<br>Хтось сьогодні вийшов на Позняки з вудочкою.</p>
       <label class="character-choice">Герой <select id="character" disabled><option value="lera">Лера · вудочка</option><option value="hero">Юлія · коса</option><option value="boxer">Віталій · бинти</option></select></label>
       <div class="character-loading" id="character-loading" hidden>

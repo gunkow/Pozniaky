@@ -1,4 +1,20 @@
-.touch-controls, .touch-guide { display: none; }
+.touch-controls, .touch-guide, .desktop-play-notice { display: none; }
+
+.touch-mode .is-title .desktop-play-notice {
+  display: block;
+  width: fit-content;
+  max-width: 32em;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-left: 4px solid #f4c684;
+  border-radius: 3px;
+  background: #172034;
+  color: #ffe3ac;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-shadow: none;
+}
 
 .touch-mode .touch-guide {
   display: block;
