@@ -1,5 +1,6 @@
 import './style.css';
 import './ui/title.css';
+import './ui/touch-controls.css';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createCity } from './world/city.js';
@@ -67,7 +68,7 @@ async function start() {
   analytics.start(character);
   hud.paused(false, true);
   try { await sound.start(); } catch { hud.toast('Звук недоступний. Гра працює без нього.'); }
-  if (!captured) hud.toast('Огляд — утримуй середню кнопку миші. Esc — пауза.', 6);
+  if (!captured && !input.touch.active) hud.toast('Огляд — утримуй середню кнопку миші. Esc — пауза.', 6);
 }
 
 function reset() {
@@ -122,6 +123,7 @@ function setQuality(value) {
 
 const input = createInput(canvas, pause);
 const hud = createHUD(host, {
+  input,
   onStart: start, onReset: reset, onQuality: setQuality, onVolume: sound.volume,
   onCharacter: setCharacter,
 });
@@ -246,6 +248,7 @@ function physicsStep(dt) {
   life.syncPatrol(patrol.state, player.state);
   const patrolHits = patrol.checkVehicleImpacts?.(life.vehicleSweeps?.());
   if (patrolHits?.length) life.applyVehicleImpacts?.(patrolHits);
+  input.touch.afterStep();
 }
 
 function render(now) {

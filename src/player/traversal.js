@@ -868,10 +868,15 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
 
     const previousHeading = state.heading;
     const move = new THREE.Vector3();
-    if (input.keys.has('KeyW')) move.add(forward);
-    if (input.keys.has('KeyS')) move.sub(forward);
-    if (input.keys.has('KeyD')) move.add(right);
-    if (input.keys.has('KeyA')) move.sub(right);
+    const stick = input.touch;
+    if (stick?.magnitude) {
+      move.addScaledVector(forward, stick.forward).addScaledVector(right, stick.x);
+    } else {
+      if (input.keys.has('KeyW')) move.add(forward);
+      if (input.keys.has('KeyS')) move.sub(forward);
+      if (input.keys.has('KeyD')) move.add(right);
+      if (input.keys.has('KeyA')) move.sub(right);
+    }
     const moving = move.lengthSq() > 0;
     if (moving) {
       move.normalize();
@@ -1369,7 +1374,7 @@ export function createTraversal({ world, RAPIER, camera, scene, city, input, cha
       v.z = dz * scale + sideZ + (dir ? dir.z * kick : 0);
       state.mode = 'dragged';
     } else {
-      const targetSpeed = (state.patrolLegSide ? 9 : 18) * moveScale;
+      const targetSpeed = (state.patrolLegSide ? 9 : 18) * moveScale * (stick?.magnitude || 1);
       const curAirSpeed = AIR_SPEED * moveScale;
       const curBaseAirAccel = BASE_AIR_ACCEL * moveScale;
       const horizontal = new THREE.Vector3(v.x, 0, v.z);

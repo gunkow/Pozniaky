@@ -38,6 +38,22 @@ function setup({ spawn = [0, 5, 0], building = true, blocker = false, character 
   return { world, ground, city, input, camera, traversal, step };
 }
 
+test('the touch stick preserves its angle and scales ground speed from walking to running', () => {
+  const { world, traversal, input, step } = setup({ spawn: [0, 1.05, 0], building: false });
+  try {
+    step(12);
+    input.keys.add('KeyW');
+    input.keys.add('KeyD');
+    for (const magnitude of [0.25, 1]) {
+      input.touch = { magnitude, x: 0.6 * magnitude, forward: 0.8 * magnitude };
+      step(6);
+      const { x, z } = traversal.state.velocity;
+      assert.ok(Math.abs(Math.hypot(x, z) - 18 * magnitude) < 0.4);
+      assert.ok(Math.abs(x / -z - 0.75) < 0.02);
+    }
+  } finally { world.free(); }
+});
+
 test('only visible building surfaces can be selected and attached', () => {
   const empty = setup({ building: false });
   empty.input.buttons.add(0);

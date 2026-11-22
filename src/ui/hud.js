@@ -240,7 +240,7 @@ export function crosshairHint(state, defense = null, character = state?.characte
   return null;
 }
 
-export function createHUD(host, { onStart, onReset, onQuality, onVolume, onCharacter }) {
+export function createHUD(host, { input, onStart, onReset, onQuality, onVolume, onCharacter }) {
   host.innerHTML = `
     <div class="loading" role="status"><span class="loading-braid">∿</span><strong>Позняки прокидаються</strong><span id="loading-text">Збираємо район…</span><div class="loading-track"><i id="loading-progress"></i></div></div>
     <div class="defense-signal" id="defense-signal" aria-hidden="true"></div>
@@ -437,6 +437,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       </div>
     </aside></div>
     <div class="fatal" id="fatal" hidden role="alert"></div>`;
+  const touch = input?.attachTouch(host);
   const $ = (id) => host.querySelector(`#${id}`);
   $('start').addEventListener('click', onStart);
   $('reset').addEventListener('click', onReset);
@@ -983,7 +984,8 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
         seekerLock.style.left = `${(lp.x + 1) * 50}%`;
         seekerLock.style.top = `${(1 - lp.y) * 50}%`;
         const distance = `${locked.dist || 0} м`;
-        $('seeker-dist').textContent = whipLock ? 'СТРУМ' : hasMissiles ? `ЗАХВАТ · ${distance}` : distance;
+        const launchLabel = touch?.active ? 'Шершень' : 'ЗАХВАТ';
+        $('seeker-dist').textContent = whipLock ? 'СТРУМ' : hasMissiles ? `${launchLabel} · ${distance}` : distance;
       }
     } else {
       seekerLock.hidden = true;
@@ -1275,6 +1277,7 @@ export function createHUD(host, { onStart, onReset, onQuality, onVolume, onChara
       }
       const cHint = crosshairHint(hintState, defense, character);
       const cSig = cHint ? `${cHint.id}:${cHint.key}:${cHint.label}:${cHint.secondaryKey || ''}:${cHint.secondaryLabel || ''}` : '';
+      touch?.update(hintState, interaction, defense, cHint?.id === 'tramBoard');
       if (cSig !== lastCrosshairSignature) {
         lastCrosshairSignature = cSig;
         const hintEl = $('crosshair-hint');
