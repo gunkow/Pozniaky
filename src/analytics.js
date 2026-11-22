@@ -1,6 +1,7 @@
 const REPORT_INTERVAL = 30_000;
 
 export function createAnalytics(enabled, isPlaying) {
+  const canReport = enabled && typeof globalThis.crypto?.randomUUID === 'function';
   let reportedStart = false, sessionId;
   let startedAt = null, timer;
 
@@ -34,7 +35,7 @@ export function createAnalytics(enabled, isPlaying) {
   }
 
   function syncClock() {
-    if (!enabled) return;
+    if (!canReport) return;
     if (!isPlaying() || document.hidden) {
       stopClock();
     } else if (startedAt === null) {
@@ -43,7 +44,7 @@ export function createAnalytics(enabled, isPlaying) {
     }
   }
 
-  if (enabled) {
+  if (canReport) {
     document.addEventListener('visibilitychange', syncClock);
     window.addEventListener('pagehide', stopClock);
     window.addEventListener('pageshow', syncClock);

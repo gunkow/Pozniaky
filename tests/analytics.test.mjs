@@ -79,3 +79,10 @@ test('production analytics starts automatically and reports only visible, unpaus
     ['play_time', { active_seconds: 2 }],
   ]);
 });
+
+test('a phone opening the LAN preview can start without secure-context UUID support', (t) => {
+  t.mock.getter(globalThis, 'crypto', () => ({}));
+  const analytics = createAnalytics(true, () => true);
+  analytics.start('lera');
+  analytics.track('game_started', { character: 'lera' });
+});
