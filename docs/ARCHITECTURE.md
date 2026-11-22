@@ -1,37 +1,37 @@
-# Архітектура виконання POZ
+# POZ runtime architecture
 
-`src/main.js` збирає системи навколо однієї сцени Three.js і одного світу Rapier. `src/runtime.js` накопичує фіксовані фізичні кроки для кожного кадру.
+`src/main.js` assembles the systems around one Three.js scene and one Rapier world. `src/runtime.js` accumulates fixed physics steps for each frame.
 
 ```mermaid
 sequenceDiagram
-    participant Frame as Кадр
-    participant Tick as Фізичний крок
+    participant Frame as Frame
+    participant Tick as Physics step
     participant World as Rapier
-    participant View as Камера, HUD і рендер
-    loop Накопичені кроки під час гри
-        Frame->>Tick: Обробити E один раз, якщо доступна взаємодія
-        Tick->>Tick: Місто, життя й оборона до кроку
-        Tick->>Tick: Патруль або рух гравця
+    participant View as Camera, HUD and rendering
+    loop Accumulated steps during play
+        Frame->>Tick: Handle E once if an interaction is available
+        Tick->>Tick: City, life and defense before the step
+        Tick->>Tick: Patrol or player movement
         Tick->>World: world.step()
-        Tick->>Tick: Руйнування, afterStep і зіткнення патруля
+        Tick->>Tick: Destruction, afterStep and patrol collisions
     end
-    Frame->>Frame: Життя, оборона, атмосфера й звук під час гри
-    Frame->>View: Стан гравця, району й оборони
+    Frame->>Frame: Life, defense, atmosphere and sound during play
+    Frame->>View: Player, neighborhood and defense state
 ```
 
-## Стан і взаємодії
+## State and interactions
 
-- У `render()` дія `E` має пріоритет трамвай → оборона → життя району. Натискання з `input.pressed` очищаються після фізичних кроків кадру. Патруль може перехопити рух гравця на своєму кроці.
-- `src/player/traversal.js` керує тілом гравця та його станом. Анімація персонажа, камера й HUD читають цей стан. Геометрія, колайдер і точка зачепу мають збігатися. Світові координати в метрах, Y вгору, X на схід, Z на південь.
-- `src/defense/index.js` володіє нічним циклом і його ігровим станом. `getState()` дає стан для HUD, атмосфери та звуку. `onEvent` у `main.js` під’єднує разові сигнали до звуку, HUD і тряски камери. `onMessage` передає повідомлення для показу гравцеві.
+- In `render()`, the `E` action has the following priority: tram, defense, then neighborhood life. Presses in `input.pressed` are cleared after the frame's physics steps. The patrol can take over player movement during its step.
+- `src/player/traversal.js` controls the player body and state. Character animation, the camera and the HUD read that state. Geometry, collider and attachment point must align. World coordinates are in meters, with Y up, X east and Z south.
+- `src/defense/index.js` owns the night cycle and its gameplay state. `getState()` provides state for the HUD, atmosphere and sound. `onEvent` in `main.js` connects one-off signals to sound, the HUD and camera shake. `onMessage` passes messages to display to the player.
 
-## Повернення та зміна героя
+## Resetting and changing characters
 
-- `reset()` повертає гравця на старт, скидає ввід і камеру та викликає потрібні скидання у патруля, оборони, риби, трамвая й життя району.
-- Під час зміни героя гра стає на паузу. `setCharacter()` ховає попередню модель, прибирає фізичне тіло, створює новий контролер і викликає `reset()`. Після фізичного кроку оновлюються поза, HUD і посилання в `window.__POZ__`.
+- `reset()` returns the player to the starting point, resets input and the camera, and calls the necessary resets for the patrol, defense, fish, tram and neighborhood life.
+- The game pauses when changing characters. `setCharacter()` hides the previous model, removes its physics body, creates a new controller and calls `reset()`. The pose, HUD and references in `window.__POZ__` are updated after the physics step.
 
-## Дані й асети
+## Data and assets
 
-- Район завантажується з `public/data/poz.json`, який готує `scripts/import-osm.py`. `src/world/city.js` створює геометрію світу та колайдери.
-- Джерела моделей лежать в `assets-source/`. Blender-скрипти в `scripts/` створюють GLB у `public/assets/characters/`. Їх завантажує `src/characters/hero.js`.
-- Маршрути до відповідних модулів і тестів зібрані в [AGENTS.md](../AGENTS.md).
+- The neighborhood is loaded from `public/data/poz.json`, prepared by `scripts/import-osm.py`. `src/world/city.js` creates world geometry and colliders.
+- Model sources are in `assets-source/`. Blender scripts in `scripts/` create GLB files in `public/assets/characters/`, which are loaded by `src/characters/hero.js`.
+- A guide to the relevant modules and tests is in [AGENTS.md](../AGENTS.md).

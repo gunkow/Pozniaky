@@ -1,25 +1,29 @@
 # ПОЗНЯКИ: Висока напруга
 
-Браузерна 3D-гра у впізнаваних Позняках. Юлія з косою, Віталій із боксерськими бинтами й Лера з вудочкою розгойдуються між висотками. Удень можна досліджувати двори, вночі починається тривога й оборона району.
+POZ is a Ukrainian-language 3D browser game set in Pozniaky, Kyiv. Yulia and her braid, Vitalii with his boxing wraps, and Lera with her fishing rod swing between apartment towers. Explore the neighborhood by day and defend it when the air raid begins at night.
+
+[Play POZ](https://poznyaky-game.pages.dev/)
+
+## Run locally
 
 ```sh
 npm install
 npm run dev
 ```
 
-Відкрий адресу `Local:`, яку надрукує Vite. Героя можна вибрати на старті або в меню паузи. Зміна героя повертає до старту біля Григоренка 12.
+Open the `Local:` address printed by Vite. Choose a character at the start or in the pause menu. Changing characters returns you to the starting point near 12 Hryhorenka Avenue.
 
-- `WASD` — рух, `Space` — стрибок, утримання ЛКМ — зачіп. Миша керує оглядом, колесо змінює відстань камери. Якщо браузер не захопив вказівник, утримуй середню кнопку миші для огляду.
-- `E` — взаємодія за підказкою, `R` — повернення на старт, `N` — виклик нічної хвилі, `Esc` — пауза. Керування в конкретній ситуації показує HUD. Основні клавіші також є у «Довіднику району» на паузі.
+- `WASD` moves, `Space` jumps, and holding the left mouse button attaches a tether. Move the mouse to look around and use the scroll wheel to change the camera distance. If the browser has not captured the pointer, hold the middle mouse button to look around.
+- `E` interacts when prompted, `R` returns to the start, `N` starts a night wave, and `Esc` pauses. The HUD shows controls for the current situation. The main controls are also listed in the neighborhood guide in the pause menu.
 
-Гра працює на Three.js та Rapier. Blender використовується для підготовки авторських моделей. Локальна перевірка production-збірки — `npm run build && npm run preview`. Тести — `npm test` та `python3 -m unittest discover -s tests -p "test_*.py"`.
+The game uses Three.js and Rapier. Blender is used to prepare original models. To check a production build locally, run `npm run build && npm run preview`. Run tests with `npm test` and `python3 -m unittest discover -s tests -p "test_*.py"`.
 
-## Документація
+## Documentation
 
-- [Карта коду й терміни для агентів](AGENTS.md)
-- [Задум гри](docs/SPEC.md) і [архітектура виконання](docs/ARCHITECTURE.md)
-- [Карта покриття району](docs/COVERAGE.md) і [черга покращень](docs/BACKLOG.md)
-- [Публікація гри й аналітика](docs/HOSTING.md)
-- [Журнал попередніх ітерацій](docs/PROGRESS.md) і [початкове географічне планування](docs/planning/SPEC.md)
+- [Code map and terminology for agents](AGENTS.md)
+- [Game concept](docs/SPEC.md) and [runtime architecture](docs/ARCHITECTURE.md)
+- [Neighborhood coverage map](docs/COVERAGE.md) and [improvement backlog](docs/BACKLOG.md)
+- [Hosting and analytics](docs/HOSTING.md)
+- [Previous iterations](docs/PROGRESS.md) and [initial geographic planning](docs/planning/SPEC.md)
 
-Геодані © OpenStreetMap contributors, ODbL. Атрибуції матеріалів зібрані в [джерелах](docs/SOURCES.md).
+Geodata © OpenStreetMap contributors, ODbL. Asset credits are listed in [Sources and assets](docs/SOURCES.md).
